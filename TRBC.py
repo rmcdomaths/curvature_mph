@@ -1,13 +1,14 @@
 import pandas as pd
 from pathlib import Path
 import matplotlib.pyplot as plt
-from ripser import ripser
-from persim import plot_diagrams
+from gudhi import AlphaComplex, plot_persistence_diagram
 import trimesh
 import numpy as np
 import os
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 import igl
+from itertools import chain
+
 
 class TRBC(object):
 
@@ -21,13 +22,14 @@ class TRBC(object):
         self.mesh = trimesh.load_mesh(self.obj_file)
 
 
-    def compute_rips_persistence(self):
+    def compute_alpha_persistence(self):
 
         points = self.mesh.vertices
 
-        # Find maximum threshold
-
-        diagrams = ripser((np.array(points)), thresh=50, maxdim=2)
+        ac = AlphaComplex(points=np.array(points))
+        stree = ac.create_simplex_tree()
+        stree.compute_persistence()
+        diagrams = stree.persistence()
 
         self.diagrams = diagrams
 
@@ -36,22 +38,11 @@ class TRBC(object):
     def sort_persistence_points(self):
 
         diagrams = self.diagrams
-        d = diagrams['dgms']
 
-        processed_diagrams = []
-        for dim, diagram in enumerate(d[1:], start=1):
-            dim_column = np.full((diagram.shape[0], 1), dim)
-            combined_array = np.hstack((dim_column, diagram))
-            processed_diagrams.append(combined_array)
+        df = pd.DataFrame(
+            [list(chain.from_iterable((x,) if not isinstance(x, tuple) else x for x in row)) for row in diagrams],
+            columns=['dim', 'birth', 'death'])
 
-        # Combine into a single numpy array
-        if processed_diagrams:
-            final_data = np.vstack(processed_diagrams)
-        else:
-            final_data = np.empty((0, 3))
-
-        # Create the DataFrame
-        df = pd.DataFrame(final_data, columns=['dim', 'birth', 'death'])
         df['dim'] = df['dim'].astype(int)
         df['persistence'] = df['death'] - df['birth']
         df_sorted = df.sort_values(
@@ -59,10 +50,11 @@ class TRBC(object):
             ascending=[True, False],
             ignore_index=True
         )
+        df_filtered = df_sorted[df_sorted['persistence'] >= 2].reset_index(drop=True)
 
-        self.pd_df = df
+        self.pd_df = df_filtered
 
-        return df
+        return df_filtered
 
     def compute_curvatures(self, principal_radius=5):
 
@@ -130,9 +122,9 @@ class PRBC(object):
 
     def plot_pd(self):
 
-        fig, ax = plt.subplots()
-        plot_diagrams(self.trbc.diagrams['dgms'], show=False, ax=ax)
-        return fig, ax
+        ax = plot_persistence_diagram(self.trbc.diagrams)
+
+        return ax
 
     def plot_curvatures(self):
 
@@ -202,7 +194,8 @@ if __name__ == '__main__':
             trbc = TRBC(file_num=file_num, file_dir=data_dir / cell_type, save_dir=save_dir / cell_type)
 
             if do_pd:
-                trbc.compute_rips_persistence()
+                trbc.compute_alpha_persistence()
+                trbc.sort_persistence_points()
             if do_curvatures:
                 trbc.compute_curvatures()
 
@@ -219,10 +212,10 @@ if __name__ == '__main__':
                 fig.savefig(save_dir / cell_type / f'{file_num}_points.png')
 
             # Save PD
-            if False:
+            if True:
                 # Save PD plot
-                fig, ax = prbc.plot_pd()
-                fig.savefig(save_dir / cell_type / f'{file_num}_pd_plot.png')
+                ax = prbc.plot_pd()
+                ax.get_figure().savefig(save_dir / cell_type / f'{file_num}_pd_plot.png')
 
                 # Save PD csv
                 trbc.sort_persistence_points().to_csv(save_dir / cell_type / f'{file_num}_pd.csv')
