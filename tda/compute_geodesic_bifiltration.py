@@ -454,13 +454,14 @@ def compute_geodesic_bifiltration(
     filtvalsE = compute_edge_staircases(eu=eu, ev=ev, filtvalsV=filtvalsV, elength=edge_lengths_arr, tol=tol)
     filtvalsT = compute_triangle_staircases(T=triangles, eu=eu, ev=ev, filtvalsE=filtvalsE, tol=tol)
 
+    # Intentional coordinate swap: export filtration grades as (r, c) instead of (c, r).
     bifilt = SimplicialBifiltration(
                 V=vertices,
                 E=edges,
                 T=triangles,
-                filtvalsV=filtvalsV,
-                filtvalsE=filtvalsE,
-                filtvalsT=filtvalsT,
+                filtvalsV=[[(r, c) for (c, r) in reversed(fv)] for fv in filtvalsV],
+                filtvalsE=[[(r, c) for (c, r) in reversed(fe)] for fe in filtvalsE],
+                filtvalsT=[[(r, c) for (c, r) in reversed(ft)] for ft in filtvalsT],
                 tol=tol,
                 )
 
