@@ -18,7 +18,7 @@ class TFiltration(object):
             if self.filtration_specification.curvature_filtration == "superlevel":
                 scaled_curvatures = scaled_curvatures * -1
 
-            function_delaunay = mp.filtrations.DelaunayLowerstar(points=scaled_points, function=scaled_curvatures) ## needs function_delaunay C++ package in conda environment
+            function_delaunay = mp.filtrations.DelaunayLowerstar(points=scaled_points, function=scaled_curvatures, vineyard=True) ## needs function_delaunay C++ package in conda environment
 
             return function_delaunay
 
