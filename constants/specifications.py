@@ -65,8 +65,23 @@ class TLandscapeSpecification(TVectorizationSpecification):
 
 class TMPHSpecification(TSpecification):
 
-    def __init__(self, degrees):
+    def __init__(self, 
+                 degrees, 
+                 quantize: bool = False,
+                 c_bin_size: float | None = None,
+                 r_bin_size: float | None = None,
+                 c_bin_origin: float | None = None,
+                 r_bin_origin: float | None = None):
         self.degrees = degrees
+
+        if quantize:
+            if c_bin_size is None or r_bin_size is None:
+                raise ValueError("For quantize=True, specification of c_bin_size and r_bin_size is needed")
+            if c_bin_origin is None:
+                c_bin_origin = 0
+            if r_bin_origin is None:
+                r_bin_origin = 0
+            
         super().__init__()
 
 class THilbertMatrixSpecification(TVectorizationSpecification):
