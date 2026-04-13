@@ -1,4 +1,3 @@
-from constants.todo import LRtoImplement
 import multipers as mp
 
 class TFiltration(object):
@@ -10,25 +9,28 @@ class TFiltration(object):
 
     def generate(self):
 
+        points = self.t_bio_data.points
+        scaled_points = self.filtration_specification.scale_points * points
+        scaled_curvatures = self.t_bio_data.curvatures[self.filtration_specification.curvature_type] * self.filtration_specification.scale_curvature
+        if self.filtration_specification.curvature_filtration == "superlevel":
+            scaled_curvatures = scaled_curvatures * -1
+
         if self.filtration_specification.distance_filtration == 'euclidean':
 
-            points = self.t_bio_data.points
-            scaled_points = self.filtration_specification.scale_points * points
-            scaled_curvatures = self.t_bio_data.curvatures[self.filtration_specification.curvature_type] * self.filtration_specification.scale_curvature
-            if self.filtration_specification.curvature_filtration == "superlevel":
-                scaled_curvatures = scaled_curvatures * -1
-
             function_delaunay = mp.filtrations.DelaunayLowerstar(points=scaled_points, function=scaled_curvatures, vineyard=True) ## needs function_delaunay C++ package in conda environment
-
             return function_delaunay
 
         elif self.filtration_specification.distance_filtration == 'geodesic':
-            raise LRtoImplement('Here should be the code that computes the geodesic filtration')
+
+            from tda.compute_geodesic_bifiltration import compute_geodesic_bifiltration
+
+            # This does currently NOT allowing that scaling of points as it uses the mesh directly
+            return compute_geodesic_bifiltration(mesh=self.t_bio_data.mesh, vertex_values=scaled_curvatures)
 
         else:
             raise NotImplementedError(f'A filtration of type {self.filtration_specification.distance_filtration} is not implemented')
 
-    def view(self):
+    def view(self, **plot_kwargs):
 
         if self.filtration_specification.distance_filtration == 'euclidean':
 
@@ -36,7 +38,13 @@ class TFiltration(object):
 
         elif self.filtration_specification.distance_filtration == 'geodesic':
 
-            raise LRtoImplement(f'Here should be the code that visualizes the geodesic filtration')
+            from tda.plot_filtrations import plot_mesh_bifiltration_interactive
+
+            return plot_mesh_bifiltration_interactive(
+                bifiltration=self.filtration,
+                mesh=self.t_bio_data.mesh,
+                **plot_kwargs,
+            )
 
         else:
             raise NotImplementedError(f'A filtration of type {self.filtration_specification.distance_filtration} is not implemented')

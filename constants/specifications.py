@@ -65,8 +65,28 @@ class TLandscapeSpecification(TVectorizationSpecification):
 
 class TMPHSpecification(TSpecification):
 
-    def __init__(self, degrees):
+    def __init__(self, 
+                 degrees, 
+                 quantize: bool = False,
+                 c_bin_size: float | None = None,
+                 r_bin_size: float | None = None,
+                 c_bin_origin: float | None = None,
+                 r_bin_origin: float | None = None):
         self.degrees = degrees
+        self.quantize = quantize
+        self.c_bin_size = c_bin_size
+        self.r_bin_size = r_bin_size
+        self.c_bin_origin = c_bin_origin
+        self.r_bin_origin = r_bin_origin
+
+        if quantize:
+            if c_bin_size is None or r_bin_size is None:
+                raise ValueError("For quantize=True, specification of c_bin_size and r_bin_size is needed")
+            if c_bin_origin is None:
+                self.c_bin_origin = 0
+            if r_bin_origin is None:
+                self.r_bin_origin = 0
+            
         super().__init__()
 
 class THilbertMatrixSpecification(TVectorizationSpecification):
@@ -109,7 +129,7 @@ class PresetFiltrationSpecifications(object):
         if self.distance_filtration == 'euclidean':
             distance_range = (0, 40)
         elif self.distance_filtration == 'geodesic':
-            raise LRtoImplement(f'Here should be the default range for the geodesic distance')
+            distance_range = (0, 40)
         else:
             raise NotImplementedError(f'Unknown distance filtration: {self.distance_filtration}')
 
