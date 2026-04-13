@@ -1,4 +1,3 @@
-from constants.todo import LRtoImplement
 import multipers as mp
 
 class TFiltration(object):
@@ -31,7 +30,7 @@ class TFiltration(object):
         else:
             raise NotImplementedError(f'A filtration of type {self.filtration_specification.distance_filtration} is not implemented')
 
-    def view(self):
+    def view(self, **plot_kwargs):
 
         if self.filtration_specification.distance_filtration == 'euclidean':
 
@@ -39,7 +38,13 @@ class TFiltration(object):
 
         elif self.filtration_specification.distance_filtration == 'geodesic':
 
-            raise LRtoImplement(f'Here should be the code that visualizes the geodesic filtration')
+            from tda.plot_filtrations import plot_mesh_bifiltration_interactive
+
+            return plot_mesh_bifiltration_interactive(
+                bifiltration=self.filtration,
+                mesh=self.t_bio_data.mesh,
+                **plot_kwargs,
+            )
 
         else:
             raise NotImplementedError(f'A filtration of type {self.filtration_specification.distance_filtration} is not implemented')

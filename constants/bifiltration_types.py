@@ -16,11 +16,11 @@ class SimplicialBifiltration:
     Multicritical geodesic simplicial bifiltration stored as staircase grades per simplex.
 
     Filtration coordinates:
-    - first coordinate (`c`): scalar value threshold
-    - second coordinate (`r`): geodesic radius
+    - first coordinate (`r`): geodesic radius 
+    - second coordinate (`c`): scalar value threshold
 
-    Each simplex has a staircase list of grades `(c, r)` with increasing `c` and
-    decreasing `r` (Pareto-minimal corners).
+    Each simplex has a staircase list of grades `(r, c)` with increasing `r` and
+    decreasing `c` (Pareto-minimal corners).
     """
     V: np.ndarray  # vertices, shape (n, 3)
     E: np.ndarray  # unique undirected edges, shape (m, 2)
