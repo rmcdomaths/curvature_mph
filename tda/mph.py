@@ -1,5 +1,4 @@
 import multipers as mp
-from constants.todo import LRtoImplement
 from constants.functions import get_box, do_routine
 import pickle
 
@@ -23,8 +22,6 @@ class TMPH(object):
 
             bi_modules = {}
             for degree in self.mph_specification.degrees:
-                #minimal_presentation = self.t_filtration.filtration.minpres(degree=degree).to_colexical()  ## needs mpfree C++ package in conda environment
-                #bimod = mp.module_approximation(minimal_presentation, box=box)
                 minimal_presentation = mp.ops.minimal_presentation(
                     slicer,
                     degree=degree,
