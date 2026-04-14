@@ -30,6 +30,52 @@ class SimplicialBifiltration:
     filtvalsT: list[list[tuple[float, float]]]  # triangle staircase grades
     tol: float = 1e-10
 
+    def scale_radius(self, factor: float) -> "SimplicialBifiltration":
+        """
+        Return a new bifiltration with the radius coordinate scaled by `factor`.
+
+        Filtration grades are stored as `(r, c)`, so this scales only the first
+        coordinate and leaves the second coordinate c thresholds unchanged.
+        """
+        if factor <= 0:
+            raise ValueError(f"`factor` must be positive, got {factor}") #negative factor breaks staircase order, so order of lists in filtvalsV/filtvalsE/filtvalsT would have to be reversed
+
+        def _scale(vals: list[list[Grade]]) -> list[list[Grade]]:
+            return [[(factor * r, c) for (r, c) in simplex_vals] for simplex_vals in vals]
+
+        return SimplicialBifiltration(
+            V=np.array(self.V, copy=True),
+            E=np.array(self.E, copy=True),
+            T=np.array(self.T, copy=True),
+            filtvalsV=_scale(self.filtvalsV),
+            filtvalsE=_scale(self.filtvalsE),
+            filtvalsT=_scale(self.filtvalsT),
+            tol=self.tol,
+        )
+
+    def scale_scalar_value(self, factor: float) -> "SimplicialBifiltration":
+        """
+        Return a new bifiltration with the scalar-value coordinate scaled by `factor`.
+
+        Filtration grades are stored as `(r, c)`, so this scales only the second
+        coordinate c and leaves radii unchanged.
+        """
+        if factor <= 0:
+            raise ValueError(f"`factor` must be positive, got {factor}") #negative factor breaks staircase order, so order of lists in filtvalsV/filtvalsE/filtvalsT would have to be reversed
+ 
+        def _scale(vals: list[list[Grade]]) -> list[list[Grade]]:
+            return [[(r, factor * c) for (r, c) in simplex_vals] for simplex_vals in vals]
+
+        return SimplicialBifiltration(
+            V=np.array(self.V, copy=True),
+            E=np.array(self.E, copy=True),
+            T=np.array(self.T, copy=True),
+            filtvalsV=_scale(self.filtvalsV),
+            filtvalsE=_scale(self.filtvalsE),
+            filtvalsT=_scale(self.filtvalsT),
+            tol=self.tol,
+        )
+
     def check_filtval_order(self):
         """
         Validate staircase ordering on vertices, edges, and triangles.
