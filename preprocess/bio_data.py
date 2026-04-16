@@ -6,6 +6,7 @@ import igl
 from constants.todo import LRtoImplement
 
 
+
 class TBioData(object):
 
     def __init__(self, file_name, data_dir, save_dir):
@@ -17,38 +18,11 @@ class TBioData(object):
 
     def compute_curvatures(self, principal_radius=5):
 
-        # Get vertices and faces
-        V = np.asarray(self.mesh.vertices, dtype=float)
-        F = np.asarray(self.mesh.faces, dtype=int)
+        from preprocess.curvature import compute_mesh_curvatures
 
-        # Get principle curvatures pv1, pv2
-        # Also save principle curvature durections pd1, pd2
-        # Principal radius determines the radius (measured in average edge length) around the vertex you use to approximate curvatre
-        pd1, pd2, pv1, pv2, _success = igl.principal_curvature(V, F, principal_radius, True)
+        self.curvatures = compute_mesh_curvatures(mesh = self.mesh, principal_radius=principal_radius)
 
-        # pv1, pv2 come back as column vectors; flatten them
-        k1 = np.asarray(pv1).flatten()
-        k2 = np.asarray(pv2).flatten()
-
-        # By convention libigl returns "max" and "min" curvature values (pv1,pv2).
-        # Compute mean and gaussian from them:
-        mean = 0.5 * (k1 + k2)
-        gaussian_prod = k1 * k2
-
-        # libigl also provides discrete angle-deficit gaussian curvature:
-        gaussian_igl = igl.gaussian_curvature(V, F).flatten()  # angle deficit (not area-normalized)
-
-        curvatures = {
-            "k1": k1,
-            "k2": k2,
-            "mean": mean,
-            "gaussian_prod": gaussian_prod,
-            "gaussian_igl": gaussian_igl,
-            "pd1": np.asarray(pd1),
-            "pd2": np.asarray(pd2),
-        }
-
-        self.curvatures = curvatures
+        return
 
     def plot_mesh(self, ax=None, save=False):
         mesh = self.mesh
@@ -144,6 +118,37 @@ class TBioData(object):
 
         return fig, axes
 
+    def plot_curvature_interactive(
+        self,
+        curvature_type,
+        radius_min: int =2,
+        radius_max: int =10,
+        step_size: int =1,
+        width: int =700,
+        height: int =650,
+        colorscale='Viridis',
+        robust_percentile=(5.0, 95.0),
+        title=None,
+        scale_curvature =1,
+    ):
+        from preprocess.curvature import plot_mesh_curvature_vs_principal_radius_interactive
+
+        if title is None:
+            title = f'{self.file_name}: curvature vs principal radius'
+        return plot_mesh_curvature_vs_principal_radius_interactive(
+            mesh=self.mesh,
+            curvature_type=curvature_type,
+            radius_min=radius_min,
+            radius_max=radius_max,
+            step_size=step_size,
+            width=width,
+            height=height,
+            colorscale=colorscale,
+            robust_percentile=robust_percentile,
+            title=title,
+            scale_curvature =scale_curvature,
+        )
+
 
 
 class TRBC(TBioData):
@@ -171,8 +176,6 @@ class TDS(TBioData):
 
 
     
-
-
 
 
 
