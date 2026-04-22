@@ -4,11 +4,13 @@ def get_box(filtration_specification):
 
     distance_range = filtration_specification.distance_range
 
-    if filtration_specification.curvature_type == 'superlevel':
+    if filtration_specification.curvature_filtration == 'superlevel':
         new_curvature_range = (-filtration_specification.curvature_range[1],
                                -filtration_specification.curvature_range[0])
-    else:
+    elif filtration_specification.curvature_filtration == 'sublevel':
         new_curvature_range = filtration_specification.curvature_range
+    else:
+        raise NotImplementedError('Currently only sublevel or superlevel filtrations are implemented')
 
     box = np.array([[distance_range[0], new_curvature_range[0]], [distance_range[1], new_curvature_range[1]]])
 

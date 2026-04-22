@@ -28,7 +28,7 @@ class TMPH(object):
                     backend='mpfree',
                 )
 
-                bimod = mp.module_approximation(minimal_presentation, box=box)
+                bimod = mp.module_approximation(minimal_presentation)
                 bi_modules[degree] = bimod
 
             return bi_modules
@@ -65,7 +65,7 @@ class TMPH(object):
                     degree=degree,
                     backend='mpfree',
                 )
-                bimod = mp.module_approximation(minimal_presentation, box=box)
+                bimod = mp.module_approximation(minimal_presentation,)
                 bi_modules[degree] = bimod
 
             return bi_modules
