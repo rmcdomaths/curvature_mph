@@ -9,15 +9,18 @@ from constants.todo import LRtoImplement
 
 class TBioData(object):
 
-    def __init__(self, file_name, data_dir, save_dir, principal_radius=None):
+    def __init__(self, file_name, data_dir, save_dir, principal_radius=None, load_obj=True):
         self.file_name = file_name
         self.data_dir = data_dir
         self.save_dir = save_dir
-        self.obj_file = data_dir / f'{file_name}'
-        self.mesh = trimesh.load_mesh(self.obj_file)
+        self.file_num = self.file_name.split('.')[0]
+
+        if load_obj:
+            self.obj_file = data_dir / f'{file_name}'
+            self.mesh = trimesh.load_mesh(self.obj_file)
         # Option to compute curvature in a different way for different dataset if desired for Dendritic Spines
         if principal_radius is None:
-            principal_radius = 5
+            principal_radius = 8
         self.principal_radius = principal_radius
 
     def compute_curvatures(self, clip_percentiles=3):
@@ -26,7 +29,6 @@ class TBioData(object):
 
         curvatures = compute_mesh_curvatures(self.mesh, clip_percentiles=clip_percentiles, principal_radius=self.principal_radius)
         self.curvatures = curvatures
-
         return curvatures
 
     def plot_mesh(self, ax=None, save=False):
@@ -192,7 +194,6 @@ class TRBC(TBioData):
         super().__init__(file_name, data_dir, save_dir, principal_radius)
         self.compute_curvatures()
         self.points = self.mesh.vertices
-        self.file_num = self.file_name.split('.')[0]
 
 class TDS(TBioData):
     def __init__(self, file_name, data_dir, save_dir, principal_radius=None):

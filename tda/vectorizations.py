@@ -11,7 +11,7 @@ class TVectorize(object):
         self.t_mph = t_mph
         self.vectorization_specification = vectorization_specification
         self.routine = routine
-        do_routine(self, routine)
+        self.computed = do_routine(self, routine)
 
     def _get_box(self):
         return get_box(
@@ -397,3 +397,22 @@ class TVectorize(object):
 
         else:
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')
+
+    def featurize(self):
+
+        computed = self.computed
+        features = {}
+
+        # Compute all integrals
+        for di, degree in enumerate(self.vectorization_specification.degrees):
+            for lambda_k in range(self.vectorization_specification.max_levels[di]):
+                features[f'mph_{self.t_mph.t_filtration.filtration_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}'] = np.sum(computed[f'landscape_degree_{degree}'][lambda_k])
+
+        # Compute any special integrals
+        # top and bottom part of degree 1 landscape 0
+        features[f'mph_{self.t_mph.t_filtration.filtration_specification.name()}_bespoke_degree-1_lambda-0_upper'] = np.sum(computed[f'landscape_degree_{1}'][0][10:, 75:100])
+        features[f'mph_{self.t_mph.t_filtration.filtration_specification.name()}_bespoke_degree-1_lambda-0_lower'] = np.sum(computed[f'landscape_degree_{1}'][0][:10, 75:100]) + np.sum(computed[f'landscape_degree_{1}'][0][:, :75])
+        # total sum degree 0 (from 1 upwards)
+        features[f'mph_{self.t_mph.t_filtration.filtration_specification.name()}_bespoke_degree-0_lambda-1+_all'] = np.sum(computed[f'landscape_degree_{0}'][1:])
+
+        return features
