@@ -340,17 +340,15 @@ class TVectorize(object):
                 ])
                 plot_vmax = float(np.percentile(all_values, 80))
 
-            nrows = len(hilbert_params.degrees)
-            ncols = 1
+            ncols = len(hilbert_params.degrees)
             box = self._get_box()
             xlim = [box[0][0], box[1][0]]
             ylim = [box[0][1], box[1][1]]
 
             if axes is None:
                 fig, axes = plt.subplots(
-                    nrows=nrows,
                     ncols=ncols,
-                    figsize=(5.0 * ncols, 3.8 * nrows),
+                    figsize=(5.0 * ncols, 3.8),
                     sharex=True,
                     sharey=True,
                     constrained_layout=True
@@ -358,7 +356,7 @@ class TVectorize(object):
             else:
                 fig = axes.get_figure()
 
-            if nrows == 1:
+            if ncols == 1:
                 axes = np.array([axes])
 
             im = None
