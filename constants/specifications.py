@@ -118,7 +118,7 @@ class PresetVectorizationSpecifications(object):
     def __init__(self, vectorization_type):
         self.vectorization_type = vectorization_type
 
-    def get(self, curvature_type, distance_filtration, curvature_scaling = None):
+    def get(self, curvature_type, distance_filtration, curvature_scaling=None):
 
         if distance_filtration == 'euclidean':
             distance_range = (0, 40)
@@ -129,7 +129,7 @@ class PresetVectorizationSpecifications(object):
             distance_scaling = 1
             distance_range = (0, 100)
             if curvature_scaling is None:
-                curvature_scaling = 100
+                curvature_scaling = 300
         else:
             raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')
 
@@ -159,7 +159,7 @@ class PresetVectorizationSpecifications(object):
 
             return TLandscapeSpecification(
                 degrees=[0, 1, 2],
-                max_levels=[40, 40, 5],
+                max_levels=[50, 50, 5],
                 distance_range=scaled_distance_range,
                 curvature_range=scaled_curvature_range,
                 resolution=(100, 100))
@@ -192,9 +192,12 @@ class PresetFiltrationSpecifications(object):
             curvature_scaling = 100
         elif self.distance_filtration == 'geodesic':
             distance_scaling = 1
-            curvature_scaling = 100
+            curvature_scaling = 300
         else:
             raise NotImplementedError(f'Unknown distance filtration: {self.distance_filtration}')
+
+        if self.curvature_type == 'gaussian_prod':
+            curvature_scaling = curvature_scaling * 10
 
         return TFiltrationSpecification(
             distance_filtration=self.distance_filtration,

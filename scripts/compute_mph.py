@@ -22,7 +22,7 @@ from tda.filtrations import TFiltration
 
 
 def single_compute(file_name, data_dir, save_dir,
-                   filtration_specification, mph_specification, vectorization_specification,
+                   filtration_specification, mph_specification, vectorization_specifications,
                    mph_routine, vectorization_routine):
     """
     Takes a RBC and computes ph and mph with the specified filtrations and landscape parameters
@@ -35,7 +35,8 @@ def single_compute(file_name, data_dir, save_dir,
         print(f'Running {file_name}')
         t_filtration = TFiltration(t_bio_data=trbc, filtration_specification=filtration_specification)
         t_mph = TMPH(t_filtration=t_filtration, mph_specification=mph_specification, routine=mph_routine)
-        t_vectorize = TVectorize(t_mph=t_mph, vectorization_specification=vectorization_specification, routine=vectorization_routine)
+        for vectorization_specification in vectorization_specifications:
+            t_vectorize = TVectorize(t_mph=t_mph, vectorization_specification=vectorization_specification, routine=vectorization_routine)
         mph_output_msg = 'complete'
         mph_output_tb = 'none'
 
@@ -49,11 +50,11 @@ def single_compute(file_name, data_dir, save_dir,
 
     return output_details
 
-def parallel_compute(file_names, data_dir, save_dir, filtration_specification, mph_specification, vectorization_specification, mph_routine, vectorization_routine, n_jobs=2, use_progress=True):
+def parallel_compute(file_names, data_dir, save_dir, filtration_specification, mph_specification, vectorization_specifications, mph_routine, vectorization_routine, n_jobs=2, use_progress=True):
 
     tasks = (delayed(single_compute)(
         file_name, data_dir, save_dir,
-        filtration_specification, mph_specification, vectorization_specification,
+        filtration_specification, mph_specification, vectorization_specifications,
         mph_routine, vectorization_routine
     ) for file_name in file_names)
 
@@ -71,35 +72,43 @@ def parallel_compute(file_names, data_dir, save_dir, filtration_specification, m
 if __name__ == "__main__":
 
     do_parallel = True
+    njobs=20
     base_dir = Path(__file__).absolute().parent.parent
 
-    data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
     # data_base_dir = base_dir / 'data' / 'examples'
+    # cell_types_files = RBCFiles(data_base_dir).examples
+    # output_base_dir = base_dir / 'outputs' / 'examples'
+
+    data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
     cell_types_files = RBCFiles(data_base_dir).training
     output_base_dir = base_dir / 'outputs' / 'training'
+
     mph_routine = Routine(do_compute=True, do_save=True, do_load=False, do_plot=False)
     vectorization_routine = Routine(do_compute=True, do_save=True, do_load=False, do_plot=False)
+
+
     for distance_filtration in ['euclidean', 'geodesic']:
+
         for curvature_type in ['k1', 'k2', 'mean', 'gaussian_prod']:
+
             for curvature_filtration in ['sublevel', 'superlevel']:
 
-                if distance_filtration == 'euclidean' or curvature_type in ['k1', 'k2']:
-                    continue
-                if distance_filtration == 'geodesic' and curvature_type == 'mean' and curvature_filtration == 'sublevel':
-                    continue
-
-
                 print(f'Running: {curvature_type} {curvature_filtration}')
+
                 filtration_specification = PresetFiltrationSpecifications(
                     distance_filtration=distance_filtration,
                     curvature_type=curvature_type,
                     curvature_filtration=curvature_filtration).get()
+
                 degrees = [0, 1, 2]
+
                 if distance_filtration == 'geodesic':
                     mph_specification = TMPHSpecification(degrees=degrees, quantize=True, r_bin_size=.5, c_bin_size=.5)
                 elif distance_filtration == 'euclidean':
                     mph_specification = TMPHSpecification(degrees=degrees)
-                vectorization_specification = PresetVectorizationSpecifications('landscapes').get()
+
+                vectorization_specifications = [PresetVectorizationSpecifications('landscapes').get(curvature_type=curvature_type, distance_filtration=distance_filtration),
+                                                PresetVectorizationSpecifications('hilbert_matrix').get(curvature_type=curvature_type, distance_filtration=distance_filtration)]
 
                 for i, cell_type in enumerate(cell_types_files.keys()):
                     print(f"Starting cell type: {cell_type}")
@@ -116,10 +125,10 @@ if __name__ == "__main__":
                                             save_dir=output_dir,
                                             filtration_specification=filtration_specification,
                                             mph_specification=mph_specification,
-                                            vectorization_specification=vectorization_specification,
+                                            vectorization_specifications=vectorization_specifications,
                                             mph_routine=mph_routine,
                                             vectorization_routine=vectorization_routine,
-                                            n_jobs=20,
+                                            n_jobs=njobs,
                                             use_progress=True)
 
                         pd.DataFrame(all_output_details).to_csv(output_dir / 'output_details.csv')
@@ -133,7 +142,7 @@ if __name__ == "__main__":
                                                             save_dir=output_dir,
                                                             filtration_specification=filtration_specification,
                                                             mph_specification=mph_specification,
-                                                            vectorization_specification=vectorization_specification,
+                                                            vectorization_specifications=vectorization_specifications,
                                                             mph_routine=mph_routine,
                                                             vectorization_routine=vectorization_routine)
                             all_output_details.append(output_details)
