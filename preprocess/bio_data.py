@@ -6,6 +6,7 @@ import igl
 from constants.todo import LRtoImplement
 
 
+
 class TBioData(object):
 
     def __init__(self, file_name, data_dir, save_dir, principal_radius=None):
@@ -41,8 +42,7 @@ class TBioData(object):
         mean = 0.5 * (k1 + k2)
         gaussian_prod = k1 * k2
 
-        # libigl also provides discrete angle-deficit gaussian curvature:
-        gaussian_igl = igl.gaussian_curvature(V, F).flatten()  # angle deficit (not area-normalized)
+        from preprocess.curvature import compute_mesh_curvatures
 
         all_curvatures = [k1, k2, mean, gaussian_prod, gaussian_igl]
         clipped_curvatures = []
@@ -66,7 +66,7 @@ class TBioData(object):
             "pd2": np.asarray(pd2),
         }
 
-        self.curvatures = curvatures
+        return
 
         return curvatures
 
@@ -191,6 +191,39 @@ class TBioData(object):
 
         return fig, axes
 
+    def plot_curvature_interactive(
+        self,
+        curvature_type,
+        radius_min: int =2,
+        radius_max: int =10,
+        step_size: int =1,
+        width: int =700,
+        height: int =650,
+        colorscale='Viridis',
+        robust_percentile=(5.0, 95.0),
+        title=None,
+        scale_curvature =1,
+        clip_percentiles=3
+    ):
+        from preprocess.curvature import plot_mesh_curvature_vs_principal_radius_interactive
+
+        if title is None:
+            title = f'{self.file_name}: curvature vs principal radius'
+        return plot_mesh_curvature_vs_principal_radius_interactive(
+            mesh=self.mesh,
+            curvature_type=curvature_type,
+            radius_min=radius_min,
+            radius_max=radius_max,
+            step_size=step_size,
+            width=width,
+            height=height,
+            colorscale=colorscale,
+            robust_percentile=robust_percentile,
+            title=title,
+            scale_curvature =scale_curvature,
+            clip_percentiles=clip_percentiles
+        )
+
 
 
 class TRBC(TBioData):
@@ -217,8 +250,6 @@ class TDS(TBioData):
 
 
     
-
-
 
 
 
