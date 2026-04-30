@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 
-def compute_mesh_curvatures(mesh, principal_radius: int=5):
+def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
     """
     Compute principal and derived curvatures for a triangular mesh.
 
@@ -43,12 +43,24 @@ def compute_mesh_curvatures(mesh, principal_radius: int=5):
     # libigl also provides discrete angle-deficit gaussian curvature:
     gaussian_igl = igl.gaussian_curvature(V, F).flatten()  # angle deficit (not area-normalized)
 
+    all_curvatures = [k1, k2, mean, gaussian_prod, gaussian_igl]
+    clipped_curvatures = []
+
+    if clip_percentiles is not None:
+        for c in all_curvatures:
+            finite = np.isfinite(c)
+            vmin, vmax = np.percentile(c[finite], [clip_percentiles, 100-clip_percentiles])
+            clipped_curvatures.append(np.clip(c, vmin, vmax))
+    else:
+        clipped_curvatures = all_curvatures
+
+
     curvatures = {
-        "k1": k1,
-        "k2": k2,
-        "mean": mean,
-        "gaussian_prod": gaussian_prod,
-        "gaussian_igl": gaussian_igl,
+        "k1": clipped_curvatures[0],
+        "k2": clipped_curvatures[1],
+        "mean": clipped_curvatures[2],
+        "gaussian_prod": clipped_curvatures[3],
+        "gaussian_igl": clipped_curvatures[4],
         "pd1": np.asarray(pd1),
         "pd2": np.asarray(pd2),
     }
@@ -66,7 +78,8 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
     colorscale="Viridis",
     robust_percentile=(5.0, 95.0),
     title="Mesh Curvature vs Principal Radius",
-    scale_curvature =1
+    scale_curvature =1,
+    clip_percentiles = 3,
 ):
     """
     Create an interactive Jupyter Plotly 3D mesh plot with a slider over principal radius.
@@ -99,7 +112,7 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
 
     curvature_by_radius = []
     for radius in principal_radii:
-        curvatures = compute_mesh_curvatures(mesh=mesh, principal_radius=radius)
+        curvatures = compute_mesh_curvatures(mesh=mesh, principal_radius=radius,clip_percentiles=clip_percentiles)
         if curvature_type not in curvatures:
             raise ValueError(
                 f"Unknown curvature_type '{curvature_type}'. "
