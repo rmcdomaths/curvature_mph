@@ -13,13 +13,20 @@ class TVectorize(object):
         self.routine = routine
         do_routine(self, routine)
 
+    def _get_box(self):
+        return get_box(
+            distance_range=self.vectorization_specification.distance_range,
+            curvature_range=self.vectorization_specification.curvature_range,
+            curvature_filtration=self.t_mph.t_filtration.filtration_specification.curvature_filtration,
+        )
+
     def compute(self):
 
         if self.vectorization_specification.vectorization_type == 'landscapes':
 
             resolution = self.vectorization_specification.resolution
             res_x, res_y = resolution
-            box = get_box(self.t_mph.t_filtration.filtration_specification)
+            box = self._get_box()
 
             mph_landscapes_by_degree = {}
             bi_modules = self.t_mph.computed_bimods
@@ -56,8 +63,8 @@ class TVectorize(object):
 
             resolution = self.vectorization_specification.resolution
             res_x, res_y = resolution
-            distance_range = self.t_mph.t_filtration.filtration_specification.distance_range
-            curvature_range = self.t_mph.t_filtration.filtration_specification.curvature_range
+            distance_range = self.vectorization_specification.distance_range
+            curvature_range = self.vectorization_specification.curvature_range
             x = np.linspace(distance_range[0], distance_range[1], res_x)
             y = np.linspace(curvature_range[0], curvature_range[1], res_y)
             grid = [x, y]
@@ -111,8 +118,8 @@ class TVectorize(object):
                 degrees=np.array(landscape_params.degrees),
                 max_levels=np.array(landscape_params.max_levels, dtype=np.int32),
                 resolution=np.array(landscape_params.resolution, dtype=np.int32),
-                distance_range=np.array(self.t_mph.t_filtration.filtration_specification.distance_range, dtype=float),
-                curvature_range=np.array(self.t_mph.t_filtration.filtration_specification.curvature_range, dtype=float),
+                distance_range=np.array(landscape_params.distance_range, dtype=float),
+                curvature_range=np.array(landscape_params.curvature_range, dtype=float),
                 scale_curvature=np.int32(self.t_mph.t_filtration.filtration_specification.scale_curvature),
                 scale_points=np.int32(self.t_mph.t_filtration.filtration_specification.scale_points)
             )
@@ -134,8 +141,8 @@ class TVectorize(object):
                 **hilbert_arrays,
                 degrees=np.array(hilbert_params.degrees),
                 resolution=np.array(hilbert_params.resolution, dtype=np.int32),
-                distance_range=np.array(self.t_mph.t_filtration.filtration_specification.distance_range, dtype=float),
-                curvature_range=np.array(self.t_mph.t_filtration.filtration_specification.curvature_range, dtype=float),
+                distance_range=np.array(hilbert_params.distance_range, dtype=float),
+                curvature_range=np.array(hilbert_params.curvature_range, dtype=float),
                 scale_curvature=np.int32(self.t_mph.t_filtration.filtration_specification.scale_curvature),
                 scale_points=np.int32(self.t_mph.t_filtration.filtration_specification.scale_points)
             )
@@ -163,7 +170,6 @@ class TVectorize(object):
             #     return None
             landscape_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_mpl.npz'
             landscape_params = self.vectorization_specification
-            filtration_spec = self.t_mph.t_filtration.filtration_specification
 
             if landscape_path.is_file():
                 loaded_data = np.load(landscape_path)
@@ -180,12 +186,13 @@ class TVectorize(object):
                 if not np.all(loaded_data["resolution"] == np.array(landscape_params.resolution)):
                     print("suitable landscape array found but resolution differs")
                     return
-                if not np.allclose(loaded_data["distance_range"], np.array(filtration_spec.distance_range, dtype=float)):
+                if not np.allclose(loaded_data["distance_range"], np.array(landscape_params.distance_range, dtype=float)):
                     print("suitable landscape array found but distance_range differs")
                     return
-                if not np.allclose(loaded_data["curvature_range"], np.array(filtration_spec.curvature_range, dtype=float)):
+                if not np.allclose(loaded_data["curvature_range"], np.array(landscape_params.curvature_range, dtype=float)):
                     print("suitable landscape array found but curvature_range differs")
                     return
+                filtration_spec = self.t_mph.t_filtration.filtration_specification
                 if not int(loaded_data["scale_curvature"]) == int(filtration_spec.scale_curvature):
                     print("suitable landscape array found but scale_curvature differs")
                     return
@@ -202,7 +209,6 @@ class TVectorize(object):
         elif self.vectorization_specification.vectorization_type == 'hilbert_matrix':
             hilbert_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_hm.npz'
             hilbert_params = self.vectorization_specification
-            filtration_spec = self.t_mph.t_filtration.filtration_specification
 
             if hilbert_path.is_file():
                 loaded_data = np.load(hilbert_path)
@@ -217,12 +223,13 @@ class TVectorize(object):
                 if not np.all(loaded_data["resolution"] == np.array(hilbert_params.resolution)):
                     print("suitable hilbert matrix found but resolution differs")
                     return
-                if not np.allclose(loaded_data["distance_range"], np.array(filtration_spec.distance_range, dtype=float)):
+                if not np.allclose(loaded_data["distance_range"], np.array(hilbert_params.distance_range, dtype=float)):
                     print("suitable hilbert matrix found but distance_range differs")
                     return
-                if not np.allclose(loaded_data["curvature_range"], np.array(filtration_spec.curvature_range, dtype=float)):
+                if not np.allclose(loaded_data["curvature_range"], np.array(hilbert_params.curvature_range, dtype=float)):
                     print("suitable hilbert matrix found but curvature_range differs")
                     return
+                filtration_spec = self.t_mph.t_filtration.filtration_specification
                 if not int(loaded_data["scale_curvature"]) == int(filtration_spec.scale_curvature):
                     print("suitable hilbert matrix found but scale_curvature differs")
                     return
@@ -250,7 +257,7 @@ class TVectorize(object):
             # create plot
             nrows = len(landscape_params.degrees)
             ncols = min(max_levels, int(np.max(landscape_params.max_levels)))
-            box = get_box(self.t_mph.t_filtration.filtration_specification)
+            box = self._get_box()
             xlim = [box[0][0], box[1][0]]
             ylim = [box[0][1], box[1][1]]
             if axes is None:
@@ -335,7 +342,7 @@ class TVectorize(object):
 
             nrows = len(hilbert_params.degrees)
             ncols = 1
-            box = get_box(self.t_mph.t_filtration.filtration_specification)
+            box = self._get_box()
             xlim = [box[0][0], box[1][0]]
             ylim = [box[0][1], box[1][1]]
 

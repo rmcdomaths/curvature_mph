@@ -1,5 +1,5 @@
 import multipers as mp
-from constants.functions import get_box, do_routine
+from constants.functions import do_routine
 import pickle
 
 class TMPH(object):
@@ -17,8 +17,6 @@ class TMPH(object):
     def compute(self):
 
         if self.t_filtration.filtration_specification.distance_filtration == 'euclidean':
-
-            box = get_box(self.t_filtration.filtration_specification)
 
             slicer = mp.Slicer(self.t_filtration.filtration, kcritical=False)
 
@@ -46,8 +44,6 @@ class TMPH(object):
         elif self.t_filtration.filtration_specification.distance_filtration == 'geodesic':
             
             from tda.compute_simplex_tree_from_bifiltration import build_multipers_simplex_tree_from_bifiltration
-
-            box = get_box(self.t_filtration.filtration_specification)
 
             bifilt = self.t_filtration.filtration
             if self.mph_specification.quantize:

@@ -1,14 +1,11 @@
 import numpy as np
 
-def get_box(filtration_specification):
+def get_box(distance_range, curvature_range, curvature_filtration):
 
-    distance_range = filtration_specification.distance_range
-
-    if filtration_specification.curvature_filtration == 'superlevel':
-        new_curvature_range = (-filtration_specification.curvature_range[1],
-                               -filtration_specification.curvature_range[0])
-    elif filtration_specification.curvature_filtration == 'sublevel':
-        new_curvature_range = filtration_specification.curvature_range
+    if curvature_filtration == 'superlevel':
+        new_curvature_range = (-curvature_range[1], -curvature_range[0])
+    elif curvature_filtration == 'sublevel':
+        new_curvature_range = curvature_range
     else:
         raise NotImplementedError('Currently only sublevel or superlevel filtrations are implemented')
 
@@ -32,4 +29,3 @@ def do_routine(TObject, routine):
         TObject.plot(computed)
 
     return computed
-

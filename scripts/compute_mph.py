@@ -15,7 +15,7 @@ from joblib import Parallel, delayed
 import pandas as pd
 from tqdm import tqdm
 from constants.data_file_information import RBCFiles
-from constants.specifications import TFiltrationSpecification, TMPHSpecification, PresetFiltrationSpecifications, \
+from constants.specifications import TMPHSpecification, PresetFiltrationSpecifications, \
     Routine, PresetVectorizationSpecifications
 from tda.mph import TMPH
 from tda.filtrations import TFiltration
@@ -94,14 +94,19 @@ if __name__ == "__main__":
     vectorization_routine = Routine(do_compute=True, do_save=True, do_load=True, do_plot=True)
     for distance_filtration in ['euclidean']: # and geodesic
         for curvature_type in ['k1', 'k2', 'mean']:
-            for curvature_filtration in ['sublevel', 'superlevel']:
+                for curvature_filtration in ['sublevel', 'superlevel']:
                     print(f'Running: {curvature_type} {curvature_filtration}')
-                    filtration_specification = PresetFiltrationSpecifications(
+                    preset_filtration_specifications = PresetFiltrationSpecifications(
                         distance_filtration=distance_filtration,
                         curvature_type=curvature_type,
-                        curvature_filtration=curvature_filtration).get()
+                        curvature_filtration=curvature_filtration)
+                    filtration_specification = preset_filtration_specifications.get()
                     mph_specification = TMPHSpecification(degrees=[0, 1, 2], compute_targets="bimod")
-                    vectorization_specification = PresetVectorizationSpecifications('landscapes').get()
+                    vectorization_specification = PresetVectorizationSpecifications('landscapes').get(
+                        curvature_type=curvature_type,
+                        distance_filtration=distance_filtration,
+                        curvature_scaling=filtration_specification.scale_curvature,
+                    )
 
                     for i, cell_type in enumerate(cell_types_files.keys()):
                         print(f"Starting cell type: {cell_type}")
@@ -140,8 +145,5 @@ if __name__ == "__main__":
                                 all_output_details.append(output_details)
 
                             pd.DataFrame(all_output_details).to_csv(output_dir / 'output_details.csv')
-
-
-
 
 
