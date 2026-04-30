@@ -22,51 +22,9 @@ class TBioData(object):
 
     def compute_curvatures(self, clip_percentiles=3):
 
-        principal_radius = self.principal_radius
-
-        # Get vertices and faces
-        V = np.asarray(self.mesh.vertices, dtype=float)
-        F = np.asarray(self.mesh.faces, dtype=int)
-
-        # Get principle curvatures pv1, pv2
-        # Also save principle curvature durections pd1, pd2
-        # Principal radius determines the radius (measured in average edge length) around the vertex you use to approximate curvatre
-        pd1, pd2, pv1, pv2, _success = igl.principal_curvature(V, F, principal_radius, True)
-
-        # pv1, pv2 come back as column vectors; flatten them
-        k1 = np.asarray(pv1).flatten()
-        k2 = np.asarray(pv2).flatten()
-
-        # By convention libigl returns "max" and "min" curvature values (pv1,pv2).
-        # Compute mean and gaussian from them:
-        mean = 0.5 * (k1 + k2)
-        gaussian_prod = k1 * k2
-
         from preprocess.curvature import compute_mesh_curvatures
 
-        all_curvatures = [k1, k2, mean, gaussian_prod, gaussian_igl]
-        clipped_curvatures = []
-
-        if clip_percentiles is not None:
-            for c in all_curvatures:
-                finite = np.isfinite(c)
-                vmin, vmax = np.percentile(c[finite], [clip_percentiles, 100-clip_percentiles])
-                clipped_curvatures.append(np.clip(c, vmin, vmax))
-        else:
-            clipped_curvatures = all_curvatures
-
-
-        curvatures = {
-            "k1": clipped_curvatures[0],
-            "k2": clipped_curvatures[1],
-            "mean": clipped_curvatures[2],
-            "gaussian_prod": clipped_curvatures[3],
-            "gaussian_igl": clipped_curvatures[4],
-            "pd1": np.asarray(pd1),
-            "pd2": np.asarray(pd2),
-        }
-
-        return
+        curvatures = compute_mesh_curvatures(self.mesh, clip_percentiles=clip_percentiles, principal_radius=self.principal_radius)
 
         return curvatures
 

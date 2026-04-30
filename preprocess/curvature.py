@@ -15,6 +15,8 @@ def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
     principal_radius : float
         Radius (in average edge-length units) used by libigl for
         principal curvature estimation.
+    clip_percentiles : float
+        Percentage of the highest/lowest curvature values to snip out in case of outliers
 
     Returns
     -------
