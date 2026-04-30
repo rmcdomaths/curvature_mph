@@ -25,6 +25,7 @@ class TBioData(object):
         from preprocess.curvature import compute_mesh_curvatures
 
         curvatures = compute_mesh_curvatures(self.mesh, clip_percentiles=clip_percentiles, principal_radius=self.principal_radius)
+        self.curvatures = curvatures
 
         return curvatures
 
