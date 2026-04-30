@@ -141,6 +141,3 @@ if __name__ == "__main__":
                         pd.DataFrame(all_output_details).to_csv(output_dir / 'output_details.csv')
 
 
-
-
-

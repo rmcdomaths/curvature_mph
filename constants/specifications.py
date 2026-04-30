@@ -28,14 +28,12 @@ class TSpecification(object):
 
 
 class TFiltrationSpecification(TSpecification):
-    def __init__(self, distance_filtration, distance_range, scale_points,
-                 curvature_filtration, curvature_type, curvature_range, scale_curvature):
+    def __init__(self, distance_filtration, scale_points,
+                 curvature_filtration, curvature_type, scale_curvature):
         self.distance_filtration = distance_filtration
-        self.distance_range = distance_range
         self.scale_points = scale_points
         self.curvature_filtration = curvature_filtration
         self.curvature_type = curvature_type
-        self.curvature_range = curvature_range
         self.scale_curvature = scale_curvature
         super().__init__()
 
@@ -43,41 +41,30 @@ class TFiltrationSpecification(TSpecification):
         return (f'distance-{self.distance_filtration}-{self.scale_points}'
                 f'_curvature-{self.curvature_type}-{self.curvature_filtration}-{self.scale_curvature}')
 
-class TVectorizationSpecification(TSpecification):
-    def __init__(self, vectorization_type):
-        self.vectorization_type = vectorization_type
-        super().__init__()
-
-@dataclass(frozen=False)
-class TLandscapeSpecification(TVectorizationSpecification):
-    degrees: list[int]
-    max_levels: list[int]
-    resolution: tuple[int, int] = (100, 100)
-
-    def __post_init__(self):
-        if len(self.degrees) != len(self.max_levels):
-            raise ValueError(
-                f"`max_levels` must have the same length as `degrees`. "
-                f"Got {len(self.degrees)=} and {len(self.max_levels)=}."
-            )
-        TVectorizationSpecification.__init__(self, 'landscapes')
-
 
 class TMPHSpecification(TSpecification):
 
     def __init__(self, 
                  degrees, 
+                 compute_targets: Literal["both", "bimod", "minpres"] = "both",
                  quantize: bool = False,
                  c_bin_size: float | None = None,
                  r_bin_size: float | None = None,
                  c_bin_origin: float | None = None,
                  r_bin_origin: float | None = None):
         self.degrees = degrees
+        self.compute_targets = compute_targets
         self.quantize = quantize
         self.c_bin_size = c_bin_size
         self.r_bin_size = r_bin_size
         self.c_bin_origin = c_bin_origin
         self.r_bin_origin = r_bin_origin
+
+        if self.compute_targets not in {"both", "bimod", "minpres"}:
+            raise ValueError(
+                f"Unknown compute_targets value: {self.compute_targets}. "
+                "Expected one of {'both', 'bimod', 'minpres'}."
+            )
 
         if quantize:
             if c_bin_size is None or r_bin_size is None:
@@ -89,10 +76,41 @@ class TMPHSpecification(TSpecification):
             
         super().__init__()
 
-class THilbertMatrixSpecification(TVectorizationSpecification):
 
-    def __init__(self):
-        raise LRtoImplement(f'Here should be the params needed to specify a Hilbert matrix')
+class TVectorizationSpecification(TSpecification):
+    def __init__(self, vectorization_type, distance_range, curvature_range):
+        self.vectorization_type = vectorization_type
+        self.distance_range = distance_range
+        self.curvature_range = curvature_range
+        super().__init__()
+
+
+@dataclass(frozen=False)
+class TLandscapeSpecification(TVectorizationSpecification):
+    degrees: list[int]
+    max_levels: list[int]
+    distance_range: tuple[float, float]
+    curvature_range: tuple[float, float]
+    resolution: tuple[int, int] = (100, 100)
+
+    def __post_init__(self):
+        if len(self.degrees) != len(self.max_levels):
+            raise ValueError(
+                f"`max_levels` must have the same length as `degrees`. "
+                f"Got {len(self.degrees)=} and {len(self.max_levels)=}."
+            )
+        TVectorizationSpecification.__init__(self, 'landscapes', self.distance_range, self.curvature_range)
+
+@dataclass(frozen=False)
+class THilbertMatrixSpecification(TVectorizationSpecification):
+    degrees: list[int]
+    distance_range: tuple[float, float]
+    curvature_range: tuple[float, float]
+    resolution: tuple[int, int] = (100, 100)
+    plot_vmax: float | None = None
+
+    def __post_init__(self):
+        TVectorizationSpecification.__init__(self, 'hilbert_matrix', self.distance_range, self.curvature_range)
 
 
 class PresetVectorizationSpecifications(object):
@@ -100,17 +118,60 @@ class PresetVectorizationSpecifications(object):
     def __init__(self, vectorization_type):
         self.vectorization_type = vectorization_type
 
-    def get(self):
+    def get(self, curvature_type, distance_filtration, curvature_scaling = None):
+
+        if distance_filtration == 'euclidean':
+            distance_range = (0, 40)
+            distance_scaling = 1
+            if curvature_scaling is None:
+                curvature_scaling = 100
+        elif distance_filtration == 'geodesic':
+            distance_scaling = 1
+            distance_range = (0, 100)
+            if curvature_scaling is None:
+                curvature_scaling = 100
+        else:
+            raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')
+
+        # Set the true range of curvature values observed in data
+        if curvature_type == 'k1':
+            # True range is -.1 to .1
+            curvature_range = (-0.16, 0.16)
+        elif curvature_type == 'k2':
+            # True range is -.2 to .1
+            curvature_range = (-0.26, 0.16)
+        elif curvature_type == 'mean':
+            # True range is -.15 to .1
+            curvature_range = (-0.21, 0.16)
+        elif curvature_type == 'gaussian_prod':
+            # True range is -.005 to .015
+            curvature_range = (-0.01, 0.02)
+            # Need to multiply curvature scaling by 10 as the product is smaller
+            curvature_scaling = curvature_scaling * 10
+        else:
+            raise NotImplementedError(f'Unknown curvature type: {curvature_type}')
+
+        scaled_distance_range = (distance_range[0] * distance_scaling, distance_range[1] * distance_scaling)
+        scaled_curvature_range = (curvature_range[0] * curvature_scaling,
+                                  curvature_range[1] * curvature_scaling)
 
         if self.vectorization_type == 'landscapes':
 
             return TLandscapeSpecification(
                 degrees=[0, 1, 2],
                 max_levels=[40, 40, 5],
+                distance_range=scaled_distance_range,
+                curvature_range=scaled_curvature_range,
                 resolution=(100, 100))
 
         elif self.vectorization_type == 'hilbert_matrix':
-            raise LRtoImplement(f'Here should be the default construction for a hilbert matrix')
+
+            return THilbertMatrixSpecification(
+                degrees=[0,1,2],
+                distance_range=scaled_distance_range,
+                curvature_range=scaled_curvature_range,
+                resolution=(100,100),
+                plot_vmax=10)
 
         else:
             raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')
@@ -127,43 +188,18 @@ class PresetFiltrationSpecifications(object):
     def get(self):
 
         if self.distance_filtration == 'euclidean':
-            distance_range = (0, 40)
             distance_scaling = 1
             curvature_scaling = 100
         elif self.distance_filtration == 'geodesic':
-            distance_range = (0, 100)
             distance_scaling = 1
-            curvature_scaling = 300
+            curvature_scaling = 100
         else:
             raise NotImplementedError(f'Unknown distance filtration: {self.distance_filtration}')
 
-        # Set the true range of curvature values observed in data
-        if self.curvature_type == 'k1':
-            # True range is -.1 to .1
-            curvature_range = (-0.16, 0.16)
-        elif self.curvature_type == 'k2':
-            # True range is -.2 to .1
-            curvature_range = (-0.26, 0.16)
-        elif self.curvature_type == 'mean':
-            # True range is -.15 to .1
-            curvature_range = (-0.21, 0.16)
-        elif self.curvature_type == 'gaussian_prod':
-            # True range is -.005 to .015
-            curvature_range = (-0.01, 0.02)
-            # Need to multiply curvature scaling by 10 as the product is smaller
-            curvature_scaling = curvature_scaling * 10
-        else:
-            raise NotImplementedError(f'Unknown curvature type: {self.curvature_type}')
-
-        scaled_distance_range = (distance_range[0] * distance_scaling, distance_range[1] * distance_scaling)
-        scaled_curvature_range = (curvature_range[0] * curvature_scaling,
-                                  curvature_range[1] * curvature_scaling)
-
         return TFiltrationSpecification(
             distance_filtration=self.distance_filtration,
-            distance_range=scaled_distance_range,
-            scale_points = distance_scaling,
+            scale_points=distance_scaling,
             curvature_type=self.curvature_type,
             curvature_filtration=self.curvature_filtration,
-            curvature_range=scaled_curvature_range,
-            scale_curvature=curvature_scaling)
+            scale_curvature=curvature_scaling
+        )
