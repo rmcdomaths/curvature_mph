@@ -2,10 +2,11 @@ import multipers as mp
 
 class TFiltration(object):
 
-    def __init__(self, t_bio_data, filtration_specification):
+    def __init__(self, t_bio_data, filtration_specification, generate_filtration=True):
         self.t_bio_data = t_bio_data
         self.filtration_specification = filtration_specification
-        self.filtration = self.generate()
+        if generate_filtration:
+            self.filtration = self.generate()
 
     def generate(self):
 
