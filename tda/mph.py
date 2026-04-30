@@ -9,7 +9,9 @@ class TMPH(object):
         self.mph_specification = mph_specification
         self.routine = routine
 
-        self.computed = do_routine(self, routine)
+        self.computed_bimods = None
+        self.computed_minpres = None
+        do_routine(self, routine)
 
 
     def compute(self):
@@ -20,6 +22,7 @@ class TMPH(object):
 
             slicer = mp.Slicer(self.t_filtration.filtration, kcritical=False)
 
+            min_pres = {}
             bi_modules = {}
             for degree in self.mph_specification.degrees:
                 minimal_presentation = mp.ops.minimal_presentation(
@@ -27,11 +30,18 @@ class TMPH(object):
                     degree=degree,
                     backend='mpfree',
                 )
+                min_pres[degree] = minimal_presentation
 
-                bimod = mp.module_approximation(minimal_presentation)
-                bi_modules[degree] = bimod
+                if self.mph_specification.compute_targets in {"both", "bimod"}:
+                    bimod = mp.module_approximation(minimal_presentation)
+                    bi_modules[degree] = bimod
 
-            return bi_modules
+            if self.mph_specification.compute_targets == "minpres":
+                bi_modules = None
+
+            self.computed_bimods = bi_modules
+            self.computed_minpres = min_pres
+            return bi_modules, min_pres
 
         elif self.t_filtration.filtration_specification.distance_filtration == 'geodesic':
             
@@ -58,6 +68,7 @@ class TMPH(object):
                 verbose=False,
             )
 
+            min_pres = {}
             bi_modules = {}
             for degree in self.mph_specification.degrees:
                 minimal_presentation = mp.ops.minimal_presentation(
@@ -65,21 +76,61 @@ class TMPH(object):
                     degree=degree,
                     backend='mpfree',
                 )
-                bimod = mp.module_approximation(minimal_presentation,)
-                bi_modules[degree] = bimod
+                min_pres[degree] = minimal_presentation
 
-            return bi_modules
+                if self.mph_specification.compute_targets in {"both", "bimod"}:
+                    bimod = mp.module_approximation(minimal_presentation,)
+                    bi_modules[degree] = bimod
+
+            if self.mph_specification.compute_targets == "minpres":
+                bi_modules = None
+
+            self.computed_bimods = bi_modules
+            self.computed_minpres = min_pres
+            return bi_modules, min_pres
 
         else:
             raise NotImplementedError(f'A filtration of type {self.t_filtration.filtration_specification.distance_filtration} is not implemented')
         
     def save(self, computed):
-        with open(self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_bimod.pkl', 'wb') as file:
-            pickle.dump(computed, file)
+        bimods, minpres = computed
+
+        if bimods is not None:
+            with open(self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_bimod.pkl', 'wb') as file:
+                pickle.dump(bimods, file)
+
+        if minpres is not None:
+            with open(self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_minpres.pkl', 'wb') as file:
+                pickle.dump(minpres, file)
 
     def load(self):
-        with open(self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_bimod.pkl', 'rb') as file:
-            return pickle.load(file)
+        bimod_path = self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_bimod.pkl'
+        minpres_path = self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_minpres.pkl'
+        targets = self.mph_specification.compute_targets
+
+        if targets in {"both", "bimod"}:
+            if not bimod_path.is_file():
+                raise FileNotFoundError(
+                    f"Expected bimodule file at {bimod_path}, but it does not exist."
+                )
+            with open(bimod_path, 'rb') as file:
+                bimods = pickle.load(file)
+        else:
+            bimods = None
+
+        if targets in {"both", "minpres"}:
+            if not minpres_path.is_file():
+                raise FileNotFoundError(
+                    f"Expected minimal presentation file at {minpres_path}, but it does not exist."
+                )
+            with open(minpres_path, 'rb') as file:
+                minpres = pickle.load(file)
+        else:
+            minpres = None
+
+        self.computed_bimods = bimods
+        self.computed_minpres = minpres
+        return bimods, minpres
         
     def plot(self, *args, **kwargs):
         return

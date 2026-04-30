@@ -43,10 +43,47 @@ class TFiltrationSpecification(TSpecification):
         return (f'distance-{self.distance_filtration}-{self.scale_points}'
                 f'_curvature-{self.curvature_type}-{self.curvature_filtration}-{self.scale_curvature}')
 
+
+class TMPHSpecification(TSpecification):
+
+    def __init__(self, 
+                 degrees, 
+                 compute_targets: Literal["both", "bimod", "minpres"] = "both",
+                 quantize: bool = False,
+                 c_bin_size: float | None = None,
+                 r_bin_size: float | None = None,
+                 c_bin_origin: float | None = None,
+                 r_bin_origin: float | None = None):
+        self.degrees = degrees
+        self.compute_targets = compute_targets
+        self.quantize = quantize
+        self.c_bin_size = c_bin_size
+        self.r_bin_size = r_bin_size
+        self.c_bin_origin = c_bin_origin
+        self.r_bin_origin = r_bin_origin
+
+        if self.compute_targets not in {"both", "bimod", "minpres"}:
+            raise ValueError(
+                f"Unknown compute_targets value: {self.compute_targets}. "
+                "Expected one of {'both', 'bimod', 'minpres'}."
+            )
+
+        if quantize:
+            if c_bin_size is None or r_bin_size is None:
+                raise ValueError("For quantize=True, specification of c_bin_size and r_bin_size is needed")
+            if c_bin_origin is None:
+                self.c_bin_origin = 0
+            if r_bin_origin is None:
+                self.r_bin_origin = 0
+            
+        super().__init__()
+
+
 class TVectorizationSpecification(TSpecification):
     def __init__(self, vectorization_type):
         self.vectorization_type = vectorization_type
         super().__init__()
+
 
 @dataclass(frozen=False)
 class TLandscapeSpecification(TVectorizationSpecification):
@@ -62,37 +99,14 @@ class TLandscapeSpecification(TVectorizationSpecification):
             )
         TVectorizationSpecification.__init__(self, 'landscapes')
 
-
-class TMPHSpecification(TSpecification):
-
-    def __init__(self, 
-                 degrees, 
-                 quantize: bool = False,
-                 c_bin_size: float | None = None,
-                 r_bin_size: float | None = None,
-                 c_bin_origin: float | None = None,
-                 r_bin_origin: float | None = None):
-        self.degrees = degrees
-        self.quantize = quantize
-        self.c_bin_size = c_bin_size
-        self.r_bin_size = r_bin_size
-        self.c_bin_origin = c_bin_origin
-        self.r_bin_origin = r_bin_origin
-
-        if quantize:
-            if c_bin_size is None or r_bin_size is None:
-                raise ValueError("For quantize=True, specification of c_bin_size and r_bin_size is needed")
-            if c_bin_origin is None:
-                self.c_bin_origin = 0
-            if r_bin_origin is None:
-                self.r_bin_origin = 0
-            
-        super().__init__()
-
+@dataclass(frozen=False)
 class THilbertMatrixSpecification(TVectorizationSpecification):
+    degrees: list[int]
+    resolution: tuple[int, int] = (100, 100)
+    plot_vmax: float | None = None
 
-    def __init__(self):
-        raise LRtoImplement(f'Here should be the params needed to specify a Hilbert matrix')
+    def __post_init__(self):
+        TVectorizationSpecification.__init__(self, 'hilbert_matrix')
 
 
 class PresetVectorizationSpecifications(object):
@@ -110,7 +124,11 @@ class PresetVectorizationSpecifications(object):
                 resolution=(100, 100))
 
         elif self.vectorization_type == 'hilbert_matrix':
-            raise LRtoImplement(f'Here should be the default construction for a hilbert matrix')
+
+            return THilbertMatrixSpecification(
+                degrees=[0,1,2],
+                resolution=(100,100),
+                plot_vmax=10)
 
         else:
             raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')

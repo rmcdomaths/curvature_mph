@@ -1,6 +1,6 @@
 import numpy as np
+import multipers as mp
 from constants.functions import get_box
-from constants.todo import LRtoImplement
 from constants.functions import do_routine
 from matplotlib import pyplot as plt
 
@@ -22,11 +22,18 @@ class TVectorize(object):
             box = get_box(self.t_mph.t_filtration.filtration_specification)
 
             mph_landscapes_by_degree = {}
-            bi_modules = self.t_mph.computed
+            bi_modules = self.t_mph.computed_bimods
+            if bi_modules is None:
+                raise ValueError(
+                    "Landscape vectorization requires bimodules, but TMPH has no computed bimodules. "
+                    "Use TMPHSpecification(compute_targets='both' or 'bimod')."
+                )
 
             # Compute landscapes
             for di, degree in enumerate(self.vectorization_specification.degrees):
                 max_level = self.vectorization_specification.max_levels[di]
+                if degree not in bi_modules.keys():
+                    raise ValueError(f"Missing bimod for degree {degree}.")
                 bi_module = bi_modules[degree]
                 landscape_arrays = bi_module.landscapes(
                     degree=degree,
@@ -46,7 +53,44 @@ class TVectorize(object):
             return mph_landscapes_by_degree
 
         elif self.vectorization_specification.vectorization_type == 'hilbert_matrix':
-            raise LRtoImplement(f'Here should go the code to compute hilbert matrix from bimod')
+
+            resolution = self.vectorization_specification.resolution
+            res_x, res_y = resolution
+            distance_range = self.t_mph.t_filtration.filtration_specification.distance_range
+            curvature_range = self.t_mph.t_filtration.filtration_specification.curvature_range
+            x = np.linspace(distance_range[0], distance_range[1], res_x)
+            y = np.linspace(curvature_range[0], curvature_range[1], res_y)
+            grid = [x, y]
+
+            mph_hilbert_matrix_by_degree = {}
+            minpres = self.t_mph.computed_minpres
+            if minpres is None:
+                raise ValueError(
+                    "Hilbert matrix vectorization requires minimal presentations, but TMPH has none. "
+                    "Use TMPHSpecification(compute_targets='both' or 'minpres')."
+                )
+
+            for di, degree in enumerate(self.vectorization_specification.degrees):
+                if degree not in minpres.keys():
+                    raise ValueError(f"Missing minimal presentation for degree {degree}.")
+                minimal_presentation = minpres[degree]
+                signed_measure = mp.signed_measure(
+                    minimal_presentation,
+                    degrees=[degree],
+                    invariant="hilbert",
+                    grid_strategy="regular",
+                    resolution=resolution,
+                    coordinate_measure=False,
+                )[0]
+
+                values = mp.point_measure.integrate_measure(
+                    *signed_measure,
+                    filtration_grid=grid,
+                )
+
+                mph_hilbert_matrix_by_degree[degree] = values
+
+            return mph_hilbert_matrix_by_degree
 
         else:
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')
@@ -75,7 +119,27 @@ class TVectorize(object):
             print(f"Saved to {save_to}")
 
         elif self.vectorization_specification.vectorization_type == 'hilbert_matrix':
-            raise LRtoImplement(f'Here should go the code to compute load the matrix from file')
+            hilbert_matrices = computed
+            hilbert_params = self.vectorization_specification
+            t_bio_data = self.t_mph.t_filtration.t_bio_data
+            save_to = t_bio_data.save_dir / f'{t_bio_data.file_num}_hm.npz'
+
+            hilbert_arrays = {
+                f'hilbert_degree_{degree}': np.asarray(hilbert_matrices[degree])
+                for degree in hilbert_params.degrees
+            }
+
+            np.savez_compressed(
+                save_to,
+                **hilbert_arrays,
+                degrees=np.array(hilbert_params.degrees),
+                resolution=np.array(hilbert_params.resolution, dtype=np.int32),
+                distance_range=np.array(self.t_mph.t_filtration.filtration_specification.distance_range, dtype=float),
+                curvature_range=np.array(self.t_mph.t_filtration.filtration_specification.curvature_range, dtype=float),
+                scale_curvature=np.int32(self.t_mph.t_filtration.filtration_specification.scale_curvature),
+                scale_points=np.int32(self.t_mph.t_filtration.filtration_specification.scale_points)
+            )
+            print(f"Saved to {save_to}")
 
         else:
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')
@@ -99,6 +163,7 @@ class TVectorize(object):
             #     return None
             landscape_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_mpl.npz'
             landscape_params = self.vectorization_specification
+            filtration_spec = self.t_mph.t_filtration.filtration_specification
 
             if landscape_path.is_file():
                 loaded_data = np.load(landscape_path)
@@ -115,6 +180,18 @@ class TVectorize(object):
                 if not np.all(loaded_data["resolution"] == np.array(landscape_params.resolution)):
                     print("suitable landscape array found but resolution differs")
                     return
+                if not np.allclose(loaded_data["distance_range"], np.array(filtration_spec.distance_range, dtype=float)):
+                    print("suitable landscape array found but distance_range differs")
+                    return
+                if not np.allclose(loaded_data["curvature_range"], np.array(filtration_spec.curvature_range, dtype=float)):
+                    print("suitable landscape array found but curvature_range differs")
+                    return
+                if not int(loaded_data["scale_curvature"]) == int(filtration_spec.scale_curvature):
+                    print("suitable landscape array found but scale_curvature differs")
+                    return
+                if not int(loaded_data["scale_points"]) == int(filtration_spec.scale_points):
+                    print("suitable landscape array found but scale_points differs")
+                    return
 
                 return landscapes
 
@@ -123,7 +200,41 @@ class TVectorize(object):
                 return
 
         elif self.vectorization_specification.vectorization_type == 'hilbert_matrix':
-            raise LRtoImplement(f'Here should go the code to compute hilbert matrix from bimod')
+            hilbert_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_hm.npz'
+            hilbert_params = self.vectorization_specification
+            filtration_spec = self.t_mph.t_filtration.filtration_specification
+
+            if hilbert_path.is_file():
+                loaded_data = np.load(hilbert_path)
+                hilbert_matrices = {
+                    degree: loaded_data[f'hilbert_degree_{degree}']
+                    for degree in hilbert_params.degrees
+                }
+
+                if not set(loaded_data['degrees']) == set(hilbert_params.degrees):
+                    print("suitable hilbert matrix found but degree list differs")
+                    return
+                if not np.all(loaded_data["resolution"] == np.array(hilbert_params.resolution)):
+                    print("suitable hilbert matrix found but resolution differs")
+                    return
+                if not np.allclose(loaded_data["distance_range"], np.array(filtration_spec.distance_range, dtype=float)):
+                    print("suitable hilbert matrix found but distance_range differs")
+                    return
+                if not np.allclose(loaded_data["curvature_range"], np.array(filtration_spec.curvature_range, dtype=float)):
+                    print("suitable hilbert matrix found but curvature_range differs")
+                    return
+                if not int(loaded_data["scale_curvature"]) == int(filtration_spec.scale_curvature):
+                    print("suitable hilbert matrix found but scale_curvature differs")
+                    return
+                if not int(loaded_data["scale_points"]) == int(filtration_spec.scale_points):
+                    print("suitable hilbert matrix found but scale_points differs")
+                    return
+
+                return hilbert_matrices
+
+            else:
+                print("No suitable hilbert matrix found", hilbert_path)
+                return
 
         else:
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')
@@ -212,7 +323,72 @@ class TVectorize(object):
             return axes
 
         elif self.vectorization_specification.vectorization_type == 'hilbert_matrix':
-            raise LRtoImplement(f'Here should go the code to plot (and save to png) the hilbert matrix')
+            hilbert_params = self.vectorization_specification
+            hilbert_matrices = computed
+            plot_vmax = hilbert_params.plot_vmax
+            if plot_vmax is None:
+                all_values = np.concatenate([
+                    np.asarray(hilbert_matrices[degree]).ravel()
+                    for degree in hilbert_params.degrees
+                ])
+                plot_vmax = float(np.percentile(all_values, 80))
+
+            nrows = len(hilbert_params.degrees)
+            ncols = 1
+            box = get_box(self.t_mph.t_filtration.filtration_specification)
+            xlim = [box[0][0], box[1][0]]
+            ylim = [box[0][1], box[1][1]]
+
+            if axes is None:
+                fig, axes = plt.subplots(
+                    nrows=nrows,
+                    ncols=ncols,
+                    figsize=(5.0 * ncols, 3.8 * nrows),
+                    sharex=True,
+                    sharey=True,
+                    constrained_layout=True
+                )
+            else:
+                fig = axes.get_figure()
+
+            if nrows == 1:
+                axes = np.array([axes])
+
+            im = None
+            for di, degree in enumerate(hilbert_params.degrees):
+                matrix = np.asarray(hilbert_matrices[degree])
+                if plot_vmax is not None:
+                    matrix = np.minimum(matrix, plot_vmax)
+
+                im = axes[di].imshow(
+                    matrix.T,
+                    origin='lower',
+                    extent=(xlim[0], xlim[1], ylim[0], ylim[1]),
+                    aspect='auto',
+                    cmap="viridis",
+                    vmin=0,
+                    vmax=plot_vmax
+                )
+
+                axes[di].set_xlim(*xlim)
+                axes[di].set_ylim(*ylim)
+                axes[di].set_ylabel(f"Degree {degree}")
+
+            fig.supylabel("Curvature")
+            fig.supxlabel("Radius")
+
+            cbar = fig.colorbar(im, ax=axes.ravel().tolist(), fraction=0.025, pad=0.02)
+            cbar.set_label("Hilbert value")
+
+            title = (f"{self.t_mph.t_filtration.t_bio_data.file_num}_{self.t_mph.t_filtration.filtration_specification.name()}")
+            fig.suptitle(title)
+
+            save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_hm.png'
+            fig.savefig(save_path, dpi=300)
+            print("Hilbert matrix plot saved")
+            plt.close(fig)
+
+            return axes
 
         else:
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')

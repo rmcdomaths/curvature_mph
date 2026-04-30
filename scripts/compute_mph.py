@@ -100,7 +100,7 @@ if __name__ == "__main__":
                         distance_filtration=distance_filtration,
                         curvature_type=curvature_type,
                         curvature_filtration=curvature_filtration).get()
-                    mph_specification = TMPHSpecification(degrees=[0, 1, 2])
+                    mph_specification = TMPHSpecification(degrees=[0, 1, 2], compute_targets="bimod")
                     vectorization_specification = PresetVectorizationSpecifications('landscapes').get()
 
                     for i, cell_type in enumerate(cell_types_files.keys()):
