@@ -128,27 +128,42 @@ class PresetFiltrationSpecifications(object):
 
         if self.distance_filtration == 'euclidean':
             distance_range = (0, 40)
+            distance_scaling = 1
+            curvature_scaling = 100
         elif self.distance_filtration == 'geodesic':
-            distance_range = (0, 40)
+            distance_range = (0, 100)
+            distance_scaling = 1
+            curvature_scaling = 300
         else:
             raise NotImplementedError(f'Unknown distance filtration: {self.distance_filtration}')
 
+        # Set the true range of curvature values observed in data
         if self.curvature_type == 'k1':
-            curvature_range = (-75, 50)
+            # True range is -.1 to .1
+            curvature_range = (-0.16, 0.16)
         elif self.curvature_type == 'k2':
-            curvature_range = (-100, 50)
+            # True range is -.2 to .1
+            curvature_range = (-0.26, 0.16)
         elif self.curvature_type == 'mean':
-            curvature_range = (-100, 50)
+            # True range is -.15 to .1
+            curvature_range = (-0.21, 0.16)
         elif self.curvature_type == 'gaussian_prod':
-            curvature_range = (-5, 10)
+            # True range is -.005 to .015
+            curvature_range = (-0.01, 0.02)
+            # Need to multiply curvature scaling by 10 as the product is smaller
+            curvature_scaling = curvature_scaling * 10
         else:
             raise NotImplementedError(f'Unknown curvature type: {self.curvature_type}')
 
+        scaled_distance_range = (distance_range[0] * distance_scaling, distance_range[1] * distance_scaling)
+        scaled_curvature_range = (curvature_range[0] * curvature_scaling,
+                                  curvature_range[1] * curvature_scaling)
+
         return TFiltrationSpecification(
             distance_filtration=self.distance_filtration,
-            distance_range=distance_range,
-            scale_points = 1,
+            distance_range=scaled_distance_range,
+            scale_points = distance_scaling,
             curvature_type=self.curvature_type,
             curvature_filtration=self.curvature_filtration,
-            curvature_range=curvature_range,
-            scale_curvature=300)
+            curvature_range=scaled_curvature_range,
+            scale_curvature=curvature_scaling)

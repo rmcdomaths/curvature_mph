@@ -21,7 +21,9 @@ class RBCFiles(object):
             [file_name for file_name in os.listdir(data_dir / cell_type) if file_name[-4:] == '.obj']) for
                             cell_type in os.listdir(data_dir)}
 
-        excluded = {"-0.67_stomatocyte_II": [40, 41]}
+        excluded = {"-0.67_stomatocyte_II": [f'{str(number).zfill(6)}.obj' for number in [40, 41]]}
+        # 40 and 41 are excluded because the mesh file is clearly corrupted
+        # 38 and 42 should perhaps be excluded because they have extra surface artifacts
 
         self.training = {cell_type: [f for f in file_nums if (cell_type not in excluded.keys()) or (f not in excluded[cell_type])] for cell_type, file_nums in training.items()}
 
