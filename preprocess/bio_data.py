@@ -44,7 +44,7 @@ class TBioData(object):
             triangles=mesh.faces)
 
         if save:
-            fig.savefig(f"{self.save_dir}/{self.file_name}_mesh.png")
+            fig.savefig(f"{self.save_dir}/{self.file_num}_mesh.png")
 
         return fig, ax
 
@@ -129,7 +129,7 @@ class TBioData(object):
         fig.colorbar(mappable, ax=ax, shrink=0.6)
 
         if save:
-            fig.savefig(f"{self.save_dir}/{self.file_name}_curvature-{curvature_type}.png", bbox_inches='tight')
+            fig.savefig(f"{self.save_dir}/{self.file_num}_curvature-{curvature_type}.png", bbox_inches='tight')
 
     def plot_all_curvatures(self, save=False, axes=None):
 
@@ -187,11 +187,10 @@ class TBioData(object):
 
 class TRBC(TBioData):
 
-    def __init__(self, file_name, data_dir, save_dir, principal_radius=None):
-        self.file_name = file_name
+    def __init__(self, file_num, data_dir, save_dir, principal_radius=None):
+        self.file_num = file_num
 
-        file_num = self.file_name.split('.')[0]
-        obj_file = data_dir / f'{file_name}'
+        obj_file = data_dir / f'{file_num}.obj'
 
         super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius)
         self.data_dir = data_dir

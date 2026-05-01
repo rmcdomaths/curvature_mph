@@ -21,18 +21,18 @@ from tda.mph import TMPH
 from tda.filtrations import TFiltration
 
 
-def single_compute(file_name, data_dir, save_dir,
+def single_compute(file_num, data_dir, save_dir,
                    filtration_specification, mph_specification, vectorization_specifications,
                    mph_routine, vectorization_routine):
     """
     Takes a RBC and computes ph and mph with the specified filtrations and landscape parameters
     """
 
-    trbc = TRBC(file_name, data_dir, save_dir)
+    trbc = TRBC(file_num, data_dir, save_dir)
 
     # Compute MPH
     try:
-        print(f'Running {file_name}')
+        print(f'Running {file_num}')
         t_filtration = TFiltration(t_bio_data=trbc, filtration_specification=filtration_specification)
         t_mph = TMPH(t_filtration=t_filtration, mph_specification=mph_specification, routine=mph_routine)
         for vectorization_specification in vectorization_specifications:
@@ -50,20 +50,20 @@ def single_compute(file_name, data_dir, save_dir,
 
     return output_details
 
-def parallel_compute(file_names, data_dir, save_dir, filtration_specification, mph_specification, vectorization_specifications, mph_routine, vectorization_routine, n_jobs=2, use_progress=True):
+def parallel_compute(file_nums, data_dir, save_dir, filtration_specification, mph_specification, vectorization_specifications, mph_routine, vectorization_routine, n_jobs=2, use_progress=True):
 
     tasks = (delayed(single_compute)(
-        file_name, data_dir, save_dir,
+        file_num, data_dir, save_dir,
         filtration_specification, mph_specification, vectorization_specifications,
         mph_routine, vectorization_routine
-    ) for file_name in file_names)
+    ) for file_num in file_nums)
 
     # loky uses separate processes, bypassing the GIL for CPU-bound work
     parallel = Parallel(n_jobs=n_jobs, backend='loky', return_as='generator')
 
     results = parallel(tasks)
     if use_progress:
-        results = tqdm(results, total=len(file_names), desc='Begin')
+        results = tqdm(results, total=len(file_nums), desc='Begin')
 
     return list(results)
 
@@ -72,17 +72,17 @@ def parallel_compute(file_names, data_dir, save_dir, filtration_specification, m
 if __name__ == "__main__":
 
     data_type = 'RBC'
-    do_parallel = True
+    do_parallel = False
     njobs=20
     base_dir = Path(__file__).absolute().parent.parent
 
-    # data_base_dir = base_dir / 'data' / 'examples'
-    # cell_types_files = RBCFiles(data_base_dir).examples
-    # output_base_dir = base_dir / 'outputs' / 'examples'
+    data_base_dir = base_dir / 'data' / 'examples'
+    cell_types_files = RBCFiles(data_base_dir).examples
+    output_base_dir = base_dir / 'outputs' / 'examples'
 
-    data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
-    cell_types_files = RBCFiles(data_base_dir).training
-    output_base_dir = base_dir / 'outputs' / 'training'
+    # data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
+    # cell_types_files = RBCFiles(data_base_dir).training
+    # output_base_dir = base_dir / 'outputs' / 'training'
 
     mph_routine = Routine(do_compute=True, do_save=True, do_load=False, do_plot=False)
     vectorization_routine = Routine(do_compute=True, do_save=True, do_load=False, do_plot=False)
@@ -121,7 +121,7 @@ if __name__ == "__main__":
 
                     if do_parallel:
                         all_output_details = parallel_compute(
-                                            file_names=cell_types_files[cell_type],
+                                            file_nums=cell_types_files[cell_type],
                                             data_dir=data_dir,
                                             save_dir=output_dir,
                                             filtration_specification=filtration_specification,
@@ -136,9 +136,9 @@ if __name__ == "__main__":
 
                     else:
                         all_output_details = []
-                        for file_name in cell_types_files[cell_type]:
-                            print(file_name)
-                            output_details = single_compute(file_name=file_name,
+                        for file_num in cell_types_files[cell_type]:
+                            print(file_num)
+                            output_details = single_compute(file_num=file_num,
                                                             data_dir=data_dir,
                                                             save_dir=output_dir,
                                                             filtration_specification=filtration_specification,

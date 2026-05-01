@@ -17,10 +17,10 @@ save_dir = base_dir / 'data' / 'example'
 for i, cell_type in enumerate(cell_types_files.keys()):
 
 
-    for file_name in cell_types_files[cell_type]:
-        print(i, n)
+    for file_num in cell_types_files[cell_type]:
+        print(i, file_num)
 
-        trbc = TRBC(file_name=file_name, data_dir=data_base_dir / cell_type, save_dir=save_dir / cell_type)
+        trbc = TRBC(file_num=file_num, data_dir=data_base_dir / cell_type, save_dir=save_dir / cell_type)
 
         trbc.plot_mesh(save=True)
         trbc.plot_pointcloud(save=True)
