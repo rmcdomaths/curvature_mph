@@ -127,47 +127,60 @@ class PresetVectorizationSpecifications(object):
     def __init__(self, vectorization_type):
         self.vectorization_type = vectorization_type
 
-    def get(self, curvature_type, distance_filtration, curvature_scaling=None):
+    def get(self, curvature_type, distance_filtration, curvature_scaling=None, data_type='RBC'):
 
-        if distance_filtration == 'euclidean':
-            distance_range = (0, 40)
-            distance_scaling = 1
+        data_type = data_type.upper()
+
+        if data_type == 'RBC':
+            degrees=[0, 1, 2]
+
+            if distance_filtration == 'euclidean':
+                distance_range = (0, 40)
+                distance_scaling = 1
+                if curvature_scaling is None:
+                    curvature_scaling = 100
+            elif distance_filtration == 'geodesic':
+                distance_scaling = 1
+                distance_range = (0, 100)
+                if curvature_scaling is None:
+                    curvature_scaling = 300
+            else:
+                raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')
+
+            # Set the true range of curvature values observed in data
+            if curvature_type == 'k1':
+                # True range is -.1 to .1
+                curvature_range = (-0.16, 0.16)
+            elif curvature_type == 'k2':
+                # True range is -.2 to .1
+                curvature_range = (-0.26, 0.16)
+            elif curvature_type == 'mean':
+                # True range is -.15 to .1
+                curvature_range = (-0.21, 0.16)
+            elif curvature_type == 'gaussian_prod':
+                # True range is -.005 to .015
+                curvature_range = (-0.01, 0.02)
+                # Need to multiply curvature scaling by 10 as the product is smaller
+                curvature_scaling = curvature_scaling * 10
+            else:
+                raise NotImplementedError(f'Unknown curvature type: {curvature_type}')
+
+            scaled_distance_range = (distance_range[0] * distance_scaling, distance_range[1] * distance_scaling)
+            scaled_curvature_range = (curvature_range[0] * curvature_scaling,
+                                      curvature_range[1] * curvature_scaling)
+        elif data_type == 'DS':
+            degrees= [0]
             if curvature_scaling is None:
-                curvature_scaling = 100
-        elif distance_filtration == 'geodesic':
-            distance_scaling = 1
-            distance_range = (0, 100)
-            if curvature_scaling is None:
-                curvature_scaling = 300
+                curvature_scaling = 1
+            scaled_distance_range = (0, 2)
+            scaled_curvature_range = (-50*curvature_scaling, 0)
         else:
-            raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')
-
-        # Set the true range of curvature values observed in data
-        if curvature_type == 'k1':
-            # True range is -.1 to .1
-            curvature_range = (-0.16, 0.16)
-        elif curvature_type == 'k2':
-            # True range is -.2 to .1
-            curvature_range = (-0.26, 0.16)
-        elif curvature_type == 'mean':
-            # True range is -.15 to .1
-            curvature_range = (-0.21, 0.16)
-        elif curvature_type == 'gaussian_prod':
-            # True range is -.005 to .015
-            curvature_range = (-0.01, 0.02)
-            # Need to multiply curvature scaling by 10 as the product is smaller
-            curvature_scaling = curvature_scaling * 10
-        else:
-            raise NotImplementedError(f'Unknown curvature type: {curvature_type}')
-
-        scaled_distance_range = (distance_range[0] * distance_scaling, distance_range[1] * distance_scaling)
-        scaled_curvature_range = (curvature_range[0] * curvature_scaling,
-                                  curvature_range[1] * curvature_scaling)
+            raise NotImplementedError(f'Unknown data type: {data_type}')
 
         if self.vectorization_type == 'landscapes':
 
             return TLandscapeSpecification(
-                degrees=[0, 1, 2],
+                degrees=degrees,
                 max_levels=[50, 50, 5],
                 distance_range=scaled_distance_range,
                 curvature_range=scaled_curvature_range,
@@ -176,11 +189,11 @@ class PresetVectorizationSpecifications(object):
         elif self.vectorization_type == 'hilbert_matrix':
 
             return THilbertMatrixSpecification(
-                degrees=[0,1,2],
+                degrees=degrees,
                 distance_range=scaled_distance_range,
                 curvature_range=scaled_curvature_range,
                 resolution=(100,100),
-                plot_vmax=10)
+                plot_vmax=20)
 
         else:
             raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')
@@ -194,19 +207,27 @@ class PresetFiltrationSpecifications(object):
         self.curvature_type = curvature_type
         self.curvature_filtration = curvature_filtration
 
-    def get(self):
+    def get(self, data_type='RBC'):
 
-        if self.distance_filtration == 'euclidean':
+        data_type = data_type.upper()
+
+        if data_type == 'RBC':
+            if self.distance_filtration == 'euclidean':
+                distance_scaling = 1
+                curvature_scaling = 100
+            elif self.distance_filtration == 'geodesic':
+                distance_scaling = 1
+                curvature_scaling = 300
+            else:
+                raise NotImplementedError(f'Unknown distance filtration: {self.distance_filtration}')
+
+            if self.curvature_type == 'gaussian_prod':
+                curvature_scaling = curvature_scaling * 10
+        elif data_type == 'DS':
             distance_scaling = 1
-            curvature_scaling = 100
-        elif self.distance_filtration == 'geodesic':
-            distance_scaling = 1
-            curvature_scaling = 300
+            curvature_scaling = 1
         else:
-            raise NotImplementedError(f'Unknown distance filtration: {self.distance_filtration}')
-
-        if self.curvature_type == 'gaussian_prod':
-            curvature_scaling = curvature_scaling * 10
+            raise NotImplementedError(f'Unknown data type: {data_type}')
 
         return TFiltrationSpecification(
             distance_filtration=self.distance_filtration,

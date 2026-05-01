@@ -2,32 +2,30 @@ import matplotlib.pyplot as plt
 import trimesh
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 import numpy as np
-import igl
-from constants.todo import LRtoImplement
+from typing import Literal
 
 
 
 class TBioData(object):
 
-    def __init__(self, file_name, data_dir, save_dir, principal_radius=None, load_obj=True):
-        self.file_name = file_name
-        self.data_dir = data_dir
+    def __init__(self, file_num, obj_file, save_dir, principal_radius=None, load_obj=True, clip_curvature_percentiles = 3):
+        self.file_num = file_num
         self.save_dir = save_dir
-        self.file_num = self.file_name.split('.')[0]
+        self.clip_curvature_percentiles = clip_curvature_percentiles
 
         if load_obj:
-            self.obj_file = data_dir / f'{file_name}'
+            self.obj_file = obj_file
             self.mesh = trimesh.load_mesh(self.obj_file)
         # Option to compute curvature in a different way for different dataset if desired for Dendritic Spines
         if principal_radius is None:
             principal_radius = 8
         self.principal_radius = principal_radius
 
-    def compute_curvatures(self, clip_percentiles=3):
+    def compute_curvatures(self):
 
         from preprocess.curvature import compute_mesh_curvatures
 
-        curvatures = compute_mesh_curvatures(self.mesh, clip_percentiles=clip_percentiles, principal_radius=self.principal_radius)
+        curvatures = compute_mesh_curvatures(self.mesh, clip_percentiles=self.clip_curvature_percentiles, principal_radius=self.principal_radius)
         self.curvatures = curvatures
         return curvatures
 
@@ -169,7 +167,7 @@ class TBioData(object):
         from preprocess.curvature import plot_mesh_curvature_vs_principal_radius_interactive
 
         if title is None:
-            title = f'{self.file_name}: curvature vs principal radius'
+            title = f'{self.file_num}: curvature vs principal radius'
         return plot_mesh_curvature_vs_principal_radius_interactive(
             mesh=self.mesh,
             curvature_type=curvature_type,
@@ -190,21 +188,44 @@ class TBioData(object):
 class TRBC(TBioData):
 
     def __init__(self, file_name, data_dir, save_dir, principal_radius=None):
+        self.file_name = file_name
 
-        super().__init__(file_name, data_dir, save_dir, principal_radius)
+        file_num = self.file_name.split('.')[0]
+        obj_file = data_dir / f'{file_name}'
+
+        super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius)
+        self.data_dir = data_dir
         self.compute_curvatures()
         self.points = self.mesh.vertices
 
 class TDS(TBioData):
-    def __init__(self, file_name, data_dir, save_dir, principal_radius=None):
-        super().__init__(file_name, data_dir, save_dir, principal_radius)
+    def __init__(self, 
+                 file_num, 
+                 data_dir, 
+                 save_dir, 
+                 mesh_type: Literal["original", "smooth", "smooth_resized"] = "smooth_resized", 
+                 principal_radius=None):
 
-        raise LRtoImplement('Here should be any other information needed to load the DS')
+
+        if mesh_type == "smooth_resized":
+            obj_file = data_dir / f"neuropil_recon_1_resized/{file_num}/data_org/{file_num}.obj"
+            if principal_radius is None:
+                principal_radius = 6
+        elif mesh_type == "smooth":
+            obj_file = data_dir / f"neuropil_recon_1/{file_num}/data_smooth/{file_num}.obj"
+            if principal_radius is None:
+                principal_radius = 12
+        elif mesh_type == "original":
+            obj_file = data_dir / f"neuropil_recon_1/{file_num}/data_org/{file_num}.obj"
+            if principal_radius is None:
+                principal_radius = 12
+        else: raise ValueError(f"mesh type {mesh_type} unknow, use option from {["original", "smooth", "smooth_resized"]}")
+
+        super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=0)
+        self.compute_curvatures()
+        self.points = self.mesh.vertices
 
 
-    def view_mesh(self, curvature_type='k1'):
-
-        raise LRtoImplement('Here could be a function to view an interactive mesh of the DS')
 
 
 

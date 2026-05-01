@@ -71,6 +71,7 @@ def parallel_compute(file_names, data_dir, save_dir, filtration_specification, m
 
 if __name__ == "__main__":
 
+    data_type = 'RBC'
     do_parallel = True
     njobs=20
     base_dir = Path(__file__).absolute().parent.parent
@@ -98,7 +99,7 @@ if __name__ == "__main__":
                 filtration_specification = PresetFiltrationSpecifications(
                     distance_filtration=distance_filtration,
                     curvature_type=curvature_type,
-                    curvature_filtration=curvature_filtration).get()
+                    curvature_filtration=curvature_filtration).get(data_type=data_type)
 
                 degrees = [0, 1, 2]
 
@@ -107,8 +108,8 @@ if __name__ == "__main__":
                 elif distance_filtration == 'euclidean':
                     mph_specification = TMPHSpecification(degrees=degrees)
 
-                vectorization_specifications = [PresetVectorizationSpecifications('landscapes').get(curvature_type=curvature_type, distance_filtration=distance_filtration),
-                                                PresetVectorizationSpecifications('hilbert_matrix').get(curvature_type=curvature_type, distance_filtration=distance_filtration)]
+                vectorization_specifications = [PresetVectorizationSpecifications('landscapes').get(curvature_type=curvature_type, distance_filtration=distance_filtration, data_type=data_type),
+                                                PresetVectorizationSpecifications('hilbert_matrix').get(curvature_type=curvature_type, distance_filtration=distance_filtration, data_type=data_type)]
 
                 for i, cell_type in enumerate(cell_types_files.keys()):
                     print(f"Starting cell type: {cell_type}")
@@ -148,5 +149,4 @@ if __name__ == "__main__":
                             all_output_details.append(output_details)
 
                         pd.DataFrame(all_output_details).to_csv(output_dir / 'output_details.csv')
-
 

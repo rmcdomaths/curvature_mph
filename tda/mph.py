@@ -92,16 +92,16 @@ class TMPH(object):
         bimods, minpres = computed
 
         if bimods is not None:
-            with open(self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_bimod.pkl', 'wb') as file:
+            with open(self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_num}_bimod.pkl', 'wb') as file:
                 pickle.dump(bimods, file)
 
         if minpres is not None:
-            with open(self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_minpres.pkl', 'wb') as file:
+            with open(self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_num}_minpres.pkl', 'wb') as file:
                 pickle.dump(minpres, file)
 
     def load(self):
-        bimod_path = self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_bimod.pkl'
-        minpres_path = self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_name}_minpres.pkl'
+        bimod_path = self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_num}_bimod.pkl'
+        minpres_path = self.t_filtration.t_bio_data.save_dir / f'{self.t_filtration.t_bio_data.file_num}_minpres.pkl'
         targets = self.mph_specification.compute_targets
 
         if targets in {"both", "bimod"}:
