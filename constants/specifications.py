@@ -77,6 +77,15 @@ class TMPHSpecification(TSpecification):
         super().__init__()
 
 
+class TPlotSpecification(object):
+
+    def __init__(self, feature_list, name, transform=None):
+        self.feature_list = feature_list
+        self.name = name
+        self.transform = transform
+
+
+
 class TVectorizationSpecification(TSpecification):
     def __init__(self, vectorization_type, distance_range, curvature_range):
         self.vectorization_type = vectorization_type
