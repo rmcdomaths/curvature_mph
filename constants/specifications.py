@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from itertools import chain
 from typing import Literal
 from constants.todo import LRtoImplement
 
@@ -236,3 +237,21 @@ class PresetFiltrationSpecifications(object):
             curvature_filtration=self.curvature_filtration,
             scale_curvature=curvature_scaling
         )
+
+class FeatureLists(object):
+    def __init__(self, mph_specification):
+
+        self.get = {'integrals': list(chain.from_iterable([[f'mph_{mph_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}' for lambda_k in range(mph_specification.max_levels[di])]
+                                                     for di, degree in enumerate(mph_specification.degrees)]))
+                    # 'five_landscapes': list(chain.from_iterable([[f'mph_{mph_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}' for lambda_k in range(5)]
+                    #                                  for di, degree in enumerate(mph_specification.degrees)])),
+                    # 'bespoke_A': [f'mph_{mph_specification.name()}_integral_degree-1_lambda-0',
+                    #               f'mph_{mph_specification.name()}_integral_degree-1_lambda-1',
+                    #               f'mph_{mph_specification.name()}_bespoke_degree-0_lambda-1+_all'],
+                    # 'bespoke_B': [f'mph_{mph_specification.name()}_bespoke_degree-1_lambda-0_upper',
+                    #               f'mph_{mph_specification.name()}_bespoke_degree-1_lambda-0_lower',
+                    #               f'mph_{mph_specification.name()}_bespoke_degree-0_lambda-1+_all'],
+                    # 'bespoke_C': [f'mph_{mph_specification.name()}_integral_degree-0_lambda-0',
+                    #               f'mph_{mph_specification.name()}_integral_degree-1_lambda-0',
+                    #               f'mph_{mph_specification.name()}_integral_degree-2_lambda-0']
+        }

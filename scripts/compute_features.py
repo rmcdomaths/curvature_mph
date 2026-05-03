@@ -9,9 +9,8 @@ from constants.specifications import TMPHSpecification, PresetFiltrationSpecific
     PresetVectorizationSpecifications, Routine
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
-from tda.vectorizations import TVectorize, TFeaturize
-
-os.environ['TMPDIR'] = '/scratch/mcdonald/tmp_mph'
+from tda.vectorizations import TVectorize
+from tda.featurizations import TFeaturize
 
 from preprocess.bio_data import TRBC, TBioData
 from pathlib import Path
@@ -79,7 +78,7 @@ if __name__ == '__main__':
 
     # data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
     # cell_types_files = RBCFiles(data_base_dir).training
-    # output_base_dir = base_dir / 'outputs' / 'training'
+    # output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
     # features_dir = base_dir / 'features' / 'training'
 
     mph_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=False)
