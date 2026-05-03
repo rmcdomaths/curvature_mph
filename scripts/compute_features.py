@@ -9,7 +9,7 @@ from constants.specifications import TMPHSpecification, PresetFiltrationSpecific
     PresetVectorizationSpecifications, Routine
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
-from tda.vectorizations import TVectorize
+from tda.vectorizations import TVectorize, TFeaturize
 
 os.environ['TMPDIR'] = '/scratch/mcdonald/tmp_mph'
 
@@ -29,7 +29,9 @@ def single_compute(file_num, cell_type, data_dir, output_dir,
     t_mph = TMPH(t_filtration=t_filtration, mph_specification=mph_specification, routine=mph_routine)
     t_vectorize = TVectorize(t_mph=t_mph, vectorization_specification=vectorization_specification,
                              routine=vectorization_routine)
-    mph_features = t_vectorize.featurize()
+    t_featurize = TFeaturize(t_vectorize, routine=Routine(do_compute=True, do_save=False, do_load=False, do_plot=True))
+    mph_features = t_featurize.computed
+
     return {**{'filenum': file_num,
                'cell_type': cell_type,
                'sde_value': float(cell_type.split('_')[0]) if cell_type.split('_')[0][0] in ['0', '1', '-'] else -float(

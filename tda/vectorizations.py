@@ -4,6 +4,8 @@ from constants.functions import get_box
 from constants.functions import do_routine
 from matplotlib import pyplot as plt
 
+from constants.todo import LRtoImplement
+
 
 class TVectorize(object):
 
@@ -398,21 +400,135 @@ class TVectorize(object):
         else:
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')
 
-    def featurize(self):
 
-        computed = self.computed
+class TFeaturize(object):
+
+    def __init__(self, t_vectorize, routine):
+
+        self.t_vectorize = t_vectorize
+        self.routine = routine
+        self.computed = do_routine(self, routine)
+
+    def compute(self):
+
+        vector = self.t_vectorize.computed
         features = {}
 
-        # Compute all integrals
-        for di, degree in enumerate(self.vectorization_specification.degrees):
-            for lambda_k in range(self.vectorization_specification.max_levels[di]):
-                features[f'mph_{self.t_mph.t_filtration.filtration_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}'] = np.sum(computed[f'landscape_degree_{degree}'][lambda_k])
+        if self.t_vectorize.vectorization_specification.vectorization_type == 'landscapes':
 
-        # Compute any special integrals
-        # top and bottom part of degree 1 landscape 0
-        features[f'mph_{self.t_mph.t_filtration.filtration_specification.name()}_bespoke_degree-1_lambda-0_upper'] = np.sum(computed[f'landscape_degree_{1}'][0][10:, 75:100])
-        features[f'mph_{self.t_mph.t_filtration.filtration_specification.name()}_bespoke_degree-1_lambda-0_lower'] = np.sum(computed[f'landscape_degree_{1}'][0][:10, 75:100]) + np.sum(computed[f'landscape_degree_{1}'][0][:, :75])
-        # total sum degree 0 (from 1 upwards)
-        features[f'mph_{self.t_mph.t_filtration.filtration_specification.name()}_bespoke_degree-0_lambda-1+_all'] = np.sum(computed[f'landscape_degree_{0}'][1:])
+            landscapes = vector
+
+            # Compute the integral of every landscape
+            for di, degree in enumerate(self.t_vectorize.vectorization_specification.degrees):
+                for lambda_k in range(self.t_vectorize.vectorization_specification.max_levels[di]):
+                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}'] = np.sum(landscapes[f'landscape_degree_{degree}'][lambda_k])
+
+            # Compute special integrals
+
+            # Compute two sections of the integral of the 0th degree-1 landscape - finding a 'torus loop' if one exists (only possible with euclidean distance filtration)
+            features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-integral_degree-1_lambda-0_upper'] = np.sum(landscapes[f'landscape_degree_{1}'][0][10:, 75:100])
+            features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-integral_degree-1_lambda-0_lower'] = (np.sum(landscapes[f'landscape_degree_{1}'][0][:10, 75:100])
+                                                                                                                          + np.sum(landscapes[f'landscape_degree_{1}'][0][:, :75]))
+
+            # Compute special features for the degree-0 and degree-1 landscapes
+            for di, degree in enumerate([0, 1]):
+                # Compute all quantities from the ith landscape upwards
+                all_integrals = np.asarray([np.sum(landscapes[f'landscape_degree_{degree}'][i]) for i in
+                                        range(self.t_vectorize.vectorization_specification.max_levels[degree])])
+
+                for min_lambda_k in [0, 1, 2, 3, 4, 5]:
+                    integrals = all_integrals[min_lambda_k:]
+                    # Compute the sum of all landscapes of that degree (starting from lowest_landscape)
+                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-integral_degree-{degree}_lambda-{min_lambda_k}+_all'] = np.sum(integrals)
+                    # Constrained log-linear fit: intercept fixed at log(integrals[0]) so the
+                    # fitted curve always starts at the true first value.
+                    # Exclude post-cliff values (< 5% of first) before fitting the slope.
+                    x = np.arange(len(integrals))
+                    initial_value = float(integrals[0])
+                    valid = integrals >= all_integrals[0] * .05
+                    if valid.sum() >= 2 and initial_value > 1e-10:
+                        x_v = x[valid].astype(float)
+                        log_ratio = np.log(integrals[valid] / initial_value)
+                        gradient = np.dot(x_v, log_ratio) / np.dot(x_v, x_v)
+                        decay_rate = -gradient
+                    else:
+                        decay_rate = 0.0
+                    half_life = np.log(2) / decay_rate if decay_rate > 0 else np.inf
+                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-decay-initial_degree-{degree}_lambda-{min_lambda_k}+_all'] = initial_value
+                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-decay-rate_degree-{degree}_lambda-{min_lambda_k}+_all'] = decay_rate
+                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-decay-halflife_degree-{degree}_lambda-{min_lambda_k}+_all'] = half_life
+
+            return features
+
+        elif self.t_vectorize.vectorization_type == 'hilbert_matrix':
+            raise LRtoImplement
+
+        else:
+            raise NotImplementedError(f'Vectorization of type: {self.t_vectorize.vectorization_specification.vectorization_type} not implemented')
 
         return features
+
+    def save(self):
+        raise NotImplementedError('We do not currently save features for each dataset')
+
+    def load(self):
+        raise NotImplementedError('We do not currently save or load features for each dataset')
+
+    def plot(self, computed):
+        features = computed
+        spec = self.t_vectorize.vectorization_specification
+        filtration_name = self.t_vectorize.t_mph.t_filtration.filtration_specification.name()
+        t_bio_data = self.t_vectorize.t_mph.t_filtration.t_bio_data
+        degrees = spec.degrees
+        min_lambda_ks = [0, 1, 2, 3, 4, 5]
+
+        n_degrees = len(degrees)
+        fig, axes = plt.subplots(2, n_degrees, figsize=(5 * n_degrees, 8), constrained_layout=True)
+        if n_degrees == 1:
+            axes = axes[:, np.newaxis]
+
+        colors = plt.colormaps['tab10'](np.linspace(0, 0.9, len(min_lambda_ks)))
+
+        # Row 1: integral vs lambda_k
+        for di, degree in enumerate([0, 1]):
+            max_level = spec.max_levels[di]
+            lambdas = list(range(max_level))
+            integrals = [features[f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lam}']
+                         for lam in lambdas]
+            axes[0, di].plot(lambdas, integrals)
+            axes[0, di].set_xlabel(r'$\lambda_k$')
+            axes[0, di].set_ylabel('Integral')
+            axes[0, di].set_title(f'Degree {degree}')
+
+        # Row 2: actual integrals from min_lambda_k onwards + exponential fit
+        for di, degree in enumerate([0, 1]):
+            max_level = spec.max_levels[di]
+            for ci, min_lam in enumerate(min_lambda_ks):
+                color = colors[ci]
+                x_abs = np.arange(min_lam, max_level)
+                x_rel = x_abs - min_lam
+
+                integrals = np.array([
+                    features[f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lam}']
+                    for lam in x_abs
+                ])
+                axes[1, di].plot(x_abs, integrals, color=color, linewidth=1, label=f'k={min_lam}')
+
+                initial_value = features[f'mph_{filtration_name}_bespoke-decay-initial_degree-{degree}_lambda-{min_lam}+_all']
+                decay_rate = features[f'mph_{filtration_name}_bespoke-decay-rate_degree-{degree}_lambda-{min_lam}+_all']
+                fitted = initial_value * np.exp(-decay_rate * x_rel)
+                axes[1, di].plot(x_abs, fitted, color=color, linewidth=0.8, linestyle='--')
+
+            axes[1, di].set_xlabel(r'$\lambda_k$')
+            axes[1, di].set_ylabel('Integral')
+            axes[1, di].legend(fontsize=7)
+
+        fig.suptitle(f'{t_bio_data.file_num}_{filtration_name}')
+
+        save_path = t_bio_data.save_dir / f'{t_bio_data.file_num}_features.png'
+        fig.savefig(save_path, dpi=150)
+        plt.close(fig)
+
+
+
+
