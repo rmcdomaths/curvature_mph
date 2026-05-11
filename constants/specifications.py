@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from itertools import chain
 from typing import Literal
 from constants.todo import LRtoImplement
 
@@ -47,7 +46,7 @@ class TMPHSpecification(TSpecification):
 
     def __init__(self, 
                  degrees, 
-                 compute_targets: Literal["both", "bimod", "minpres"] = "both",
+                 compute_targets: Literal["both", "bimod", "minpres", "none"] = "both",
                  quantize: bool = False,
                  c_bin_size: float | None = None,
                  r_bin_size: float | None = None,
@@ -61,10 +60,10 @@ class TMPHSpecification(TSpecification):
         self.c_bin_origin = c_bin_origin
         self.r_bin_origin = r_bin_origin
 
-        if self.compute_targets not in {"both", "bimod", "minpres"}:
+        if self.compute_targets not in {"both", "bimod", "minpres", "none"}:
             raise ValueError(
                 f"Unknown compute_targets value: {self.compute_targets}. "
-                "Expected one of {'both', 'bimod', 'minpres'}."
+                "Expected one of {'both', 'bimod', 'minpres', 'none'}."
             )
 
         if quantize:
@@ -238,20 +237,43 @@ class PresetFiltrationSpecifications(object):
             scale_curvature=curvature_scaling
         )
 
-class FeatureLists(object):
-    def __init__(self, mph_specification):
+class SpHarmonicsFeatureLists(object):
+    def __init__(self, n_harmonics=544):
+        self.get = {'sp_harmonics': [f'sp_harmonic_{i}' for i in range(n_harmonics)]}
 
-        self.get = {'integrals': list(chain.from_iterable([[f'mph_{mph_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}' for lambda_k in range(mph_specification.max_levels[di])]
-                                                     for di, degree in enumerate(mph_specification.degrees)]))
-                    # 'five_landscapes': list(chain.from_iterable([[f'mph_{mph_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}' for lambda_k in range(5)]
-                    #                                  for di, degree in enumerate(mph_specification.degrees)])),
-                    # 'bespoke_A': [f'mph_{mph_specification.name()}_integral_degree-1_lambda-0',
-                    #               f'mph_{mph_specification.name()}_integral_degree-1_lambda-1',
-                    #               f'mph_{mph_specification.name()}_bespoke_degree-0_lambda-1+_all'],
-                    # 'bespoke_B': [f'mph_{mph_specification.name()}_bespoke_degree-1_lambda-0_upper',
-                    #               f'mph_{mph_specification.name()}_bespoke_degree-1_lambda-0_lower',
-                    #               f'mph_{mph_specification.name()}_bespoke_degree-0_lambda-1+_all'],
-                    # 'bespoke_C': [f'mph_{mph_specification.name()}_integral_degree-0_lambda-0',
-                    #               f'mph_{mph_specification.name()}_integral_degree-1_lambda-0',
-                    #               f'mph_{mph_specification.name()}_integral_degree-2_lambda-0']
+
+class TDAFeatureLists(object):
+    def __init__(self, filtration_specification, vectorization_specification):
+
+        name = filtration_specification.name()
+        degrees = vectorization_specification.degrees
+        max_levels = vectorization_specification.max_levels
+        min_lambda_ks = [0, 1, 2, 3, 4, 5]
+
+        integrals = [
+            f'mph_{name}_integral_degree-{degree}_lambda-{lambda_k}_all'
+            for di, degree in enumerate(degrees)
+            for lambda_k in range(max_levels[di])
+        ]
+
+        split_integrals = [
+            f'mph_{name}_integral_degree-{degree}_lambda-{lambda_k}_{half}'
+            for di, degree in enumerate(degrees)
+            for lambda_k in range(max_levels[di])
+            for half in ['upper', 'lower']
+        ]
+
+        bespoke = (
+            [f'mph_{name}_bespoke-integral_degree-1_lambda-0_A',
+             f'mph_{name}_bespoke-integral_degree-1_lambda-0_B']
+            + [f'mph_{name}_bespoke-{feat_type}_degree-{degree}_lambda-{min_lam}+_all'
+               for degree in [0, 1]
+               for min_lam in min_lambda_ks
+               for feat_type in ['integral', 'decay-initial', 'decay-rate', 'decay-halflife']]
+        )
+
+        self.get = {
+            'integrals': integrals,
+            'split_integrals': split_integrals,
+            'all': integrals + bespoke,
         }

@@ -26,7 +26,11 @@ class TFeaturize(object):
             # Compute the integral of every landscape
             for di, degree in enumerate(self.t_vectorize.vectorization_specification.degrees):
                 for lambda_k in range(self.t_vectorize.vectorization_specification.max_levels[di]):
-                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}'] = np.sum(landscapes[f'landscape_degree_{degree}'][lambda_k])
+                    lk = landscapes[f'landscape_degree_{degree}'][lambda_k]
+                    half = lk.shape[1] // 2
+                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}_all'] = np.sum(lk)
+                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}_upper'] = np.sum(lk[:, half:])
+                    features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_integral_degree-{degree}_lambda-{lambda_k}_lower'] = np.sum(lk[:, :half])
 
             # Compute special integrals
 
@@ -58,7 +62,7 @@ class TFeaturize(object):
                         decay_rate = -gradient
                     else:
                         decay_rate = 0.0
-                    half_life = np.log(2) / decay_rate if decay_rate > 0 else np.inf
+                    half_life = np.log(2) / decay_rate if decay_rate > 0 else len(all_integrals) - min_lambda_k
                     features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-decay-initial_degree-{degree}_lambda-{min_lambda_k}+_all'] = initial_value
                     features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-decay-rate_degree-{degree}_lambda-{min_lambda_k}+_all'] = decay_rate
                     features[f'mph_{self.t_vectorize.t_mph.t_filtration.filtration_specification.name()}_bespoke-decay-halflife_degree-{degree}_lambda-{min_lambda_k}+_all'] = half_life
