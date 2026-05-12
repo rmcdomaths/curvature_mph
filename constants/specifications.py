@@ -134,6 +134,7 @@ class PresetVectorizationSpecifications(object):
 
         if data_type == 'RBC':
             degrees=[0, 1, 2]
+            max_levels=[50, 50, 5]
 
             if distance_filtration == 'euclidean':
                 distance_range = (0, 40)
@@ -171,6 +172,8 @@ class PresetVectorizationSpecifications(object):
                                       curvature_range[1] * curvature_scaling)
         elif data_type == 'DS':
             degrees= [0]
+            max_levels=[80]
+            
             if curvature_scaling is None:
                 curvature_scaling = 1
 
@@ -199,7 +202,7 @@ class PresetVectorizationSpecifications(object):
 
             return TLandscapeSpecification(
                 degrees=degrees,
-                max_levels=[50, 50, 5],
+                max_levels=max_levels,
                 distance_range=scaled_distance_range,
                 curvature_range=scaled_curvature_range,
                 resolution=(100, 100))
