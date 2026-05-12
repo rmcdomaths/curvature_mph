@@ -1,5 +1,6 @@
 import numpy as np
 import multipers as mp
+from pathlib import Path
 from constants.functions import get_box
 from constants.functions import do_routine
 from matplotlib import pyplot as plt
@@ -65,8 +66,9 @@ class TVectorize(object):
 
             resolution = self.vectorization_specification.resolution
             res_x, res_y = resolution
-            distance_range = self.vectorization_specification.distance_range
-            curvature_range = self.vectorization_specification.curvature_range
+            box = self._get_box()
+            distance_range = (box[0][0], box[1][0])
+            curvature_range = (box[0][1], box[1][1])
             x = np.linspace(distance_range[0], distance_range[1], res_x)
             y = np.linspace(curvature_range[0], curvature_range[1], res_y)
             grid = [x, y]
@@ -399,6 +401,3 @@ class TVectorize(object):
 
         else:
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')
-
-
-
