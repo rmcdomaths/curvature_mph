@@ -11,70 +11,192 @@ if str(project_root) not in sys.path:
 from preprocess.bio_data import TBioData
 
 
-def edge_length_quantile(t_bio_data: TBioData, quantile: float = 0.95) -> float:
+def edge_length_percentile_for_spine(
+    t_bio_data: TBioData,
+    percentile: float = 95.0,
+) -> float:
     edge_lengths = np.asarray(t_bio_data.mesh.edges_unique_length, dtype=float)
-    return float(np.quantile(edge_lengths, quantile))
+    return float(np.percentile(edge_lengths, percentile))
 
-#replace max_dist with something more principal, like 1/3 of the smallest diameter of a rectangle containing the mesh
-def determine_distance_range(t_bio_data: TBioData, edge_quantile: float = 0.95, edge_length_factor: float = 1.05, max_dist = 0.8) -> tuple[float, float]:
-    min_distance = edge_length_quantile(t_bio_data=t_bio_data, quantile=edge_quantile) * edge_length_factor
+# Replace max_dist with something more principal, like 1/3 of the
+# smallest diameter of a rectangle containing the mesh.
+def determine_distance_range_for_spine(
+    t_bio_data: TBioData,
+    edge_percentile: float = 95.0,
+    edge_length_factor: float = 1.05,
+    max_dist=0.8,
+) -> tuple[float, float]:
+    min_distance = (
+        edge_length_percentile_for_spine(
+            t_bio_data=t_bio_data,
+            percentile=edge_percentile,
+        )
+        * edge_length_factor
+    )
     max_distance = max_dist
     return (min_distance, max_distance)
 
 
-def _curvature_filtration_values(
+def determine_curvature_range_from_percentiles(
+    mesh_type: str,
+    curvature_type: str,
+    principal_radius: int,
+    lower_percentile: float,
+    upper_percentile: float,
+    curvature_percentiles_dir: Path | str = Path("curvature_percentiles"),
+) -> tuple[float, float]:
+    percentiles_df = _load_curvature_percentile_data(
+        mesh_type=mesh_type,
+        curvature_percentiles_dir=curvature_percentiles_dir,
+    )
+
+    if curvature_type not in percentiles_df.columns:
+        raise ValueError(
+            f"No curvature values found for curvature_type {curvature_type!r}."
+        )
+
+    radius = int(principal_radius)
+    percentile_range = (float(lower_percentile), float(upper_percentile))
+    missing_percentiles = [
+        percentile
+        for percentile in percentile_range
+        if (radius, percentile) not in percentiles_df.index
+    ]
+    if missing_percentiles:
+        raise ValueError(
+            f"Percentiles {tuple(missing_percentiles)} were not found for "
+            f"principal_radius {radius}."
+        )
+
+    return (
+        float(percentiles_df.loc[(radius, percentile_range[0]), curvature_type]),
+        float(percentiles_df.loc[(radius, percentile_range[1]), curvature_type]),
+    )
+
+
+def _fixed_t_bio_data_curvature_percentiles(
     t_bio_data: TBioData,
     curvature_type: str,
-    curvature_filtration: str = "sublevel",
+    trim_percentile: float = 0.5,
 ):
     curvature_values = np.asarray(t_bio_data.curvatures[curvature_type], dtype=float)
+    percentiles = np.linspace(
+        trim_percentile,
+        100.0 - trim_percentile,
+        400,
+    )
+    percentile_values = np.percentile(curvature_values, percentiles)
+    return percentiles, percentile_values
 
-    if curvature_filtration == "superlevel":
-        curvature_values = -curvature_values
-    elif curvature_filtration != "sublevel":
-        raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
 
-    return np.sort(curvature_values[np.isfinite(curvature_values)])
-
-
-def plot_curvature_filtration_distribution(
+def plot_curvature_percentiles_t_bio_data(
     t_bio_data: TBioData,
     curvature_type: str,
     curvature_filtration: str = "sublevel",
-    quantile: float = 0.005,
+    trim_percentile: float = 0.5,
+    swap_axes: bool = False,
 ):
-    filtration_values = _curvature_filtration_values(
+    percentiles, percentile_values = _fixed_t_bio_data_curvature_percentiles(
         t_bio_data=t_bio_data,
         curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
+        trim_percentile=trim_percentile,
     )
-    relative_counts = np.arange(1, filtration_values.size + 1) / filtration_values.size
+
+    if curvature_filtration == "superlevel":
+        percentiles = 100 - percentiles
+        label = "percentile above threshold"
+    elif curvature_filtration == "sublevel":
+        label = "percentile below threshold"
+    else:
+        raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
 
     fig, ax = plt.subplots()
-    ax.plot(filtration_values, relative_counts)
-    ax.set_xlim(tuple(np.quantile(filtration_values, [quantile, 1.0 - quantile])))
-    ax.set_xlabel("filtration threshold")
-    ax.set_ylabel("relative quantity below threshold")
+    if swap_axes:
+        ax.plot(percentiles, percentile_values)
+        ax.set_ylabel("curvature threshold")
+        ax.set_xlabel(label)
+    else:
+        ax.plot(percentile_values, percentiles)
+        ax.set_xlabel("curvature threshold")
+        ax.set_ylabel(label)
 
     return fig, ax
 
 
-def plot_curvature_filtration_quantiles(
-    t_bio_data: TBioData,
-    curvature_type: str,
-    curvature_filtration: str = "sublevel",
-    quantile: float = 0.005,
+def _load_curvature_percentile_data(
+    mesh_type: str,
+    curvature_percentiles_dir: Path | str,
 ):
-    filtration_values = _curvature_filtration_values(
-        t_bio_data=t_bio_data,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
+    from dendritic_spine_analysis.curvature_percentiles import load_curvature_percentiles
+
+    return load_curvature_percentiles(
+        dir=curvature_percentiles_dir,
+        mesh_type=mesh_type,
+    )["percentile_data"]
+
+
+def _curvature_percentiles(
+    percentiles_df,
+    principal_radius: int,
+    curvature_type: str,
+):
+    if curvature_type not in percentiles_df.columns:
+        raise ValueError(
+            f"No curvature values found for curvature_type {curvature_type!r}."
+        )
+
+    radius_df = percentiles_df.xs(int(principal_radius), level="principal_radius")
+    percentiles = radius_df.index.to_numpy(dtype=float)
+    percentile_values = radius_df[curvature_type].to_numpy(dtype=float)
+
+    return percentiles, percentile_values
+
+
+def plot_curvature_percentiles(
+    mesh_type: str,
+    curvature_type: str,
+    principal_radius: int,
+    curvature_percentiles_dir: Path | str = Path("curvature_percentiles"),
+    curvature_filtration: str = "sublevel",
+    trim_percentile: float = 0.5,
+    swap_axes: bool = False,
+):
+    percentiles_df = _load_curvature_percentile_data(
+        mesh_type=mesh_type,
+        curvature_percentiles_dir=curvature_percentiles_dir,
     )
-    quantiles = np.linspace(quantile, 1.0 - quantile, filtration_values.size)
+    percentiles, percentile_values = _curvature_percentiles(
+        percentiles_df=percentiles_df,
+        principal_radius=principal_radius,
+        curvature_type=curvature_type,
+    )
+
+    keep = (
+        np.isfinite(percentile_values)
+        & (percentiles >= trim_percentile)
+        & (percentiles <= 100.0 - trim_percentile)
+    )
+    percentiles = percentiles[keep]
+    percentile_values = percentile_values[keep]
+    if percentiles.size == 0:
+        raise ValueError("No imported curvature percentiles remain after filtering.")
+
+    if curvature_filtration == "superlevel":
+        percentiles = 100 - percentiles
+        label = "percentile above threshold"
+    elif curvature_filtration == "sublevel":
+        label = "percentile below threshold"
+    else:
+        raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
 
     fig, ax = plt.subplots()
-    ax.plot(quantiles, np.quantile(filtration_values, quantiles))
-    ax.set_xlabel("quantile")
-    ax.set_ylabel("filtration value")
+    if swap_axes:
+        ax.plot(percentiles, percentile_values)
+        ax.set_ylabel("curvature threshold")
+        ax.set_xlabel(label)
+    else:
+        ax.plot(percentile_values, percentiles)
+        ax.set_xlabel("curvature threshold")
+        ax.set_ylabel(label)
 
     return fig, ax
