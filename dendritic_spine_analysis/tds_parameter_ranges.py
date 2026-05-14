@@ -37,6 +37,30 @@ def determine_distance_range_for_spine(
     return (min_distance, max_distance)
 
 
+def determine_distance_range_from_edge_length_percentiles(
+    mesh_type: str,
+    edge_percentile: float = 95.0,
+    edge_length_factor: float = 1.05,
+    max_dist=0.8,
+    edge_length_percentiles_dir: Path | str = Path("edge_length_percentiles"),
+) -> tuple[float, float]:
+    percentiles_df = _load_edge_length_percentile_data(
+        edge_length_percentiles_dir=edge_length_percentiles_dir,
+    )
+
+    if mesh_type not in percentiles_df.columns:
+        raise ValueError(f"No edge-length values found for mesh_type {mesh_type!r}.")
+
+    percentile = float(edge_percentile)
+    if percentile not in percentiles_df.index:
+        raise ValueError(f"Percentile {percentile} was not found.")
+
+    min_distance = (
+        float(percentiles_df.loc[percentile, mesh_type]) * edge_length_factor
+    )
+    return (min_distance, max_dist)
+
+
 def determine_curvature_range_from_percentiles(
     mesh_type: str,
     curvature_type: str,
@@ -132,6 +156,18 @@ def _load_curvature_percentile_data(
     return load_curvature_percentiles(
         dir=curvature_percentiles_dir,
         mesh_type=mesh_type,
+    )["percentile_data"]
+
+
+def _load_edge_length_percentile_data(
+    edge_length_percentiles_dir: Path | str,
+):
+    from dendritic_spine_analysis.edge_length_percentiles import (
+        load_edge_length_percentiles,
+    )
+
+    return load_edge_length_percentiles(
+        dir=edge_length_percentiles_dir,
     )["percentile_data"]
 
 
