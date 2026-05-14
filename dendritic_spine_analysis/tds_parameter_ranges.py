@@ -151,7 +151,7 @@ def _load_curvature_percentile_data(
     mesh_type: str,
     curvature_percentiles_dir: Path | str,
 ):
-    from dendritic_spine_analysis.curvature_percentiles import load_curvature_percentiles
+    from curvature_percentiles import load_curvature_percentiles
 
     return load_curvature_percentiles(
         dir=curvature_percentiles_dir,
@@ -162,7 +162,7 @@ def _load_curvature_percentile_data(
 def _load_edge_length_percentile_data(
     edge_length_percentiles_dir: Path | str,
 ):
-    from dendritic_spine_analysis.edge_length_percentiles import (
+    from edge_length_percentiles import (
         load_edge_length_percentiles,
     )
 
