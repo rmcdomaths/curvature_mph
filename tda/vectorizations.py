@@ -112,9 +112,7 @@ class TVectorize(object):
                     minimal_presentation,
                     degrees=[degree],
                     invariant="hilbert",
-                    grid_strategy="regular",
-                    resolution=resolution,
-                    coordinate_measure=False,
+                    grid_strategy="exact",
                 )[0]
 
                 values = mp.point_measure.integrate_measure(
