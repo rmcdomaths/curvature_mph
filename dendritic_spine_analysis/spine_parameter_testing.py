@@ -8,7 +8,45 @@ import numpy as np
 CURVATURE_TYPES = ("k1", "k2", "mean", "gaussian_prod")
 MESH_TYPES = ("original", "smooth", "smooth_resized")
 SPINE_FILE_NUMS = tuple(f"d{number:03d}" for number in range(0, 152))
-
+LARGE_SPINE_FILE_NUMS=[
+        "d000",
+        "d001",
+        "d002",
+        "d003",
+        "d004",
+        "d005",
+        "d006",
+        "d007",
+        "d008",
+        "d009",
+        "d010",
+        "d011",
+        "d012",
+        "d014",
+        "d016",
+        "d017",
+        "d018",
+        "d019",
+        "d020",
+        "d021",
+        "d022",
+        "d030",
+        "d031",
+        "d032",
+        "d037",
+        "d040",
+        "d059",
+        "d062",
+        "d063",
+        "d078",
+        "d104",
+        "d105",
+        "d109",
+        "d117",
+        "d118",
+        "d127",
+        "d132",
+        "d136"] #at least 100 vertices in the smooth_resized mesh
 
 def _require_interactive_dependencies():
     try:
@@ -151,7 +189,7 @@ def interactive_spine_hilbert_decay(
     slider changes only recompute the Hilbert vectorization for the cached MPH.
     """
     if file_nums is None:
-        file_nums = SPINE_FILE_NUMS
+        file_nums = LARGE_SPINE_FILE_NUMS
     file_nums = tuple(str(file_num) for file_num in file_nums)
     if not file_nums:
         raise ValueError("file_nums must contain at least one file number.")
