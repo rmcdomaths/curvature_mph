@@ -33,7 +33,7 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
 
     for degree in degrees:
         matrix = np.asarray(hilbert_matrices[degree])
-        ax.plot(thresholds, [np.mean(matrix > threshold) for threshold in thresholds],
+        ax.plot(thresholds, [np.mean(matrix >= threshold) for threshold in thresholds],
                 label=f"Degree {degree}", **plot_kwargs)
 
 
@@ -60,7 +60,7 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
         )
 
     ax.set_xlabel("Threshold")
-    ax.set_ylabel("Relative frequency above threshold")
+    ax.set_ylabel("Relative frequency at or above threshold")
     ax.set_ylim(bottom=0)
     ax.set_xlim(0,max_threshold)
     ax.set_title(
