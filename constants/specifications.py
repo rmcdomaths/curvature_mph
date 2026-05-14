@@ -147,7 +147,7 @@ class PresetVectorizationSpecifications(object):
                 if curvature_scaling is None:
                     curvature_scaling = 300
             else:
-                raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')
+                raise NotImplementedError(f'Unknown filtration type: {distance_filtration}')
 
             # Set the true range of curvature values observed in data
             if curvature_type == 'k1':
@@ -173,7 +173,7 @@ class PresetVectorizationSpecifications(object):
         elif data_type == 'DS':
             degrees= [0]
             max_levels=[80]
-            
+
             if curvature_scaling is None:
                 curvature_scaling = 1
 
