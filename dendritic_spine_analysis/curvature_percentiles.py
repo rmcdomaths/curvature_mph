@@ -4,10 +4,12 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Literal
+
 
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 
 
 project_root = Path(__file__).resolve().parents[1]
@@ -19,22 +21,21 @@ from preprocess.bio_data import TDS
 
 CURVATURE_TYPES = ("k1", "k2", "mean", "gaussian_prod")
 MESH_TYPES = ("original", "smooth", "smooth_resized")
+DEFAULT_MESH_TYPE = "smooth_resized"
 SPINE_FILE_NUMS = tuple(f"d{number:03d}" for number in range(0, 152))
 
-DEFAULT_DATA_DIR = Path(
-    "/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected"
-)
-DEFAULT_OUTPUT_DIR = Path("dendritic_spine_analysis/curvature_percentiles")
+
+DEFAULT_OUTPUT_DIR = Path("curvature_percentiles")
 DEFAULT_PERCENTILES = np.arange(0.25, 100.25, 0.25)
 
 
 def compute_and_save_curvature_percentiles(
-    data_dir: Path | str = DEFAULT_DATA_DIR,
+    data_dir: Path | str,
     output_dir: Path | str = DEFAULT_OUTPUT_DIR,
     *,
     mesh_types: Iterable[str] = MESH_TYPES,
     spine_file_nums: Iterable[str] = SPINE_FILE_NUMS,
-    principal_radii: Iterable[int] = range(2, 13),
+    principal_radii: Iterable[int] = range(2, 20),
     percentiles: Iterable[float] = DEFAULT_PERCENTILES,
     minimum_mesh_vertices: int = 100,
     skip_failed: bool = True,
@@ -44,7 +45,7 @@ def compute_and_save_curvature_percentiles(
 
     For each mesh type and principal radius, curvature arrays are concatenated
     across all loaded spine meshes with at least `minimum_mesh_vertices`
-    vertices. One CSV is saved per mesh type, plus a JSON metadata file.
+    vertices. One CSV and one matching JSON metadata file are saved per mesh type.
     """
     data_dir = Path(data_dir)
     output_dir = Path(output_dir)
@@ -56,27 +57,28 @@ def compute_and_save_curvature_percentiles(
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    metadata = {
+    base_metadata = {
         "created_at": datetime.now(timezone.utc).isoformat(),
         "data_dir": str(data_dir),
         "output_dir": str(output_dir),
-        "mesh_types": list(mesh_types),
         "spine_file_nums": list(spine_file_nums),
         "principal_radii": list(principal_radii),
         "percentiles": [float(percentile) for percentile in percentiles],
         "minimum_mesh_vertices": minimum_mesh_vertices,
         "skip_failed": bool(skip_failed),
         "curvature_types": list(CURVATURE_TYPES),
-        "results": {},
     }
 
     percentile_dataframes = {}
+    metadata_by_mesh_type = {}
     for mesh_type in mesh_types:
         rows = []
         mesh_metadata = {}
 
         for principal_radius in principal_radii:
-            curvature_values = {curvature_type: [] for curvature_type in CURVATURE_TYPES}
+            curvature_values: dict[str, list[NDArray[np.float64]]] = {
+                curvature_type: [] for curvature_type in CURVATURE_TYPES
+            }
             radius_metadata = {
                 "included_file_nums": [],
                 "excluded_file_nums": [],
@@ -84,7 +86,7 @@ def compute_and_save_curvature_percentiles(
                 "included_mesh_count": 0,
                 "excluded_mesh_count": 0,
                 "failed_mesh_count": 0,
-                "finite_value_counts": {
+                "value_counts": {
                     curvature_type: 0 for curvature_type in CURVATURE_TYPES
                 },
                 "empty_curvature_types": [],
@@ -119,25 +121,25 @@ def compute_and_save_curvature_percentiles(
 
                 for curvature_type in CURVATURE_TYPES:
                     values = np.asarray(tds.curvatures[curvature_type], dtype=float)
-                    finite_values = values[np.isfinite(values)]
-                    if finite_values.size > 0:
-                        curvature_values[curvature_type].append(finite_values)
-                        radius_metadata["finite_value_counts"][curvature_type] += int(
-                            finite_values.size
-                        )
+                    curvature_values[curvature_type].append(values)
+                    radius_metadata["value_counts"][curvature_type] += int(
+                        values.size
+                    )
 
-            percentile_values_by_type = {}
+            percentile_values_by_type: dict[str, NDArray[np.float64]] = {}
             for curvature_type in CURVATURE_TYPES:
                 if curvature_values[curvature_type]:
-                    concatenated_values = np.concatenate(curvature_values[curvature_type])
-                    percentile_values_by_type[curvature_type] = np.percentile(
-                        concatenated_values, percentiles
+                    concatenated_values = np.concatenate(
+                        curvature_values[curvature_type]
                     )
+                    percentile_values = np.asarray(
+                        np.percentile(concatenated_values, percentiles),
+                        dtype=float,
+                    )
+                    percentile_values_by_type[curvature_type] = percentile_values
                 else:
-                    percentile_values_by_type[curvature_type] = np.full(
-                        percentiles.shape, np.nan
-                    )
-                    radius_metadata["empty_curvature_types"].append(curvature_type)
+                    raise ValueError("No curvature values found for curvature type "
+                                     f"{curvature_type} at principal radius {principal_radius}.")
 
             for percentile_index, percentile in enumerate(percentiles):
                 row = {
@@ -158,38 +160,53 @@ def compute_and_save_curvature_percentiles(
         ).set_index(["principal_radius", "percentile"])
         dataframe.to_csv(_percentiles_path(output_dir, mesh_type))
 
+        metadata = {
+            **base_metadata,
+            "mesh_type": mesh_type,
+            "results": mesh_metadata,
+        }
+        with _metadata_path(output_dir, mesh_type).open("w", encoding="utf-8") as file:
+            json.dump(metadata, file, indent=2)
+
         percentile_dataframes[mesh_type] = dataframe
-        metadata["results"][mesh_type] = mesh_metadata
+        metadata_by_mesh_type[mesh_type] = metadata
 
-    metadata_path = output_dir / "curvature_percentiles_metadata.json"
-    with metadata_path.open("w", encoding="utf-8") as file:
-        json.dump(metadata, file, indent=2)
-
-    return {"percentiles": percentile_dataframes, "metadata": metadata}
+    return {"percentiles": percentile_dataframes, "metadata": metadata_by_mesh_type}
 
 
 def load_curvature_percentiles(
-    output_dir: Path | str = DEFAULT_OUTPUT_DIR,
-) -> dict[str, object]:
+    mesh_type: str,
+    dir: Path | str = DEFAULT_OUTPUT_DIR,
+):
     """
-    Load saved dendritic spine curvature percentile DataFrames and metadata.
+    Load saved dendritic spine curvature percentile DataFrame and metadata for one mesh type.
     """
-    output_dir = Path(output_dir)
-    percentile_dataframes = {}
+    output_dir = Path(dir)
+    _validate_mesh_type(mesh_type)
 
-    for path in sorted(output_dir.glob("*_curvature_percentiles.csv")):
-        mesh_type = path.name.removesuffix("_curvature_percentiles.csv")
-        dataframe = pd.read_csv(path)
-        dataframe = dataframe.set_index(["principal_radius", "percentile"])
-        percentile_dataframes[mesh_type] = dataframe
+    path = _percentiles_path(output_dir, mesh_type)
+    if not path.exists():
+        raise FileNotFoundError(f"No curvature percentiles found at {path}.")
 
-    metadata_path = output_dir / "curvature_percentiles_metadata.json"
-    metadata = None
+    dataframe = pd.read_csv(path)
+    dataframe = dataframe.set_index(["principal_radius", "percentile"])
+
+    metadata_path = _metadata_path(output_dir, mesh_type)
     if metadata_path.exists():
         with metadata_path.open("r", encoding="utf-8") as file:
             metadata = json.load(file)
+    else:
+        metadata = None
 
-    return {"percentiles": percentile_dataframes, "metadata": metadata}
+    return {"percentile_data":  dataframe, "metadata": metadata}
+
+
+def _validate_mesh_type(mesh_type: str) -> str:
+    if mesh_type not in MESH_TYPES:
+        raise ValueError(
+            f"mesh_type must be one of {MESH_TYPES}; got {mesh_type!r}."
+        )
+    return mesh_type
 
 
 def _validate_mesh_types(mesh_types: Iterable[str]) -> tuple[str, ...]:
@@ -216,7 +233,7 @@ def _validate_principal_radii(principal_radii: Iterable[int]) -> tuple[int, ...]
     return tuple(validated_radii)
 
 
-def _validate_percentiles(percentiles: Iterable[float]) -> np.ndarray:
+def _validate_percentiles(percentiles: Iterable[float]) -> NDArray[np.float64]:
     percentiles = np.asarray(tuple(percentiles), dtype=float)
     if percentiles.size == 0:
         raise ValueError("percentiles must contain at least one value.")
@@ -238,3 +255,23 @@ def _validate_minimum_mesh_vertices(minimum_mesh_vertices: int) -> int:
 
 def _percentiles_path(output_dir: Path, mesh_type: str) -> Path:
     return output_dir / f"{mesh_type}_curvature_percentiles.csv"
+
+
+def _metadata_path(output_dir: Path, mesh_type: str) -> Path:
+    return output_dir / f"{mesh_type}_curvature_percentiles_metadata.json"
+
+
+if __name__ == "__main__":
+    output_dir = Path("curvature_percentiles")
+    data_dir=Path( "/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
+
+    compute_and_save_curvature_percentiles(
+        data_dir=data_dir,
+        output_dir=output_dir,
+        mesh_types=MESH_TYPES,
+        spine_file_nums=SPINE_FILE_NUMS,
+        principal_radii=range(2, 20),
+        percentiles=np.arange(0.25, 100.25, 0.25),
+        minimum_mesh_vertices=100,
+        skip_failed=True,
+    )
