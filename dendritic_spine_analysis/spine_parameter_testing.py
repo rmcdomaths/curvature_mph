@@ -158,6 +158,40 @@ def _hilbert_decay_values(hilbert_matrix, max_threshold):
     return thresholds, decay
 
 
+def hilbert_heatmap_payload(hilbert_matrix, threshold, binary=False):
+    """
+    Build display arrays for the interactive Hilbert matrix heatmap.
+
+    Plotly heatmaps receive transposed arrays so the first matrix axis maps to
+    distance/x and the second axis maps to curvature/y. Clipping and binary
+    thresholding are display-only transformations.
+    """
+    matrix = np.asarray(hilbert_matrix)
+    threshold = int(threshold)
+
+    if binary:
+        binary_matrix = matrix >= threshold
+        return {
+            "z": binary_matrix.astype(int).T,
+            "customdata": matrix.T.copy(),
+            "text": np.where(
+                binary_matrix,
+                "At or above threshold",
+                "Below threshold",
+            ).T,
+            "zmin": 0,
+            "zmax": 1,
+        }
+
+    return {
+        "z": np.minimum(matrix, threshold).T,
+        "customdata": None,
+        "text": None,
+        "zmin": 0,
+        "zmax": max(threshold, 1),
+    }
+
+
 def interactive_spine_hilbert_decay(
     filenum,
     curvature_filtration,
@@ -168,9 +202,9 @@ def interactive_spine_hilbert_decay(
     initial_mesh_type="smooth_resized",
     initial_curvature_type="gaussian_prod",
     initial_principal_radius=5,
-    principal_radius_range=(2, 12),
-    initial_distance_range=(0.3, 0.8),
-    initial_curvature_range=(15.0, 25.0),
+    principal_radius_range=(2, 15),
+    initial_distance_range=(0.26, 0.8),
+    initial_curvature_range=(4.3, 34.9),
     distance_slider_range=(0.0, 2.0),
     curvature_slider_range=None,
     resolution=(100, 100),
@@ -640,8 +674,8 @@ def interactive_hilbert_matrix_decay(
     initial_curvature_type="gaussian_prod",
     initial_principal_radius=5,
     principal_radius_range=(2, 12),
-    initial_distance_range=(0.3, 0.8),
-    initial_curvature_range=(15.0, 25.0),
+    initial_distance_range=(0.26, 0.8),
+    initial_curvature_range=(4.3, 34.9),
     distance_slider_range=(0.0, 2.0),
     curvature_slider_range=None,
     resolution=(100, 100),
@@ -676,14 +710,14 @@ def interactive_hilbert_matrix_decay(
         raise ValueError(f"initial_curvature_type must be one of {CURVATURE_TYPES}.")
     if max_cached_states < 1:
         raise ValueError("max_cached_states must be at least 1.")
-    if int(max_threshold) < 0:
-        raise ValueError("max_threshold must be non-negative.")
+    if int(max_threshold) < 1:
+        raise ValueError("max_threshold must be at least 1.")
     max_threshold = int(max_threshold)
 
     if initial_threshold is None:
         initial_threshold = max_threshold
-    if not 0 <= int(initial_threshold) <= max_threshold:
-        raise ValueError("initial_threshold must lie between 0 and max_threshold.")
+    if not 1 <= int(initial_threshold) <= max_threshold:
+        raise ValueError("initial_threshold must lie between 1 and max_threshold.")
     initial_threshold = int(initial_threshold)
 
     radius_min, radius_max = _validate_range(
@@ -853,7 +887,7 @@ def interactive_hilbert_matrix_decay(
     )
     threshold_slider = widgets.IntSlider(
         value=initial_threshold,
-        min=0,
+        min=1,
         max=max_threshold,
         step=1,
         description="threshold",
@@ -1032,18 +1066,20 @@ def interactive_hilbert_matrix_decay(
         matrix_trace = fig.data[0]
         matrix_trace.x = x_values.tolist()
         matrix_trace.y = y_values.tolist()
+        payload = hilbert_heatmap_payload(
+            matrix,
+            threshold=threshold,
+            binary=bool(binary_toggle.value),
+        )
+        matrix_trace.z = payload["z"].tolist()
+        matrix_trace.customdata = (
+            None if payload["customdata"] is None else payload["customdata"].tolist()
+        )
+        matrix_trace.text = None if payload["text"] is None else payload["text"].tolist()
+        matrix_trace.zmin = payload["zmin"]
+        matrix_trace.zmax = payload["zmax"]
 
         if binary_toggle.value:
-            binary_matrix = np.asarray(matrix) >= threshold
-            matrix_trace.z = binary_matrix.astype(int).T.tolist()
-            matrix_trace.customdata = np.asarray(matrix).T.tolist()
-            matrix_trace.text = np.where(
-                binary_matrix,
-                "At or above threshold",
-                "Below threshold",
-            ).T.tolist()
-            matrix_trace.zmin = 0
-            matrix_trace.zmax = 1
             matrix_trace.colorscale = [
                 [0.0, "#f1f5f9"],
                 [0.499, "#f1f5f9"],
@@ -1065,12 +1101,6 @@ def interactive_hilbert_matrix_decay(
                 "value=%{customdata:.6g}<extra></extra>"
             )
         else:
-            clipped_matrix = np.minimum(np.asarray(matrix), threshold)
-            matrix_trace.z = clipped_matrix.T.tolist()
-            matrix_trace.customdata = None
-            matrix_trace.text = None
-            matrix_trace.zmin = 0
-            matrix_trace.zmax = max(threshold, 1)
             matrix_trace.colorscale = "Viridis"
             matrix_trace.colorbar.title = "Hilbert value"
             matrix_trace.colorbar.x = 0.425
