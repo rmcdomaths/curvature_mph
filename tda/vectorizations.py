@@ -23,6 +23,29 @@ class TVectorize(object):
             curvature_filtration=self.t_mph.t_filtration.filtration_specification.curvature_filtration,
         )
 
+    def _vectorization_filename(self, short_name):
+        def format_value(value):
+            return f"{float(value):.2f}".rstrip("0").rstrip(".").replace(".", "p")
+
+        t_bio_data = self.t_mph.t_filtration.t_bio_data
+        filtration_spec = self.t_mph.t_filtration.filtration_specification
+        vectorization_spec = self.vectorization_specification
+        degrees = "-".join(str(degree) for degree in vectorization_spec.degrees)
+
+        return (
+            f"{t_bio_data.file_num}_{short_name}"
+            f"_distance-{filtration_spec.distance_filtration}"
+            f"-{format_value(filtration_spec.scale_points)}"
+            f"-{format_value(vectorization_spec.distance_range[0])}"
+            f"-{format_value(vectorization_spec.distance_range[1])}"
+            f"_curvature-{filtration_spec.curvature_type}"
+            f"-{filtration_spec.curvature_filtration}"
+            f"-{format_value(filtration_spec.scale_curvature)}"
+            f"-{format_value(vectorization_spec.curvature_range[0])}"
+            f"-{format_value(vectorization_spec.curvature_range[1])}"
+            f"_degrees-{degrees}"
+        )
+
     def compute(self):
 
         if self.vectorization_specification.vectorization_type == 'landscapes':
@@ -114,7 +137,7 @@ class TVectorize(object):
             landscape_params = self.vectorization_specification
             t_bio_data = self.t_mph.t_filtration.t_bio_data
 
-            save_to = t_bio_data.save_dir / f'{t_bio_data.file_num}_mpl.npz'
+            save_to = t_bio_data.save_dir / f'{self._vectorization_filename("mpl")}.npz'
 
             np.savez_compressed(
                 save_to,
@@ -133,7 +156,7 @@ class TVectorize(object):
             hilbert_matrices = computed
             hilbert_params = self.vectorization_specification
             t_bio_data = self.t_mph.t_filtration.t_bio_data
-            save_to = t_bio_data.save_dir / f'{t_bio_data.file_num}_hm.npz'
+            save_to = t_bio_data.save_dir / f'{self._vectorization_filename("hm")}.npz'
 
             hilbert_arrays = {
                 f'hilbert_degree_{degree}': np.asarray(hilbert_matrices[degree])
@@ -172,7 +195,11 @@ class TVectorize(object):
             #         return None
             # else:
             #     return None
-            landscape_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_mpl.npz'
+            t_bio_data = self.t_mph.t_filtration.t_bio_data
+            landscape_path = t_bio_data.save_dir / f'{self._vectorization_filename("mpl")}.npz'
+            legacy_landscape_path = t_bio_data.save_dir / f'{t_bio_data.file_num}_mpl.npz'
+            if not landscape_path.is_file() and legacy_landscape_path.is_file():
+                landscape_path = legacy_landscape_path
             landscape_params = self.vectorization_specification
 
             if landscape_path.is_file():
@@ -211,7 +238,11 @@ class TVectorize(object):
                 return
 
         elif self.vectorization_specification.vectorization_type == 'hilbert_matrix':
-            hilbert_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_hm.npz'
+            t_bio_data = self.t_mph.t_filtration.t_bio_data
+            hilbert_path = t_bio_data.save_dir / f'{self._vectorization_filename("hm")}.npz'
+            legacy_hilbert_path = t_bio_data.save_dir / f'{t_bio_data.file_num}_hm.npz'
+            if not hilbert_path.is_file() and legacy_hilbert_path.is_file():
+                hilbert_path = legacy_hilbert_path
             hilbert_params = self.vectorization_specification
 
             if hilbert_path.is_file():
@@ -325,7 +356,7 @@ class TVectorize(object):
 
             fig.suptitle(title)
 
-            save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_mpl.png'
+            save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self._vectorization_filename("mpl")}.png'
 
             fig.savefig(save_path, dpi=300)
             print("Landscape plot saved")
@@ -392,7 +423,7 @@ class TVectorize(object):
             title = (f"{self.t_mph.t_filtration.t_bio_data.file_num}_{self.t_mph.t_filtration.filtration_specification.name()}")
             fig.suptitle(title)
 
-            save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self.t_mph.t_filtration.t_bio_data.file_num}_hm.png'
+            save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self._vectorization_filename("hm")}_vmax-{int(plot_vmax)}.png'
             fig.savefig(save_path, dpi=300)
             print("Hilbert matrix plot saved")
             plt.close(fig)
