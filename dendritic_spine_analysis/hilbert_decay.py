@@ -12,8 +12,21 @@ from tda.vectorizations import TVectorize
 def format_value(value):
     return f"{float(value):.2f}".rstrip("0")
 
+def count_spines_from_hilbert_matrix(t_vectorize: TVectorize, percentage: float, degree=0):
+    if t_vectorize.vectorization_specification.vectorization_type != 'hilbert_matrix':
+        raise ValueError("Spine counts require a hilbert_matrix vectorization")
+    if not 0 < percentage <= 1:
+        raise ValueError("percentage must be greater than 0 and at most 1")
+
+    values = np.asarray(t_vectorize.computed[degree]).ravel()
+    if values.size == 0:
+        raise ValueError("hilbert matrix is empty")
+
+    kth_largest = np.sort(values)[values.size - int(np.ceil(percentage * values.size))]
+    return int(np.floor(kth_largest))
+
 def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=[0],
-                        save=False, save_dir=None, dpi=300, **plot_kwargs):
+                        count_spines_percentage=None, save=False, save_dir=None, dpi=300, **plot_kwargs):
     if t_vectorize.vectorization_specification.vectorization_type != 'hilbert_matrix':
         raise ValueError("Hilbert threshold decay plots require a hilbert_matrix vectorization")
 
@@ -39,6 +52,15 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
                 label=f"Degree {degree}", **plot_kwargs)
 
 
+    if count_spines_percentage is not None:
+        ax.axvline(
+            x=count_spines_from_hilbert_matrix(t_vectorize, count_spines_percentage, degree=degrees[0]),
+            color='black',
+            linestyle=':',
+            linewidth=2,
+            label='counted spines',
+            zorder=vertical_line_zorder,
+        )
 
     #add spine counts for tds - this does not feel like a clean implementation but I do not know how to avoid it
     if hasattr(t_vectorize.t_mph.t_filtration.t_bio_data, "spine_counts"):
@@ -49,7 +71,7 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
                 linestyle='--',
                 color='orange',
                 alpha=1,
-                label = "spine counts" if i == 0 else None,
+                label = "human spine counts" if i == 0 else None,
                 zorder=vertical_line_zorder
             )
 
@@ -57,7 +79,7 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
             x=sum(spine_counts)/len(spine_counts),
             color='grey',
             linewidth=2,
-            label='avg spine count',
+            label='avg human spine count',
             zorder=vertical_line_zorder
         )
 
