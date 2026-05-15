@@ -158,6 +158,12 @@ def _hilbert_decay_values(hilbert_matrix, max_threshold):
     return thresholds, decay
 
 
+def _validate_max_threshold(max_threshold):
+    if int(max_threshold) < 1:
+        raise ValueError("max_threshold must be at least 1.")
+    return int(max_threshold)
+
+
 def hilbert_heatmap_payload(hilbert_matrix, threshold, binary=False):
     """
     Build display arrays for the interactive Hilbert matrix heatmap.
@@ -237,6 +243,7 @@ def interactive_spine_hilbert_decay(
         raise ValueError(f"initial_curvature_type must be one of {CURVATURE_TYPES}.")
     if max_cached_states < 1:
         raise ValueError("max_cached_states must be at least 1.")
+    max_threshold = _validate_max_threshold(max_threshold)
 
     radius_min, radius_max = _validate_range(
         "principal_radius_range", principal_radius_range
@@ -290,6 +297,7 @@ def interactive_spine_hilbert_decay(
         do_plot=False,
     )
     cached_mph_states = OrderedDict()
+    current = {"t_spine_vectorize": None, "tds": None}
 
     fig = go.FigureWidget(
         make_subplots(
@@ -400,6 +408,15 @@ def interactive_spine_hilbert_decay(
         description="curvature",
         continuous_update=False,
         readout_format=".3f",
+        layout=widgets.Layout(width="520px"),
+    )
+    max_threshold_slider = widgets.IntSlider(
+        value=max_threshold,
+        min=1,
+        max=max_threshold,
+        step=1,
+        description="max threshold",
+        continuous_update=False,
         layout=widgets.Layout(width="520px"),
     )
     browser_button = widgets.Button(
@@ -565,17 +582,17 @@ def interactive_spine_hilbert_decay(
     def _update_decay_trace(t_spine_vectorize):
         thresholds, decay = _hilbert_decay_values(
             t_spine_vectorize.computed[0],
-            max_threshold=max_threshold,
+            max_threshold=max_threshold_slider.value,
         )
         decay_trace = fig.data[1]
         decay_trace.x = thresholds.tolist()
         decay_trace.y = decay.tolist()
 
-    def _update_titles_and_axes(t_spine_vectorize):
+    def _update_titles_and_axes():
         fig.update_layout(title=None)
         fig.update_xaxes(
             title_text="Threshold",
-            range=[0, int(max_threshold)],
+            range=[0, int(max_threshold_slider.value)],
             row=1,
             col=2,
         )
@@ -590,6 +607,16 @@ def interactive_spine_hilbert_decay(
         if len(fig.layout.annotations) >= 2:
             fig.layout.annotations[1].text = ""
 
+    def _refresh_decay_display(*_):
+        if current["t_spine_vectorize"] is None:
+            return
+
+        with fig.batch_update():
+            _update_decay_trace(current["t_spine_vectorize"])
+            if current["tds"] is not None:
+                _sync_spine_count_traces(current["tds"])
+            _update_titles_and_axes()
+
     def _refresh(*_):
         distance_range = _validate_range("distance_range", distance_slider.value)
         curvature_range = _validate_range("curvature_range", curvature_slider.value)
@@ -600,12 +627,14 @@ def interactive_spine_hilbert_decay(
         try:
             state = _get_or_compute_mph_state()
             t_spine_vectorize = _compute_hilbert_vectorization(state["mph"])
+            current["t_spine_vectorize"] = t_spine_vectorize
+            current["tds"] = state["tds"]
 
             with fig.batch_update():
                 _update_mesh_trace(state["tds"], state["curvature_type"])
                 _update_decay_trace(t_spine_vectorize)
                 _sync_spine_count_traces(state["tds"])
-                _update_titles_and_axes(t_spine_vectorize)
+                _update_titles_and_axes()
 
             status.value = (
                 "<b>Ready.</b> "
@@ -638,6 +667,7 @@ def interactive_spine_hilbert_decay(
     ):
         control.observe(_refresh, names="value")
 
+    max_threshold_slider.observe(_refresh_decay_display, names="value")
     browser_button.on_click(_open_current_plot_in_browser)
 
     first_row = [
@@ -653,6 +683,7 @@ def interactive_spine_hilbert_decay(
         [
             widgets.HBox(first_row),
             widgets.HBox([distance_slider, curvature_slider]),
+            widgets.HBox([max_threshold_slider]),
             status,
         ]
     )
@@ -710,9 +741,7 @@ def interactive_hilbert_matrix_decay(
         raise ValueError(f"initial_curvature_type must be one of {CURVATURE_TYPES}.")
     if max_cached_states < 1:
         raise ValueError("max_cached_states must be at least 1.")
-    if int(max_threshold) < 1:
-        raise ValueError("max_threshold must be at least 1.")
-    max_threshold = int(max_threshold)
+    max_threshold = _validate_max_threshold(max_threshold)
 
     if initial_threshold is None:
         initial_threshold = max_threshold
@@ -891,6 +920,15 @@ def interactive_hilbert_matrix_decay(
         max=max_threshold,
         step=1,
         description="threshold",
+        continuous_update=False,
+        layout=widgets.Layout(width="520px"),
+    )
+    max_threshold_slider = widgets.IntSlider(
+        value=max_threshold,
+        min=1,
+        max=max_threshold,
+        step=1,
+        description="max threshold",
         continuous_update=False,
         layout=widgets.Layout(width="520px"),
     )
@@ -1119,7 +1157,7 @@ def interactive_hilbert_matrix_decay(
     def _update_decay_trace(t_spine_vectorize):
         thresholds, decay = _hilbert_decay_values(
             t_spine_vectorize.computed[0],
-            max_threshold=max_threshold,
+            max_threshold=max_threshold_slider.value,
         )
         decay_trace = fig.data[1]
         decay_trace.x = thresholds.tolist()
@@ -1143,7 +1181,7 @@ def interactive_hilbert_matrix_decay(
         )
         fig.update_xaxes(
             title_text="Threshold",
-            range=[0, max_threshold],
+            range=[0, int(max_threshold_slider.value)],
             row=1,
             col=2,
         )
@@ -1168,6 +1206,26 @@ def interactive_hilbert_matrix_decay(
             _update_matrix_trace()
             if current["tds"] is not None:
                 _sync_decay_guides(current["tds"])
+
+    def _refresh_max_threshold_display(*_):
+        max_threshold_value = int(max_threshold_slider.value)
+        if int(threshold_slider.value) > max_threshold_value:
+            threshold_slider.value = max_threshold_value
+        threshold_slider.max = max_threshold_value
+        if current["hilbert_matrix"] is None:
+            return
+
+        with fig.batch_update():
+            thresholds, decay = _hilbert_decay_values(
+                current["hilbert_matrix"],
+                max_threshold=max_threshold_value,
+            )
+            decay_trace = fig.data[1]
+            decay_trace.x = thresholds.tolist()
+            decay_trace.y = decay.tolist()
+            if current["tds"] is not None:
+                _sync_decay_guides(current["tds"])
+            _update_titles_and_axes()
 
     def _refresh(*_):
         distance_range = _validate_range("distance_range", distance_slider.value)
@@ -1220,6 +1278,7 @@ def interactive_hilbert_matrix_decay(
         control.observe(_refresh, names="value")
 
     threshold_slider.observe(_refresh_threshold_display, names="value")
+    max_threshold_slider.observe(_refresh_max_threshold_display, names="value")
     binary_toggle.observe(_refresh_threshold_display, names="value")
     browser_button.on_click(_open_current_plot_in_browser)
 
@@ -1236,7 +1295,7 @@ def interactive_hilbert_matrix_decay(
         [
             widgets.HBox(first_row),
             widgets.HBox([distance_slider, curvature_slider]),
-            widgets.HBox([threshold_slider, binary_toggle]),
+            widgets.HBox([threshold_slider, max_threshold_slider, binary_toggle]),
             status,
         ]
     )

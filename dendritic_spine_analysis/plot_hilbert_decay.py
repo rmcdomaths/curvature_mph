@@ -9,6 +9,8 @@ if str(project_root) not in sys.path:
 
 from tda.vectorizations import TVectorize
 
+def format_value(value):
+    return f"{float(value):.2f}".rstrip("0")
 
 def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=[0],
                         save=False, save_dir=None, dpi=300, **plot_kwargs):
@@ -20,7 +22,7 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
     t_bio_data = t_vectorize.t_mph.t_filtration.t_bio_data
     filtration_name = t_vectorize.t_mph.t_filtration.filtration_specification.name()
     degrees = hilbert_params.degrees if degrees is None else degrees
-    thresholds = np.arange(int(max_threshold) + 1)
+    thresholds = np.asarray(range(1, int(max_threshold) + 1))
 
     if ax is None:
         fig, ax = plt.subplots(figsize=(6, 4))
@@ -61,19 +63,17 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
 
     ax.set_xlabel("Threshold")
     ax.set_ylabel("Relative frequency at or above threshold")
-    ax.set_ylim(bottom=0)
+    ax.set_ylim(bottom=0, top=1.05)
     ax.set_xlim(0,max_threshold)
     ax.set_title(
         f"{t_bio_data.file_num}_{filtration_name}\n"
-        f"distance={hilbert_params.distance_range}, curvature={hilbert_params.curvature_range}, "
+        f"distance=({format_value(hilbert_params.distance_range[0])},{format_value(hilbert_params.distance_range[1])}), curvature=({format_value(hilbert_params.curvature_range[0])}, {format_value(hilbert_params.curvature_range[1])}), "
     )
     ax.legend()
 
     if save:
         output_dir = t_bio_data.save_dir if save_dir is None else Path(save_dir)
-        distance_range = f"{hilbert_params.distance_range[0]}-{hilbert_params.distance_range[1]}"
-        curvature_range = f"{hilbert_params.curvature_range[0]}-{hilbert_params.curvature_range[1]}"
-        save_path = output_dir / f"{t_bio_data.file_num}_hm_decay_distance-{distance_range}_curvature-{curvature_range}.png"
+        save_path = output_dir / f"{t_vectorize._vectorization_filename("hilbert_decay")}.png"
         fig.savefig(save_path, dpi=dpi)
         print(f"Hilbert threshold decay plot saved to {save_path}")
 
