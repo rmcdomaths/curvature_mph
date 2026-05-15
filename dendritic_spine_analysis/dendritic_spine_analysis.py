@@ -727,7 +727,7 @@ def _(
 
     from plot.plot_meshes import plot_mesh_surface
     from plot.plot_meshes import plot_mesh_vertex_values
-    from tda.plot_filtrations import plot_mesh_bifiltration_slice
+    from plot.plot_filtrations import plot_mesh_bifiltration_slice
 
     figure = plt.figure(figsize=(12.0, 8.2), constrained_layout=False)
     grid = figure.add_gridspec(

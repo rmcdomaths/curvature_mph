@@ -42,7 +42,7 @@ class TFiltration(object):
 
         elif self.filtration_specification.distance_filtration == 'geodesic':
 
-            from tda.plot_filtrations import plot_mesh_bifiltration_interactive
+            from plot.plot_filtrations import plot_mesh_bifiltration_interactive
 
             return plot_mesh_bifiltration_interactive(
                 bifiltration=self.filtration,
@@ -67,7 +67,7 @@ class TFiltration(object):
                     'do not pass it to TFiltration.plot().'
                 )
 
-            from tda.plot_filtrations import plot_mesh_bifiltration_slice
+            from plot.plot_filtrations import plot_mesh_bifiltration_slice
 
             return plot_mesh_bifiltration_slice(
                 bifiltration=self.filtration,
