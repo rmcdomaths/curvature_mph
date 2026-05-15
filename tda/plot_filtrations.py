@@ -16,13 +16,13 @@ def plot_mesh_bifiltration_slice(
     curvature_filtration: str = "sublevel",
     show_context_mesh: bool = True,
     context_color: str = "0.82",
-    context_alpha: float = 0.14,
+    context_alpha: float = 0.2,
     show_vertices: bool = True,
     show_edges: bool = True,
     show_triangles: bool = True,
-    vertex_size: float = 7.0,
+    vertex_size: float = 0.8,
     vertex_color: str = "#7f1d1d",
-    vertex_alpha: float = 0.95,
+    vertex_alpha: float = 0.65,
     edge_color: str = "#1d4ed8",
     edge_alpha: float = 0.9,
     edge_width: float = 0.5,
@@ -88,7 +88,7 @@ def plot_mesh_bifiltration_slice(
     )
 
     if ax is None:
-        fig = plt.figure(figsize=(4, 4))
+        fig = plt.figure(figsize=(6, 6))
         ax = fig.add_subplot(111, projection="3d")
     else:
         fig = ax.get_figure()

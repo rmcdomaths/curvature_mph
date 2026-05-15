@@ -92,6 +92,7 @@ def plot_mesh_vertex_values(
     value_range=None,
     colorbar: bool = True,
     colorbar_label: str | None = None,
+    colorbar_pad: float = 0.02,
     view=None,
     show_axes: bool = False,
     linewidth: float = 0.0,
@@ -134,7 +135,13 @@ def plot_mesh_vertex_values(
     if colorbar:
         mappable = cm.ScalarMappable(norm=norm, cmap=colormap)
         mappable.set_array(values[np.isfinite(values)])
-        cbar = fig.colorbar(mappable, ax=ax, fraction=0.045, pad=0.02, shrink=0.72)
+        cbar = fig.colorbar(
+            mappable,
+            ax=ax,
+            fraction=0.045,
+            pad=colorbar_pad,
+            shrink=0.72,
+        )
         if colorbar_label is not None:
             cbar.set_label(colorbar_label)
 
