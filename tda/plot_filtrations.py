@@ -1,6 +1,249 @@
 import numpy as np
 import trimesh
 from constants.bifiltration_types import SimplicialBifiltration
+from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
+
+from plot.plot_meshes import set_3d_axes_equal, style_3d_mesh_axis, plot_mesh_surface
+
+
+def plot_mesh_bifiltration_slice(
+    bifiltration: SimplicialBifiltration,
+    mesh: trimesh.Trimesh,
+    radius_threshold: float,
+    curvature_threshold: float,
+    ax=None,
+    *,
+    curvature_filtration: str = "sublevel",
+    show_context_mesh: bool = True,
+    context_color: str = "0.82",
+    context_alpha: float = 0.14,
+    show_vertices: bool = True,
+    show_edges: bool = True,
+    show_triangles: bool = True,
+    vertex_size: float = 7.0,
+    vertex_color: str = "#7f1d1d",
+    vertex_alpha: float = 0.95,
+    edge_color: str = "#1d4ed8",
+    edge_alpha: float = 0.9,
+    edge_width: float = 0.5,
+    triangle_color: str = "#f97316",
+    triangle_alpha: float = 0.62,
+    view=None,
+    show_axes: bool = False,
+    title: str | None = None,
+):
+    """
+    Plot a static geodesic bifiltration slice on a Matplotlib 3D axis.
+
+    Parameters
+    ----------
+    bifiltration:
+        Bifiltration object with `V`, `E`, `T`, `filtvalsV`, `filtvalsE`, and
+        `filtvalsT`.
+    mesh:
+        Reference mesh used for optional context geometry and axis limits.
+    radius_threshold:
+        Geodesic radius threshold in the bifiltration.
+    curvature_threshold:
+        Public curvature threshold. For superlevel filtrations this is kept in
+        natural curvature coordinates and converted internally.
+    curvature_filtration:
+        Either `"sublevel"` or `"superlevel"`.
+
+    Returns
+    -------
+    fig, ax, counts
+        `counts` contains selected and total vertex/edge/triangle counts.
+    """
+    import matplotlib.pyplot as plt
+
+    if curvature_filtration not in {"sublevel", "superlevel"}:
+        raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
+
+    V, E, T, filtvalsV, filtvalsE, filtvalsT = _bifiltration_arrays(bifiltration)
+    radius_threshold = float(radius_threshold)
+    curvature_threshold = float(curvature_threshold)
+    if not np.isfinite(radius_threshold) or not np.isfinite(curvature_threshold):
+        raise ValueError("radius_threshold and curvature_threshold must be finite.")
+
+    bifiltration_curvature = _curvature_to_bifiltration_coordinate(
+        curvature_threshold=curvature_threshold,
+        curvature_filtration=curvature_filtration,
+    )
+
+    vmask = _slice_mask(
+        filtvalsV,
+        radius_threshold=radius_threshold,
+        curvature_threshold=bifiltration_curvature,
+    )
+    emask = _slice_mask(
+        filtvalsE,
+        radius_threshold=radius_threshold,
+        curvature_threshold=bifiltration_curvature,
+    )
+    tmask = _slice_mask(
+        filtvalsT,
+        radius_threshold=radius_threshold,
+        curvature_threshold=bifiltration_curvature,
+    )
+
+    if ax is None:
+        fig = plt.figure(figsize=(4, 4))
+        ax = fig.add_subplot(111, projection="3d")
+    else:
+        fig = ax.get_figure()
+
+    _prefer_slice_artists_over_context_mesh(ax)
+
+    if show_context_mesh:
+        _, _, context_collection = plot_mesh_surface(
+            mesh,
+            ax=ax,
+            color=context_color,
+            alpha=context_alpha,
+            view=view,
+            add_lighting=False,
+            show_axes=show_axes,
+        )
+        context_collection.set_zorder(0)
+
+    if show_triangles and np.any(tmask):
+        selected_triangles = T[tmask]
+        triangle_collection = Poly3DCollection(
+            V[selected_triangles],
+            facecolors=triangle_color,
+            edgecolors="none",
+            linewidths=0.0,
+            alpha=triangle_alpha,
+        )
+        triangle_collection.set_zorder(2)
+        ax.add_collection3d(triangle_collection)
+
+    if show_edges and np.any(emask):
+        segments = V[E[emask]]
+        edge_collection = Line3DCollection(
+            segments,
+            colors=edge_color,
+            linewidths=edge_width,
+            alpha=edge_alpha,
+        )
+        edge_collection.set_zorder(3)
+        ax.add_collection3d(edge_collection)
+
+    if show_vertices and np.any(vmask):
+        selected_vertices = V[vmask]
+        vertex_collection = ax.scatter(
+            selected_vertices[:, 0],
+            selected_vertices[:, 1],
+            selected_vertices[:, 2],
+            s=vertex_size,
+            c=vertex_color,
+            alpha=vertex_alpha,
+            depthshade=False,
+        )
+        vertex_collection.set_zorder(4)
+
+    set_3d_axes_equal(ax, np.asarray(mesh.vertices, dtype=float))
+    if view is not None:
+        if len(view) != 2:
+            raise ValueError("view must be a two-value sequence: (elev, azim).")
+        ax.view_init(elev=float(view[0]), azim=float(view[1]))
+    style_3d_mesh_axis(ax, show_axes=show_axes)
+
+    if title is None:
+        comparator = "<=" if curvature_filtration == "sublevel" else ">="
+        title = (
+            f"r <= {radius_threshold:.2f}, "
+            f"curvature {comparator} {float(curvature_threshold):.2f}"
+        )
+    ax.set_title(title)
+
+    counts = {
+        "vertices": int(np.count_nonzero(vmask)),
+        "edges": int(np.count_nonzero(emask)),
+        "triangles": int(np.count_nonzero(tmask)),
+        "total_vertices": int(V.shape[0]),
+        "total_edges": int(E.shape[0]),
+        "total_triangles": int(T.shape[0]),
+    }
+    return fig, ax, counts
+
+
+def _prefer_slice_artists_over_context_mesh(ax) -> None:
+    """
+    Keep selected simplices visually above the translucent context mesh.
+
+    Matplotlib's 3D painter's algorithm sorts each collection as a whole. A
+    full-mesh Poly3DCollection can therefore be drawn over vertices and edges
+    that are on the visible surface. Manual z-order keeps the context mesh as
+    context while preserving triangle/edge/vertex layering within the slice.
+    """
+    if hasattr(ax, "computed_zorder"):
+        ax.computed_zorder = False
+
+
+def _bifiltration_arrays(bifiltration):
+    V = np.asarray(bifiltration.V, dtype=float)
+    E = np.asarray(bifiltration.E, dtype=int)
+    T = np.asarray(bifiltration.T, dtype=int)
+    filtvalsV = bifiltration.filtvalsV
+    filtvalsE = bifiltration.filtvalsE
+    filtvalsT = bifiltration.filtvalsT
+    if len(filtvalsV) != V.shape[0]:
+        raise ValueError("bifiltration.filtvalsV must match bifiltration.V.")
+    if len(filtvalsE) != E.shape[0]:
+        raise ValueError("bifiltration.filtvalsE must match bifiltration.E.")
+    if len(filtvalsT) != T.shape[0]:
+        raise ValueError("bifiltration.filtvalsT must match bifiltration.T.")
+    return V, E, T, filtvalsV, filtvalsE, filtvalsT
+
+
+def _curvature_to_bifiltration_coordinate(
+    curvature_threshold: float,
+    curvature_filtration: str,
+) -> float:
+    if curvature_filtration == "superlevel":
+        return -float(curvature_threshold)
+    if curvature_filtration == "sublevel":
+        return float(curvature_threshold)
+    raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
+
+
+def _slice_mask(
+    filtvals_lists,
+    radius_threshold: float,
+    curvature_threshold: float,
+) -> np.ndarray:
+    return np.asarray(
+        [
+            radius_threshold >= _required_r_at_c(corners, curvature_threshold)
+            for corners in filtvals_lists
+        ],
+        dtype=bool,
+    )
+
+
+def _required_r_at_c(corners, c, tol=1e-12):
+    """Return the first radius needed at curvature coordinate c."""
+    if not corners:
+        return np.inf
+    if c < corners[-1][1] - tol:
+        return np.inf
+    if c >= corners[0][1] - tol:
+        return float(corners[0][0])
+
+    lo, hi = 0, len(corners) - 1
+    ans = None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        cmid = corners[mid][1]
+        if cmid <= c + tol:
+            ans = mid
+            hi = mid - 1
+        else:
+            lo = mid + 1
+
+    return float(corners[ans][0]) if ans is not None else np.inf
 
 
 def plot_mesh_bifiltration_interactive(
@@ -113,29 +356,6 @@ def plot_mesh_bifiltration_interactive(
     # ----------------------------
     # Helpers
     # ----------------------------
-    def _required_r_at_c(corners, c, tol=1e-12):
-        """Binary-search first corner with c_i <= c in (r, c) staircase. Returns +inf if none."""
-        if not corners:
-            return np.inf
-        # Corners are (r, c) with increasing r and decreasing c.
-        if c < corners[-1][1] - tol:
-            return np.inf
-        if c >= corners[0][1] - tol:
-            return float(corners[0][0])
-
-        lo, hi = 0, len(corners) - 1
-        ans = None
-        while lo <= hi:
-            mid = (lo + hi) // 2
-            cmid = corners[mid][1]
-            if cmid <= c + tol:
-                ans = mid
-                hi = mid - 1
-            else:
-                lo = mid + 1
-
-        return float(corners[ans][0]) if ans is not None else np.inf
-
     def _collect_c_bounds(filtvals_lists):
         cmin = None
         cmax = None
