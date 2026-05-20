@@ -197,7 +197,7 @@ def plot_hilbert_matrix_panel(
     ax.set_ylim(params.curvature_range)
     ax.set_xlabel("Geodesic radius", fontsize=9)
     ax.set_ylabel("Curvature threshold", fontsize=9)
-    ax.set_title("Hilbert Function", fontsize=10)
+    ax.set_title("Hilbert Function in Degree 0", fontsize=10)
     return image
 
 
@@ -206,6 +206,7 @@ def plot_hilbert_decay_panel(
     t_vectorize,
     degree,
     max_threshold,
+    count_spines_percentage=None,
 ):
     matrix = np.asarray(t_vectorize.computed[degree], dtype=float)
     thresholds = np.arange(1, int(max_threshold) + 1)
@@ -214,12 +215,29 @@ def plot_hilbert_decay_panel(
         thresholds,
         decay,
         color="#1f77b4",
-        linewidth=1.8,
+        linewidth=1.3,
         marker="o",
         markersize=2.5,
-        label=f"Degree {degree}",
+        #label=f"Degree {degree}",
         zorder=2,
     )
+    vertical_line_zorder = 1
+
+    counted_spines_threshold = None
+    if count_spines_percentage is not None:
+        counted_spines_threshold = counted_spines_from_hilbert_matrix(
+            t_vectorize,
+            count_spines_percentage,
+            degree=degree,
+        )
+        ax.axvline(
+            x=counted_spines_threshold,
+            color="black",
+            linestyle=":",
+            linewidth=1,
+            label="counted spines",
+            zorder=vertical_line_zorder,
+        )
 
     tds = t_vectorize.t_mph.t_filtration.t_bio_data
     if hasattr(tds, "spine_counts"):
@@ -231,7 +249,17 @@ def plot_hilbert_decay_panel(
                 linewidth=0.8,
                 alpha=0.8,
                 label="human spine counts" if i == 0 else None,
-                zorder=1,
+                zorder=vertical_line_zorder,
+            )
+        if len(tds.spine_counts) > 0:
+            ax.axvline(
+                x=sum(tds.spine_counts) / len(tds.spine_counts),
+                color="grey",
+                linestyle="--",
+                linewidth=0.8,
+                alpha=0.8,
+                label="avg human spine count",
+                zorder=vertical_line_zorder,
             )
 
     ax.set_xlim(0, max_threshold)
@@ -241,6 +269,7 @@ def plot_hilbert_decay_panel(
     ax.set_title("Hilbert Threshold Decay", fontsize=10)
     ax.grid(True, linewidth=0.3, alpha=0.35)
     ax.legend(frameon=False, fontsize=7, loc="upper right")
+    return counted_spines_threshold
 
 
 def load_publication_vectorize(
@@ -363,7 +392,8 @@ def generate_publication_plot(
     slice_curvature=20.0,
     hilbert_degree=0,
     hilbert_vmax=40,
-    hilbert_mask_threshold=25,
+    hilbert_mask_threshold=None,
+    count_spines_percentage=0.6,
     decay_max_threshold=40,
     view=(18, -72),
     curvature_cmap="viridis",
@@ -394,6 +424,16 @@ def generate_publication_plot(
     )
     publication_save_dir = Path(spine_save_dir).parent / "publication"
     publication_save_dir.mkdir(parents=True, exist_ok=True)
+
+    counted_spines_threshold = None
+    if count_spines_percentage is not None:
+        counted_spines_threshold = counted_spines_from_hilbert_matrix(
+            vectorize,
+            count_spines_percentage,
+            degree=hilbert_degree,
+        )
+    if hilbert_mask_threshold is None:
+        hilbert_mask_threshold = counted_spines_threshold
 
     figure = plt.figure(figsize=figure_size, constrained_layout=False)
     grid = figure.add_gridspec(
@@ -426,8 +466,8 @@ def generate_publication_plot(
     bifiltration_title = "Geodesic Superlevel Curvature Bifiltration"
     bifiltration_threshold_label = (
         "Filtration at \n"
-        f"radius = {slice_radius:.2f}\n"
-        f"curvature = {slice_curvature:.2f}"
+        f"radius = {slice_radius:.1f}\n"
+        f"curvature = {slice_curvature:.0f}"
     )
     plot_mesh_surface(
         tds.mesh,
@@ -524,12 +564,15 @@ def generate_publication_plot(
     ax_hilbert.tick_params(labelsize=8)
     panel_label(ax_hilbert, "D")
 
-    plot_hilbert_decay_panel(
+    decay_counted_spines_threshold = plot_hilbert_decay_panel(
         ax_decay,
         vectorize,
         degree=hilbert_degree,
         max_threshold=decay_max_threshold,
+        count_spines_percentage=count_spines_percentage,
     )
+    if counted_spines_threshold is None:
+        counted_spines_threshold = decay_counted_spines_threshold
     ax_decay.tick_params(labelsize=8)
     panel_label(ax_decay, "E")
     figure.suptitle(None, fontsize=12, y=0.98)
@@ -537,6 +580,8 @@ def generate_publication_plot(
     vectorization_spec = vectorize.vectorization_specification
 
     def _filename_value(value):
+        if value is None:
+            return "none"
         return format_value(value).replace("-", "m")
 
     filename_stem = "_".join(
@@ -565,6 +610,7 @@ def generate_publication_plot(
             f"deg-{hilbert_degree}",
             f"vmax-{_filename_value(hilbert_vmax)}",
             f"maskthreshold-{_filename_value(hilbert_mask_threshold)}",
+            f"countspinespct-{_filename_value(count_spines_percentage)}",
             f"decaymax-{_filename_value(decay_max_threshold)}",
         )
     )
@@ -583,6 +629,8 @@ def generate_publication_plot(
         "figure": None if close else figure,
         "file_num": tds.file_num,
         "hilbert_mask_threshold": hilbert_mask_threshold,
+        "count_spines_percentage": count_spines_percentage,
+        "counted_spines_threshold": counted_spines_threshold,
         "slice_counts": slice_counts,
         "param_save_dir": param_save_dir,
         "png_path": png_path if save else None,

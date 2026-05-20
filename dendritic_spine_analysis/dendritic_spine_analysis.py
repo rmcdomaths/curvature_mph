@@ -78,7 +78,7 @@ def _(Path, os):
 
 @app.cell
 def _():
-    file_num = "d009"
+    file_num = "d000"
     mesh_type = 'smooth_resized'
     curvature_filtration = 'superlevel'
     curvature_type = 'gaussian_prod'
@@ -255,13 +255,7 @@ def _(
         t_spine_filtration = TFiltration(t_bio_data=tds, filtration_specification=filtration_specification)
         t_spine_mph = TMPH(t_filtration=t_spine_filtration, mph_specification=mph_specification, routine=mph_routine)
         t_spine_vectorize = TVectorize(t_mph=t_spine_mph, vectorization_specification=vectorization_specification, routine=vectorization_routine)
-    return t_spine_filtration, t_spine_vectorize
-
-
-@app.cell
-def _(t_spine_filtration):
-    t_spine_filtration.view()
-    return
+    return (t_spine_vectorize,)
 
 
 @app.cell
@@ -294,9 +288,9 @@ def _(
     publication_slice_radius = 0.4
     publication_slice_curvature = 20.0
     publication_hilbert_degree = 0
-    publication_hilbert_vmax = 40
-    publication_hilbert_mask_threshold = 25
-    publication_decay_max_threshold = 40
+    publication_hilbert_vmax = 90
+    publication_count_spines_percentage = 0.6
+    publication_decay_max_threshold = 90
     publication_view = (18, -72)
     publication_curvature_cmap = "viridis"
     publication_hilbert_cmap = "magma"
@@ -310,6 +304,7 @@ def _(
         context_alpha,
         edge_alpha,
         edge_width,
+        publication_count_spines_percentage,
         publication_curvature_cmap,
         publication_curvature_filtration,
         publication_curvature_type,
@@ -317,7 +312,6 @@ def _(
         publication_file_num,
         publication_hilbert_cmap,
         publication_hilbert_degree,
-        publication_hilbert_mask_threshold,
         publication_hilbert_vmax,
         publication_mesh_type,
         publication_principal_radius,
@@ -337,6 +331,7 @@ def _(
     distance_range,
     edge_alpha,
     edge_width,
+    publication_count_spines_percentage,
     publication_curvature_cmap,
     publication_curvature_filtration,
     publication_curvature_type,
@@ -344,7 +339,6 @@ def _(
     publication_file_num,
     publication_hilbert_cmap,
     publication_hilbert_degree,
-    publication_hilbert_mask_threshold,
     publication_hilbert_vmax,
     publication_mesh_type,
     publication_principal_radius,
@@ -373,7 +367,7 @@ def _(
         slice_curvature=publication_slice_curvature,
         hilbert_degree=publication_hilbert_degree,
         hilbert_vmax=publication_hilbert_vmax,
-        hilbert_mask_threshold=publication_hilbert_mask_threshold,
+        count_spines_percentage=publication_count_spines_percentage,
         decay_max_threshold=publication_decay_max_threshold,
         view=publication_view,
         curvature_cmap=publication_curvature_cmap,
