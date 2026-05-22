@@ -4,6 +4,19 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 
+def _as_marimo_anywidget(widget):
+    if hasattr(widget, "_esm"):
+        import marimo as mo
+
+        return mo.ui.anywidget(widget)
+    for child in getattr(widget, "children", ()):
+        try:
+            return _as_marimo_anywidget(child)
+        except TypeError:
+            pass
+    raise TypeError("No anywidget-compatible child was found.")
+
+
 def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
     """
     Compute principal and derived curvatures for a triangular mesh.
@@ -82,6 +95,7 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
     title="Mesh Curvature vs Principal Radius",
     scale_curvature =1,
     clip_percentiles = 3,
+    as_marimo=False,
 ):
     """
     Create an interactive Jupyter Plotly 3D mesh plot with a slider over principal radius.
@@ -193,4 +207,7 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
     _update()
 
     controls = widgets.VBox([widgets.HBox([radius_slider]), stats_label])
-    return widgets.VBox([controls, fig])
+    widget = widgets.VBox([controls, fig])
+    if as_marimo:
+        return _as_marimo_anywidget(widget)
+    return widget

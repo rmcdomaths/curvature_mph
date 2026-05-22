@@ -6,6 +6,19 @@ from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 from plot.plot_meshes import set_3d_axes_equal, style_3d_mesh_axis, plot_mesh_surface
 
 
+def _as_marimo_anywidget(widget):
+    if hasattr(widget, "_esm"):
+        import marimo as mo
+
+        return mo.ui.anywidget(widget)
+    for child in getattr(widget, "children", ()):
+        try:
+            return _as_marimo_anywidget(child)
+        except TypeError:
+            pass
+    raise TypeError("No anywidget-compatible child was found.")
+
+
 def plot_mesh_bifiltration_slice(
     bifiltration: SimplicialBifiltration,
     mesh: trimesh.Trimesh,
@@ -272,7 +285,7 @@ def plot_mesh_bifiltration_interactive(
     triangle_color: str = "#E4572E",
     triangle_opacity: float = 0.45,
     triangle_flatshading: bool = False,
-    title: str = "Bifiltration (Jupyter interactive)",
+    title: str = "Bifiltration",
     height: int = 600,
     width: int = 600,
     show_context_mesh: bool = True,
@@ -280,6 +293,7 @@ def plot_mesh_bifiltration_interactive(
     context_color: str = "lightgrey",
     show_axes: bool = True,
     background_color: str = "white",
+    as_marimo=False,
 ):
     """
     Interactive Jupyter viewer for bifiltration slices with Plotly + ipywidgets.
@@ -377,18 +391,19 @@ def plot_mesh_bifiltration_interactive(
         return float(rmax)
 
     def _edges_as_segments(mask):
-        """Return x,y,z lists with NaN separators for masked edges."""
+        """Return x,y,z lists with JSON-safe separators for masked edges."""
         if not np.any(mask):
             return [], [], []
         uu = eu[mask]
         vv = ev[mask]
-        x = np.empty(uu.size * 3, dtype=float)
-        y = np.empty(uu.size * 3, dtype=float)
-        z = np.empty(uu.size * 3, dtype=float)
-        x[0::3] = V[uu, 0]; y[0::3] = V[uu, 1]; z[0::3] = V[uu, 2]
-        x[1::3] = V[vv, 0]; y[1::3] = V[vv, 1]; z[1::3] = V[vv, 2]
-        x[2::3] = np.nan;    y[2::3] = np.nan;    z[2::3] = np.nan
-        return x.tolist(), y.tolist(), z.tolist()
+        x = []
+        y = []
+        z = []
+        for u, v in zip(uu, vv):
+            x.extend([float(V[u, 0]), float(V[v, 0]), None])
+            y.extend([float(V[u, 1]), float(V[v, 1]), None])
+            z.extend([float(V[u, 2]), float(V[v, 2]), None])
+        return x, y, z
 
     # ----------------------------
     # Choose c grid and r range
@@ -632,4 +647,7 @@ def plot_mesh_bifiltration_interactive(
         ]
     )
 
-    return widgets.VBox([controls, fig])
+    widget = widgets.VBox([controls, fig])
+    if as_marimo:
+        return _as_marimo_anywidget(widget)
+    return widget

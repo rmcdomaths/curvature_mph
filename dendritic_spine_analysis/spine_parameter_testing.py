@@ -48,6 +48,20 @@ LARGE_SPINE_FILE_NUMS=[
         "d132",
         "d136"] #at least 100 vertices in the smooth_resized mesh
 
+
+def _as_marimo_anywidget(widget):
+    if hasattr(widget, "_esm"):
+        import marimo as mo
+
+        return mo.ui.anywidget(widget)
+    for child in getattr(widget, "children", ()):
+        try:
+            return _as_marimo_anywidget(child)
+        except TypeError:
+            pass
+    raise TypeError("No anywidget-compatible child was found.")
+
+
 def _require_interactive_dependencies():
     try:
         import ipywidgets as widgets
@@ -220,6 +234,7 @@ def interactive_spine_hilbert_decay(
     height=560,
     render_in_browser=False,
     show_browser_button=True,
+    as_marimo=False,
 ):
     """
     Build a Jupyter widget for dendritic spine curvature and Hilbert decay sweeps.
@@ -691,7 +706,10 @@ def interactive_spine_hilbert_decay(
     _refresh()
     if render_in_browser:
         _open_current_plot_in_browser()
-    return widgets.VBox([controls, fig])
+    widget = widgets.VBox([controls, fig])
+    if as_marimo:
+        return _as_marimo_anywidget(widget)
+    return widget
 
 
 def interactive_hilbert_matrix_decay(
@@ -717,6 +735,7 @@ def interactive_hilbert_matrix_decay(
     height=560,
     render_in_browser=False,
     show_browser_button=True,
+    as_marimo=False,
 ):
     """
     Build a Jupyter widget for Hilbert matrix and Hilbert decay sweeps.
@@ -1303,4 +1322,7 @@ def interactive_hilbert_matrix_decay(
     _refresh()
     if render_in_browser:
         _open_current_plot_in_browser()
-    return widgets.VBox([controls, fig])
+    widget = widgets.VBox([controls, fig])
+    if as_marimo:
+        return _as_marimo_anywidget(widget)
+    return widget
