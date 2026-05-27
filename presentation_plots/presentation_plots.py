@@ -22,7 +22,12 @@ def _():
     import numpy as np
     from matplotlib import cm, colors
 
-    from constants.specifications import PresetFiltrationSpecifications
+    from constants.specifications import (
+        PresetFiltrationSpecifications,
+        PresetVectorizationSpecifications,
+        Routine,
+        TMPHSpecification,
+    )
     from constants.data_file_information import RBCFiles
     from plot.plot_meshes import (
         plot_mesh_surface,
@@ -32,13 +37,20 @@ def _():
     )
     from preprocess.bio_data import TRBC
     from tda.filtrations import TFiltration
+    from tda.mph import TMPH
+    from tda.vectorizations import TVectorize
 
     return (
         Path,
         PresetFiltrationSpecifications,
+        PresetVectorizationSpecifications,
         RBCFiles,
+        Routine,
         TFiltration,
+        TMPH,
+        TMPHSpecification,
         TRBC,
+        TVectorize,
         cm,
         colors,
         mo,
@@ -65,6 +77,7 @@ def _(mo):
 @app.cell
 def _(Path, RBCFiles):
     DATA_DIR = Path.cwd() / "data"
+    LANDSCAPE_OUTPUT_BASE_DIR = Path.cwd() / "outputs" / "rbc"
     OUTPUT_DIR = Path.cwd() / "presentation_plots" / "plots"
     rbc_files = RBCFiles(DATA_DIR)
     RBC_CELL_TYPES = tuple(rbc_files.examples.keys())
@@ -81,6 +94,7 @@ def _(Path, RBCFiles):
     return (
         CURVATURE_TYPES,
         DATA_DIR,
+        LANDSCAPE_OUTPUT_BASE_DIR,
         OUTPUT_DIR,
         RBC_CELL_TYPES,
         RBC_LABELS,
@@ -803,9 +817,9 @@ def _(
     mesh_light_diffuse_ui,
     mesh_light_elev_ui,
     mesh_lighting_ui,
+    mo,
     plot_rbc_mesh_surfaces,
     preview_mesh_surface_button,
-    mo,
     view_azim_ui,
     view_elev_ui,
 ):
@@ -827,7 +841,7 @@ def _(
         light_diffuse=mesh_light_diffuse_ui.value,
     )
     mo.vstack([mo.md("### Mesh surface preview"), mesh_surface_preview_fig], gap=1)
-    return (mesh_surface_preview_fig,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -852,7 +866,7 @@ def _(
         dpi=_preview_dpi,
     )
     mo.vstack([mo.md("### Point cloud preview"), point_cloud_preview_fig], gap=1)
-    return (point_cloud_preview_fig,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -882,7 +896,7 @@ def _(
         [mo.md("### Mesh curvature preview"), mesh_curvature_preview_fig],
         gap=1,
     )
-    return (mesh_curvature_preview_fig,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -914,7 +928,7 @@ def _(
         [mo.md("### Point curvature preview"), points_curvature_preview_fig],
         gap=1,
     )
-    return (points_curvature_preview_fig,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -1283,15 +1297,20 @@ def _(
         radius_threshold,
         curvature_threshold,
         dpi,
+        ax=None,
+        title=None,
     ):
         radius_threshold, curvature_threshold = _validate_filtration_thresholds(
             radius_threshold,
             curvature_threshold,
         )
-        fig = plt.figure(figsize=(4, 4), dpi=int(dpi), constrained_layout=True)
-        fig.patch.set_facecolor(_FILTRATION_BACKGROUND)
-        ax = fig.add_subplot(111, projection="3d")
-        ax.set_facecolor(_FILTRATION_BACKGROUND)
+        if ax is None:
+            fig = plt.figure(figsize=(4, 4), dpi=int(dpi), constrained_layout=True)
+            fig.patch.set_facecolor(_FILTRATION_BACKGROUND)
+            ax = fig.add_subplot(111, projection="3d")
+            ax.set_facecolor(_FILTRATION_BACKGROUND)
+        else:
+            fig = ax.get_figure()
         fig, ax, counts = filtration.plot(
             radius_threshold=radius_threshold,
             curvature_threshold=curvature_threshold,
@@ -1309,9 +1328,7 @@ def _(
             edge_width=0.25,
             triangle_color="#f97316",
             triangle_alpha=0.4,
-        )
-        ax.set_title(
-            None
+            title="" if title is None else title,
         )
         return fig
 
@@ -1351,7 +1368,7 @@ def _(
         ],
         gap=1,
     )
-    return (filtration_point_preview_fig,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -1387,7 +1404,7 @@ def _(
         ],
         gap=1,
     )
-    return (filtration_slice_preview_fig,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -1542,6 +1559,81 @@ def _(
 
 
 @app.cell(hide_code=True)
+def _(
+    base_landscape_vectorization_specification,
+    landscape_curvature_max_ui,
+    landscape_curvature_min_ui,
+    landscape_radius_max_ui,
+    landscape_radius_min_ui,
+    np,
+):
+    def _validated_landscape_range(min_value, max_value, label):
+        min_value = float(min_value)
+        max_value = float(max_value)
+        if not np.isfinite(min_value) or not np.isfinite(max_value):
+            raise ValueError(f"Landscape {label} range values must be finite.")
+        if max_value <= min_value:
+            raise ValueError(
+                f"Landscape {label} max must be greater than {label} min."
+            )
+        return min_value, max_value
+
+    _landscape_distance_range = _validated_landscape_range(
+        landscape_radius_min_ui.value,
+        landscape_radius_max_ui.value,
+        "radius",
+    )
+    _landscape_curvature_range = _validated_landscape_range(
+        landscape_curvature_min_ui.value,
+        landscape_curvature_max_ui.value,
+        "curvature",
+    )
+    landscape_vectorization_specification = type(
+        base_landscape_vectorization_specification
+    )(
+        degrees=list(base_landscape_vectorization_specification.degrees),
+        max_levels=list(base_landscape_vectorization_specification.max_levels),
+        distance_range=_landscape_distance_range,
+        curvature_range=_landscape_curvature_range,
+        resolution=tuple(base_landscape_vectorization_specification.resolution),
+    )
+    return (landscape_vectorization_specification,)
+
+
+@app.cell(hide_code=True)
+def _(
+    landscape_curvature_max_ui,
+    landscape_curvature_min_ui,
+    landscape_radius_max_ui,
+    landscape_radius_min_ui,
+    mo,
+):
+    _radius_min = float(landscape_radius_min_ui.value)
+    _radius_max = float(landscape_radius_max_ui.value)
+    _curvature_min = float(landscape_curvature_min_ui.value)
+    _curvature_max = float(landscape_curvature_max_ui.value)
+    if _radius_max <= _radius_min:
+        _radius_max = _radius_min + 0.5
+    if _curvature_max <= _curvature_min:
+        _curvature_max = _curvature_min + 0.5
+    landscape_radius_ui = mo.ui.slider(
+        start=_radius_min,
+        stop=_radius_max,
+        step=0.5,
+        value=min(max(10.0, _radius_min), _radius_max),
+        label="landscape radius r",
+    )
+    landscape_curvature_threshold_ui = mo.ui.slider(
+        start=_curvature_min,
+        stop=_curvature_max,
+        step=0.5,
+        value=min(max(0.0, _curvature_min), _curvature_max),
+        label="landscape curvature c",
+    )
+    return landscape_curvature_threshold_ui, landscape_radius_ui
+
+
+@app.cell(hide_code=True)
 def _(np, re):
     def parse_filtration_grid_values(text, label):
         tokens = [
@@ -1685,7 +1777,7 @@ def _(
         ],
         gap=1,
     )
-    return (filtration_grid_preview_fig,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -1761,6 +1853,909 @@ def _(
         [
             mo.md("##### Saved geodesic filtration grid PNG"),
             mo.md(f"`{_filtration_grid_path}`"),
+        ],
+        gap=0.5,
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Persistence landscape vectorization
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(base_landscape_vectorization_specification, mo):
+    _distance_min, _distance_max = base_landscape_vectorization_specification.distance_range
+    _curvature_min, _curvature_max = base_landscape_vectorization_specification.curvature_range
+    landscape_radius_min_ui = mo.ui.number(
+        start=0,
+        stop=10000,
+        step=0.5,
+        value=0,
+        label="radius min",
+    )
+    landscape_radius_max_ui = mo.ui.number(
+        start=0,
+        stop=10000,
+        step=0.5,
+        value=50,
+        label="radius max",
+    )
+    landscape_curvature_min_ui = mo.ui.number(
+        start=-100000,
+        stop=100000,
+        step=0.5,
+        value=-40,
+        label="curvature min",
+    )
+    landscape_curvature_max_ui = mo.ui.number(
+        start=-100000,
+        stop=100000,
+        step=0.5,
+        value=20,
+        label="curvature max",
+    )
+    landscape_degree_options = {"H0": 0, "H1": 1, "H2": 2}
+    landscape_degrees_ui = mo.ui.multiselect(
+        options=landscape_degree_options,
+        value=list(landscape_degree_options.keys()),
+        label="plotted degrees",
+    )
+    landscape_levels_ui = mo.ui.text(
+        value="0, 1, 2",
+        label="plotted levels",
+    )
+    landscape_colormap_ui = mo.ui.dropdown(
+        options=["viridis", "magma", "plasma", "inferno", "cividis"],
+        value="plasma",
+        label="landscape colormap",
+    )
+    landscape_vmax_ui = mo.ui.number(
+        start=0,
+        stop=100000,
+        step=0.1,
+        value=15,
+        label="landscape vmax (0 = auto)",
+    )
+    compute_landscape_button = mo.ui.run_button(
+        label="Compute landscapes",
+        tooltip="Load existing landscape arrays, or compute them in memory from an existing bimodule.",
+    )
+    preview_landscape_button = mo.ui.run_button(
+        label="Generate landscape preview",
+        tooltip="Render a static filtration and persistence landscape preview from loaded files.",
+    )
+    save_landscape_button = mo.ui.run_button(
+        label="Save landscape PNG",
+        kind="success",
+        tooltip="Save the current persistence landscape figure as a PNG file.",
+    )
+    return (
+        compute_landscape_button,
+        landscape_colormap_ui,
+        landscape_curvature_max_ui,
+        landscape_curvature_min_ui,
+        landscape_degrees_ui,
+        landscape_levels_ui,
+        landscape_radius_max_ui,
+        landscape_radius_min_ui,
+        landscape_vmax_ui,
+        preview_landscape_button,
+        save_landscape_button,
+    )
+
+
+@app.cell(hide_code=True)
+def _(
+    compute_landscape_button,
+    landscape_colormap_ui,
+    landscape_curvature_max_ui,
+    landscape_curvature_min_ui,
+    landscape_curvature_threshold_ui,
+    landscape_degrees_ui,
+    landscape_levels_ui,
+    landscape_radius_max_ui,
+    landscape_radius_min_ui,
+    landscape_radius_ui,
+    landscape_vmax_ui,
+    mo,
+    preview_landscape_button,
+    save_landscape_button,
+):
+    mo.vstack(
+        [
+            mo.hstack([landscape_radius_ui, landscape_curvature_threshold_ui]),
+            mo.hstack(
+                [
+                    landscape_radius_min_ui,
+                    landscape_radius_max_ui,
+                    landscape_curvature_min_ui,
+                    landscape_curvature_max_ui,
+                ]
+            ),
+            mo.hstack([landscape_degrees_ui, landscape_levels_ui]),
+            mo.hstack([landscape_colormap_ui, landscape_vmax_ui]),
+            mo.hstack(
+                [
+                    compute_landscape_button,
+                    preview_landscape_button,
+                    save_landscape_button,
+                ]
+            ),
+        ],
+        gap=1,
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(np, re):
+    def parse_landscape_levels(text):
+        tokens = [
+            token
+            for token in re.split(r"[\s,;]+", str(text).strip())
+            if token
+        ]
+        if not tokens:
+            raise ValueError("Provide at least one landscape level.")
+        levels = [int(token) for token in tokens]
+        if any(level < 0 for level in levels):
+            raise ValueError("Landscape levels must be nonnegative integers.")
+        return list(dict.fromkeys(levels))
+
+    def selected_landscape_plot_values(degrees, levels_text):
+        selected_degrees = [int(degree) for degree in degrees]
+        if not selected_degrees:
+            raise ValueError("Select at least one landscape degree.")
+        selected_levels = parse_landscape_levels(levels_text)
+        if not np.all(np.isfinite(selected_degrees + selected_levels)):
+            raise ValueError("Landscape degrees and levels must be finite.")
+        return selected_degrees, selected_levels
+
+    return (selected_landscape_plot_values,)
+
+
+@app.cell(hide_code=True)
+def _(
+    landscape_degrees_ui,
+    landscape_levels_ui,
+    selected_landscape_plot_values,
+):
+    selected_landscape_degrees, selected_landscape_levels = selected_landscape_plot_values(
+        landscape_degrees_ui.value,
+        landscape_levels_ui.value,
+    )
+    return selected_landscape_degrees, selected_landscape_levels
+
+
+@app.cell(hide_code=True)
+def _(
+    PresetVectorizationSpecifications,
+    filtration_curvature_type_ui,
+    filtration_specification,
+):
+    base_landscape_vectorization_specification = PresetVectorizationSpecifications(
+        "landscapes"
+    ).get(
+        curvature_type=filtration_curvature_type_ui.value,
+        distance_filtration=filtration_specification.distance_filtration,
+        curvature_scaling=filtration_specification.scale_curvature,
+        data_type="RBC",
+    )
+    return (base_landscape_vectorization_specification,)
+
+
+@app.cell(hide_code=True)
+def _(
+    LANDSCAPE_OUTPUT_BASE_DIR,
+    Routine,
+    TMPH,
+    TMPHSpecification,
+    TVectorize,
+    filtration_cell_type,
+    geodesic_filtration,
+    landscape_vectorization_specification,
+):
+    class _LandscapeBioDataProxy:
+        def __init__(self, source, save_dir):
+            self.__dict__.update(source.__dict__)
+            self.save_dir = save_dir
+
+    class _LandscapeFiltrationProxy:
+        def __init__(self, source, save_dir):
+            self.t_bio_data = _LandscapeBioDataProxy(source.t_bio_data, save_dir)
+            self.filtration_specification = source.filtration_specification
+            self.filtration = source.filtration
+
+    def _landscape_artifact_dir():
+        return (
+            LANDSCAPE_OUTPUT_BASE_DIR
+            / filtration_cell_type
+            / geodesic_filtration.filtration_specification.name()
+        )
+
+    def _new_landscape_filtration():
+        return _LandscapeFiltrationProxy(
+            geodesic_filtration,
+            _landscape_artifact_dir(),
+        )
+
+    def _new_landscape_mph(routine):
+        return TMPH(
+            t_filtration=_new_landscape_filtration(),
+            mph_specification=TMPHSpecification(
+                degrees=list(landscape_vectorization_specification.degrees),
+                compute_targets="bimod",
+            ),
+            routine=routine,
+        )
+
+    def _new_landscape_vectorize(t_mph, routine):
+        return TVectorize(
+            t_mph=t_mph,
+            vectorization_specification=landscape_vectorization_specification,
+            routine=routine,
+        )
+
+    def _landscape_expected_paths(t_vectorize):
+        t_bio_data = t_vectorize.t_mph.t_filtration.t_bio_data
+        return {
+            "bimod": t_bio_data.save_dir / f"{t_bio_data.file_num}_bimod.pkl",
+            "landscapes": t_bio_data.save_dir
+            / f"{t_vectorize._vectorization_filename('mpl')}.npz",
+        }
+
+    def build_landscape_vectorization_state(*, compute_from_existing=False):
+        noop = Routine(
+            do_compute=False,
+            do_save=False,
+            do_load=False,
+            do_plot=False,
+        )
+        state = {
+            "t_vectorize": None,
+            "paths": {},
+            "loaded_mph": False,
+            "loaded_landscapes": False,
+            "computed": False,
+            "messages": [],
+        }
+
+        t_mph = _new_landscape_mph(noop)
+        t_vectorize = _new_landscape_vectorize(t_mph, noop)
+        state["t_vectorize"] = t_vectorize
+        state["paths"] = _landscape_expected_paths(t_vectorize)
+
+        try:
+            t_vectorize.computed = t_vectorize.load()
+            state["loaded_landscapes"] = t_vectorize.computed is not None
+        except Exception as exc:
+            state["messages"].append(
+                f"Could not load landscape arrays: {type(exc).__name__}: {exc}"
+            )
+
+        if not state["loaded_landscapes"]:
+            state["messages"].append(
+                "No matching landscape arrays were loaded. They may be missing or stale for the current RBC, filtration, curvature type, scale, or vectorization range."
+            )
+            try:
+                t_mph.load()
+                missing_degrees = [
+                    degree
+                    for degree in landscape_vectorization_specification.degrees
+                    if degree not in t_mph.computed_bimods
+                ]
+                if missing_degrees:
+                    raise ValueError(
+                        f"Loaded bimodule file is missing degrees {missing_degrees}."
+                    )
+                state["loaded_mph"] = True
+            except FileNotFoundError as exc:
+                state["messages"].append(str(exc))
+            except Exception as exc:
+                state["messages"].append(
+                    f"Could not load MPH bimodules: {type(exc).__name__}: {exc}"
+                )
+            if state["loaded_mph"]:
+                try:
+                    t_vectorize.computed = t_vectorize.compute()
+                    state["loaded_landscapes"] = t_vectorize.computed is not None
+                    state["computed"] = state["loaded_landscapes"]
+                    state["messages"].append(
+                        "Loaded existing MPH bimodules from outputs/rbc and computed matching landscape arrays in memory without saving them."
+                    )
+                except Exception as exc:
+                    state["messages"].append(
+                        f"Loaded MPH bimodules from outputs/rbc, but landscape computation failed: {type(exc).__name__}: {exc}"
+                    )
+            else:
+                state["messages"].append(
+                    "Cannot compute landscapes because neither a matching landscape array nor a matching bimodule exists in outputs/rbc."
+                )
+        return state
+
+    return (build_landscape_vectorization_state,)
+
+
+@app.cell(hide_code=True)
+def _(build_landscape_vectorization_state):
+    loaded_landscape_vectorization_state = build_landscape_vectorization_state(
+        compute_from_existing=False
+    )
+    return (loaded_landscape_vectorization_state,)
+
+
+@app.cell(hide_code=True)
+def _(build_landscape_vectorization_state, compute_landscape_button):
+    if compute_landscape_button.value:
+        computed_landscape_vectorization_state = build_landscape_vectorization_state(
+            compute_from_existing=True
+        )
+    else:
+        computed_landscape_vectorization_state = None
+    return (computed_landscape_vectorization_state,)
+
+
+@app.cell(hide_code=True)
+def _(
+    computed_landscape_vectorization_state,
+    loaded_landscape_vectorization_state,
+):
+    if computed_landscape_vectorization_state is not None:
+        landscape_vectorization_state = computed_landscape_vectorization_state
+    else:
+        landscape_vectorization_state = loaded_landscape_vectorization_state
+    return (landscape_vectorization_state,)
+
+
+@app.cell(hide_code=True)
+def _(landscape_vectorization_state, mo):
+    _landscape_status_lines = []
+    _landscape_paths = landscape_vectorization_state.get("paths", {})
+    if _landscape_paths:
+        _landscape_status_lines.extend(
+            [
+                f"- MPH bimodules: `{_landscape_paths['bimod']}`",
+                f"- Landscape arrays: `{_landscape_paths['landscapes']}`",
+            ]
+        )
+    _landscape_status_lines.extend(
+        f"- {message}" for message in landscape_vectorization_state["messages"]
+    )
+    if landscape_vectorization_state["loaded_landscapes"]:
+        _landscape_status_lines.append("- Landscape arrays are available for plotting.")
+    mo.md("\n".join(_landscape_status_lines))
+    return
+
+
+@app.cell(hide_code=True)
+def _(colors, np, plot_geodesic_filtration_slice, plt):
+    _LANDSCAPE_BACKGROUND = "#F5F8FC"
+
+    def _landscape_grid_values(specification):
+        resolution = tuple(int(value) for value in specification.resolution)
+        radius_values = np.linspace(
+            float(specification.distance_range[0]),
+            float(specification.distance_range[1]),
+            resolution[0],
+        )
+        curvature_values = np.linspace(
+            float(specification.curvature_range[0]),
+            float(specification.curvature_range[1]),
+            resolution[1],
+        )
+        return radius_values, curvature_values
+
+    def _display_landscape_array(values, curvature_filtration):
+        display_values = np.asarray(values, dtype=float).T
+        if curvature_filtration == "superlevel":
+            display_values = np.flipud(display_values)
+        return display_values
+
+    def _nearest_landscape_value(
+        values,
+        radius_values,
+        curvature_values,
+        radius_threshold,
+        curvature_threshold,
+    ):
+        radius_index = int(
+            np.argmin(np.abs(radius_values - float(radius_threshold)))
+        )
+        curvature_index = int(
+            np.argmin(np.abs(curvature_values - float(curvature_threshold)))
+        )
+        return float(np.asarray(values, dtype=float)[radius_index, curvature_index])
+
+    def landscape_point_range_message(
+        vectorization_specification,
+        radius_threshold,
+        curvature_threshold,
+    ):
+        radius_values, curvature_values = _landscape_grid_values(
+            vectorization_specification
+        )
+        radius_threshold = float(radius_threshold)
+        curvature_threshold = float(curvature_threshold)
+        if not (
+            radius_values[0] <= radius_threshold <= radius_values[-1]
+            and curvature_values[0] <= curvature_threshold <= curvature_values[-1]
+        ):
+            return (
+                "The selected `(r, c)` pair is outside the landscape vectorization range. "
+                f"Use r in [{radius_values[0]:g}, {radius_values[-1]:g}] and "
+                f"c in [{curvature_values[0]:g}, {curvature_values[-1]:g}], or "
+                "select a vectorization range that includes this point."
+            )
+        return None
+
+    def _landscape_arrays_for_plot(t_vectorize, selected_degrees, selected_levels):
+        if t_vectorize is None or t_vectorize.computed is None:
+            raise ValueError("Load or compute landscape arrays before plotting.")
+        arrays = {}
+        for degree in selected_degrees:
+            key = f"landscape_degree_{int(degree)}"
+            if key not in t_vectorize.computed:
+                raise ValueError(f"Missing landscape array {key!r}.")
+            degree_arrays = np.asarray(t_vectorize.computed[key], dtype=float)
+            if degree_arrays.ndim != 3:
+                raise ValueError(f"{key} must have shape (levels, x, y).")
+            max_level = degree_arrays.shape[0] - 1
+            for level in selected_levels:
+                if int(level) > max_level:
+                    raise ValueError(
+                        f"H{degree} has levels 0 through {max_level}; level {level} is unavailable."
+                    )
+            arrays[int(degree)] = degree_arrays
+        return arrays
+
+    def _selected_landscape_vmax(arrays, selected_degrees, selected_levels, vmax):
+        if vmax is not None and float(vmax) > 0:
+            return float(vmax)
+        values = []
+        for degree in selected_degrees:
+            degree_arrays = arrays[int(degree)]
+            for level in selected_levels:
+                display_values = np.asarray(degree_arrays[int(level)], dtype=float)
+                finite_values = display_values[np.isfinite(display_values)]
+                if finite_values.size:
+                    values.append(float(np.nanmax(finite_values)))
+        if not values:
+            return 1.0
+        auto_vmax = max(values)
+        if not np.isfinite(auto_vmax) or auto_vmax <= 0:
+            return 1.0
+        return auto_vmax
+
+    def plot_persistence_landscape_figure(
+        t_vectorize,
+        filtration,
+        selected_degrees,
+        selected_levels,
+        radius_threshold,
+        curvature_threshold,
+        view,
+        dpi,
+        colormap,
+        landscape_vmax=None,
+        include_filtration=True,
+        show_crosshair=True,
+    ):
+        vectorization_specification = t_vectorize.vectorization_specification
+        range_message = landscape_point_range_message(
+            vectorization_specification,
+            radius_threshold,
+            curvature_threshold,
+        )
+        if range_message is not None:
+            raise ValueError(range_message)
+
+        arrays = _landscape_arrays_for_plot(
+            t_vectorize,
+            selected_degrees,
+            selected_levels,
+        )
+        radius_values, curvature_values = _landscape_grid_values(
+            vectorization_specification
+        )
+        extent = (
+            float(radius_values[0]),
+            float(radius_values[-1]),
+            float(curvature_values[0]),
+            float(curvature_values[-1]),
+        )
+        vmax = _selected_landscape_vmax(
+            arrays,
+            selected_degrees,
+            selected_levels,
+            landscape_vmax,
+        )
+
+        rows = len(selected_degrees)
+        columns = len(selected_levels)
+        filtration_columns = 1 if include_filtration else 0
+        heatmap_offset = 1 if include_filtration else 0
+        fig = plt.figure(
+            figsize=(
+                (5.9 if include_filtration else 0.75) + 1.9 * columns,
+                max(3.9, 1.9 * rows),
+            ),
+            dpi=int(dpi),
+        )
+        fig.subplots_adjust(
+            left=0.04 if include_filtration else 0.14,
+            right=0.92,
+            bottom=0.1,
+            top=0.93,
+        )
+        fig.patch.set_facecolor(_LANDSCAPE_BACKGROUND)
+        grid_spec = fig.add_gridspec(
+            nrows=rows,
+            ncols=columns + filtration_columns,
+            width_ratios=([2.85] if include_filtration else []) + [1.0] * columns,
+            wspace=0.085,
+            hspace=0.1,
+        )
+
+        if include_filtration:
+            slice_ax = fig.add_subplot(grid_spec[:, 0], projection="3d")
+            slice_ax.set_facecolor(_LANDSCAPE_BACKGROUND)
+            plot_geodesic_filtration_slice(
+                filtration,
+                view=view,
+                radius_threshold=radius_threshold,
+                curvature_threshold=curvature_threshold,
+                dpi=dpi,
+                ax=slice_ax,
+                title="Geodesic Bifiltration",
+            )
+            slice_ax.text2D(
+                0.5,
+                0.94,
+                f"Radius = {float(radius_threshold):g}, "
+                f"Curvature = {float(curvature_threshold):g}",
+                transform=slice_ax.transAxes,
+                ha="center",
+                va="top",
+                fontsize=8,
+                color="#172033",
+            )
+
+        heatmap_axes = []
+        image = None
+        norm = colors.Normalize(vmin=0, vmax=vmax)
+        for row_index, degree in enumerate(selected_degrees):
+            for column_index, level in enumerate(selected_levels):
+                ax = fig.add_subplot(
+                    grid_spec[row_index, column_index + heatmap_offset]
+                )
+                ax.set_facecolor(_LANDSCAPE_BACKGROUND)
+                heatmap_axes.append(ax)
+                display_values = _display_landscape_array(
+                    arrays[int(degree)][int(level)],
+                    filtration.filtration_specification.curvature_filtration,
+                )
+                image = ax.imshow(
+                    display_values,
+                    origin="lower",
+                    extent=extent,
+                    aspect="auto",
+                    cmap=colormap,
+                    norm=norm,
+                )
+                if show_crosshair:
+                    ax.axvline(
+                        float(radius_threshold),
+                        color="white",
+                        linestyle="--",
+                        linewidth=0.9,
+                        alpha=0.75,
+                    )
+                    ax.axhline(
+                        float(curvature_threshold),
+                        color="white",
+                        linestyle="--",
+                        linewidth=0.9,
+                        alpha=0.75,
+                    )
+                    ax.scatter(
+                        [float(radius_threshold)],
+                        [float(curvature_threshold)],
+                        s=22,
+                        marker="o",
+                        facecolor="#F5F8FC",
+                        edgecolor="#172033",
+                        linewidth=0.9,
+                        zorder=5,
+                    )
+                    landscape_value = _nearest_landscape_value(
+                        arrays[int(degree)][int(level)],
+                        radius_values,
+                        curvature_values,
+                        radius_threshold,
+                        curvature_threshold,
+                    )
+                    ax.annotate(
+                        f"{landscape_value:.2f}",
+                        xy=(float(radius_threshold), float(curvature_threshold)),
+                        xytext=(5, 5),
+                        textcoords="offset points",
+                        fontsize=7,
+                        color="#172033",
+                        bbox={
+                            "boxstyle": "round,pad=0.18",
+                            "facecolor": "#F5F8FC",
+                            "edgecolor": "#172033",
+                            "linewidth": 0.6,
+                            "alpha": 0.9,
+                        },
+                        zorder=6,
+                    )
+                if row_index == 0:
+                    ax.set_title(
+                        f"Level {int(level)}",
+                        fontsize=9,
+                        color="#172033",
+                        pad=4,
+                    )
+                ax.set_xlim(extent[0], extent[1])
+                ax.set_ylim(extent[2], extent[3])
+                ax.tick_params(labelsize=7, colors="#172033", length=2)
+                ax.tick_params(
+                    axis="x",
+                    labelbottom=row_index == rows - 1,
+                    labeltop=False,
+                )
+                ax.tick_params(
+                    axis="y",
+                    labelleft=column_index == 0,
+                    labelright=False,
+                )
+                if column_index == 0:
+                    ax.set_ylabel(
+                        f"Degree {int(degree)}",
+                        fontsize=9,
+                        color="#172033",
+                        labelpad=6,
+                    )
+
+        colorbar = fig.colorbar(
+            image,
+            ax=heatmap_axes,
+            fraction=0.026,
+            pad=0.018,
+        )
+        colorbar.set_label("Landscape value", fontsize=8, color="#172033")
+        colorbar.ax.tick_params(labelsize=7, colors="#172033")
+        fig.canvas.draw()
+        landscape_left = min(ax.get_position().x0 for ax in heatmap_axes)
+        landscape_right = max(ax.get_position().x1 for ax in heatmap_axes)
+        landscape_bottom = min(ax.get_position().y0 for ax in heatmap_axes)
+        landscape_top = max(ax.get_position().y1 for ax in heatmap_axes)
+        fig.text(
+            (landscape_left + landscape_right) / 2,
+            max(0.012, landscape_bottom - 0.06),
+            "Radius",
+            ha="center",
+            va="top",
+            fontsize=9,
+            color="#172033",
+        )
+        fig.text(
+            landscape_left - (0.055 if include_filtration else 0.1),
+            (landscape_bottom + landscape_top) / 2,
+            "Curvature",
+            ha="center",
+            va="center",
+            rotation=90,
+            fontsize=9,
+            color="#172033",
+        )
+        return fig
+
+    return landscape_point_range_message, plot_persistence_landscape_figure
+
+
+@app.cell(hide_code=True)
+def _(
+    landscape_curvature_threshold_ui,
+    landscape_point_range_message,
+    landscape_radius_ui,
+    landscape_vectorization_specification,
+):
+    landscape_range_message = landscape_point_range_message(
+        landscape_vectorization_specification,
+        landscape_radius_ui.value,
+        landscape_curvature_threshold_ui.value,
+    )
+    return (landscape_range_message,)
+
+
+@app.cell(hide_code=True)
+def _(
+    geodesic_filtration,
+    landscape_colormap_ui,
+    landscape_curvature_threshold_ui,
+    landscape_radius_ui,
+    landscape_range_message,
+    landscape_vectorization_state,
+    landscape_vmax_ui,
+    mo,
+    plot_persistence_landscape_figure,
+    preview_landscape_button,
+    selected_landscape_degrees,
+    selected_landscape_levels,
+    view_azim_ui,
+    view_elev_ui,
+):
+    mo.stop(
+        not preview_landscape_button.value,
+        mo.md("Click **Generate landscape preview** to render the static landscape figure."),
+    )
+    mo.stop(
+        not landscape_vectorization_state["loaded_landscapes"],
+        mo.md(
+            "No matching landscape arrays are loaded. Click **Compute landscapes** or choose a RBC/filtration with existing landscape files."
+        ),
+    )
+    mo.stop(
+        landscape_range_message is not None,
+        mo.md(landscape_range_message or ""),
+    )
+
+    _landscape_preview_view = (view_elev_ui.value, view_azim_ui.value)
+    landscape_preview_fig = plot_persistence_landscape_figure(
+        landscape_vectorization_state["t_vectorize"],
+        geodesic_filtration,
+        selected_degrees=selected_landscape_degrees,
+        selected_levels=selected_landscape_levels,
+        radius_threshold=landscape_radius_ui.value,
+        curvature_threshold=landscape_curvature_threshold_ui.value,
+        view=_landscape_preview_view,
+        dpi=100,
+        colormap=landscape_colormap_ui.value,
+        landscape_vmax=landscape_vmax_ui.value,
+    )
+    mo.vstack(
+        [
+            mo.md("#### Persistence landscape preview"),
+            landscape_preview_fig,
+        ],
+        gap=1,
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(
+    figure_dpi_ui,
+    filtration_cell_type,
+    filtration_curvature_type_ui,
+    filtration_file_number,
+    filtration_specification,
+    filtration_type_ui,
+    geodesic_filtration,
+    landscape_colormap_ui,
+    landscape_curvature_max_ui,
+    landscape_curvature_min_ui,
+    landscape_curvature_threshold_ui,
+    landscape_radius_max_ui,
+    landscape_radius_min_ui,
+    landscape_radius_ui,
+    landscape_range_message,
+    landscape_vectorization_state,
+    landscape_vmax_ui,
+    mo,
+    parameter_token,
+    plot_persistence_landscape_figure,
+    plt,
+    principal_radius_ui,
+    save_figure,
+    save_landscape_button,
+    selected_landscape_degrees,
+    selected_landscape_levels,
+    view_azim_ui,
+    view_elev_ui,
+    view_token,
+):
+    mo.stop(
+        not save_landscape_button.value,
+        mo.md(
+            "No landscape PNG saved yet. Click **Save landscape PNG** when the preview looks right."
+        ),
+    )
+    mo.stop(
+        not landscape_vectorization_state["loaded_landscapes"],
+        mo.md(
+            "No matching landscape arrays are loaded. Click **Compute landscapes** or choose a RBC/filtration with existing landscape files."
+        ),
+    )
+    mo.stop(
+        landscape_range_message is not None,
+        mo.md(landscape_range_message or ""),
+    )
+
+    _landscape_save_view = (view_elev_ui.value, view_azim_ui.value)
+    _landscape_save_dpi = int(figure_dpi_ui.value)
+    _degrees_part = "-".join(
+        parameter_token(int(degree)) for degree in selected_landscape_degrees
+    )
+    _levels_part = "-".join(
+        parameter_token(int(level)) for level in selected_landscape_levels
+    )
+    _landscape_stem = "_".join(
+        [
+            "rbc_persistence_landscape",
+            f"cell-{parameter_token(filtration_cell_type)}",
+            f"file-{parameter_token(filtration_file_number)}",
+            f"principal-radius-{parameter_token(float(principal_radius_ui.value))}",
+            f"r-{parameter_token(float(landscape_radius_ui.value))}",
+            f"c-{parameter_token(float(landscape_curvature_threshold_ui.value))}",
+            f"filtration-{parameter_token(filtration_type_ui.value)}",
+            f"curvature-{parameter_token(filtration_curvature_type_ui.value)}",
+            f"scale-{parameter_token(float(filtration_specification.scale_curvature))}",
+            f"radius-range-{parameter_token(float(landscape_radius_min_ui.value))}-{parameter_token(float(landscape_radius_max_ui.value))}",
+            f"curvature-range-{parameter_token(float(landscape_curvature_min_ui.value))}-{parameter_token(float(landscape_curvature_max_ui.value))}",
+            f"degrees-{_degrees_part}",
+            f"levels-{_levels_part}",
+            view_token(_landscape_save_view[0], _landscape_save_view[1]),
+        ]
+    )
+
+    _landscape_fig = plot_persistence_landscape_figure(
+        landscape_vectorization_state["t_vectorize"],
+        geodesic_filtration,
+        selected_degrees=selected_landscape_degrees,
+        selected_levels=selected_landscape_levels,
+        radius_threshold=landscape_radius_ui.value,
+        curvature_threshold=landscape_curvature_threshold_ui.value,
+        view=_landscape_save_view,
+        dpi=_landscape_save_dpi,
+        colormap=landscape_colormap_ui.value,
+        landscape_vmax=landscape_vmax_ui.value,
+    )
+    _landscape_path = save_figure(
+        _landscape_fig,
+        _landscape_stem,
+        _landscape_save_dpi,
+    )
+    plt.close(_landscape_fig)
+
+    _landscape_only_stem = _landscape_stem.replace(
+        "rbc_persistence_landscape",
+        "rbc_persistence_landscape_only",
+        1,
+    )
+    _landscape_only_fig = plot_persistence_landscape_figure(
+        landscape_vectorization_state["t_vectorize"],
+        geodesic_filtration,
+        selected_degrees=selected_landscape_degrees,
+        selected_levels=selected_landscape_levels,
+        radius_threshold=landscape_radius_ui.value,
+        curvature_threshold=landscape_curvature_threshold_ui.value,
+        view=_landscape_save_view,
+        dpi=_landscape_save_dpi,
+        colormap=landscape_colormap_ui.value,
+        landscape_vmax=landscape_vmax_ui.value,
+        include_filtration=False,
+        show_crosshair=False,
+    )
+    _landscape_only_path = save_figure(
+        _landscape_only_fig,
+        _landscape_only_stem,
+        _landscape_save_dpi,
+    )
+    plt.close(_landscape_only_fig)
+
+    mo.vstack(
+        [
+            mo.md("#### Saved persistence landscape PNGs"),
+            mo.md(f"`{_landscape_path}`"),
+            mo.md(f"`{_landscape_only_path}`"),
         ],
         gap=0.5,
     )
