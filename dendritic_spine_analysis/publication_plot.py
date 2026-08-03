@@ -137,6 +137,12 @@ def plot_hilbert_matrix_panel(
     display_matrix = display_values.T
     if filtration_spec.curvature_filtration == "superlevel":
         display_matrix = np.flipud(display_matrix)
+        extent = (
+            params.distance_range[0],
+            params.distance_range[1],
+            params.curvature_range[1],
+            params.curvature_range[0],
+        )
 
     image = ax.imshow(
         display_matrix,
@@ -194,7 +200,7 @@ def plot_hilbert_matrix_panel(
         zorder=3,
     )
     ax.set_xlim(params.distance_range)
-    ax.set_ylim(params.curvature_range)
+    ax.set_ylim(extent[2], extent[3])
     ax.set_xlabel("Geodesic radius", fontsize=9)
     ax.set_ylabel("Curvature threshold", fontsize=9)
     ax.set_title("Hilbert Function in Degree 0", fontsize=10)

@@ -281,7 +281,7 @@ def generate_multi_dendrite_publication_plot(
     auto_fit_mesh_panels: bool = True,
     mesh_fit_target_fraction: float = 0.95,
     mesh_fit_maximum_zoom: float = 1.65,
-    figure_size: tuple[float, float] = (3.35, 5.55),
+    figure_size: tuple[float, float] = (3.35, 4.9),
     publication_save_dir: str | Path | None = None,
     dpi: int = 600,
     save: bool = True,
@@ -359,7 +359,7 @@ def generate_multi_dendrite_publication_plot(
             right=0.985,
             bottom=0.075,
             top=0.955,
-            hspace=0.12,
+            hspace=0.10,
             wspace=0.24,
         )
 
@@ -520,7 +520,7 @@ def generate_multi_dendrite_publication_plot(
         figure.text(
             filtration_annotation_x,
             xlabel_center_y + filtration_annotation_line_spacing,
-            f"radius: {float(slice_radius):g}",
+            f"Radius: {float(slice_radius):g}",
             ha="center",
             va="center",
             fontsize=filtration_annotation_fontsize,
@@ -529,7 +529,7 @@ def generate_multi_dendrite_publication_plot(
         figure.text(
             filtration_annotation_x,
             xlabel_center_y,
-            f"curvature threshold: {float(slice_curvature):g}",
+            f"Curvature threshold: {float(slice_curvature):g}",
             ha="center",
             va="center",
             fontsize=filtration_annotation_fontsize,
@@ -678,7 +678,6 @@ def main() -> None:
     """Generate the publication figure using the parameters below."""
     analysis_dir = Path(__file__).resolve().parent
 
-    # Publication-figure parameters: edit these values directly.
     data_dir = Path(
         "/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected"
     )

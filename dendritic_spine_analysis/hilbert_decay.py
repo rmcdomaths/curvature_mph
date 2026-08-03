@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-import matplotlib.pyplot as plt    
+import matplotlib.pyplot as plt
 import numpy as np
 
 project_root = Path(__file__).resolve().parents[1]
@@ -10,7 +10,7 @@ if str(project_root) not in sys.path:
 from tda.vectorizations import TVectorize
 
 def format_value(value):
-    return f"{float(value):.2f}".rstrip("0")
+    return f"{float(value):.2f}".rstrip("0").rstrip(".")
 
 def count_spines_from_hilbert_matrix(t_vectorize: TVectorize, percentage: float, degree=0):
     if t_vectorize.vectorization_specification.vectorization_type != 'hilbert_matrix':
@@ -25,8 +25,19 @@ def count_spines_from_hilbert_matrix(t_vectorize: TVectorize, percentage: float,
     kth_largest = np.sort(values)[values.size - int(np.ceil(percentage * values.size))]
     return int(np.floor(kth_largest))
 
-def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=[0],
-                        count_spines_percentage=None, save=False, save_dir=None, dpi=300, **plot_kwargs):
+def plot_hilbert_decay(
+    t_vectorize: TVectorize,
+    max_threshold,
+    ax=None,
+    degrees=None,
+    count_spines_percentage=None,
+    plot_average_spine_count=True,
+    marker_size=3,
+    save=False,
+    save_dir=None,
+    dpi=300,
+    **plot_kwargs,
+):
     if t_vectorize.vectorization_specification.vectorization_type != 'hilbert_matrix':
         raise ValueError("Hilbert threshold decay plots require a hilbert_matrix vectorization")
 
@@ -38,26 +49,33 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
     thresholds = np.asarray(range(1, int(max_threshold) + 1))
 
     if ax is None:
-        fig, ax = plt.subplots(figsize=(6, 4))
+        fig, ax = plt.subplots(figsize=(4.5, 3.2), constrained_layout=True)
     else:
         fig = ax.get_figure()
 
+    plot_kwargs.setdefault("color", "#1f77b4")
+    plot_kwargs.setdefault("linewidth", 1.4)
     plot_kwargs.setdefault("marker", "o")
+    plot_kwargs.setdefault("markersize", marker_size)
     line_zorder = plot_kwargs.setdefault("zorder", 2)
     vertical_line_zorder = line_zorder - 1 if isinstance(line_zorder, (int, float)) else 1
 
     for degree in degrees:
         matrix = np.asarray(hilbert_matrices[degree])
-        ax.plot(thresholds, [np.mean(matrix >= threshold) for threshold in thresholds],
-                label=f"Degree {degree}", **plot_kwargs)
-
+        decay = [np.mean(matrix >= threshold) for threshold in thresholds]
+        ax.plot(
+            thresholds,
+            decay,
+            label=f"degree {degree}" if len(degrees) > 1 else None,
+            **plot_kwargs,
+        )
 
     if count_spines_percentage is not None:
         ax.axvline(
             x=count_spines_from_hilbert_matrix(t_vectorize, count_spines_percentage, degree=degrees[0]),
             color='black',
             linestyle=':',
-            linewidth=2,
+            linewidth=1,
             label='counted spines',
             zorder=vertical_line_zorder,
         )
@@ -69,34 +87,45 @@ def plot_hilbert_decay(t_vectorize: TVectorize, max_threshold, ax=None, degrees=
             ax.axvline(
                 x=x_pos,
                 linestyle='--',
-                color='orange',
-                alpha=1,
+                color='#e69f00',
+                linewidth=1,
+                alpha=0.8,
                 label = "human spine counts" if i == 0 else None,
                 zorder=vertical_line_zorder
             )
 
-        ax.axvline(
-            x=sum(spine_counts)/len(spine_counts),
-            color='grey',
-            linewidth=2,
-            label='avg human spine count',
-            zorder=vertical_line_zorder
-        )
+        if len(spine_counts) > 0 and plot_average_spine_count:
+            ax.axvline(
+                x=sum(spine_counts)/len(spine_counts),
+                color='grey',
+                linestyle='--',
+                linewidth=1,
+                alpha=0.8,
+                label='avg human spine count',
+                zorder=vertical_line_zorder
+            )
 
-    ax.set_xlabel("Threshold")
-    ax.set_ylabel("Relative frequency at or above threshold")
+    ax.set_xlabel("Hilbert value threshold")
+    ax.set_ylabel("Fraction of Hilbert values >= threshold")
     ax.set_ylim(bottom=0, top=1.05)
-    ax.set_xlim(0,max_threshold)
+    ax.set_xlim(0, max_threshold)
     ax.set_title(
-        f"{t_bio_data.file_num}_{filtration_name}\n"
-        f"distance=({format_value(hilbert_params.distance_range[0])},{format_value(hilbert_params.distance_range[1])}), curvature=({format_value(hilbert_params.curvature_range[0])}, {format_value(hilbert_params.curvature_range[1])}), "
+        f"{t_bio_data.file_num} {filtration_name}\n"
+        f"distance=({format_value(hilbert_params.distance_range[0])}, {format_value(hilbert_params.distance_range[1])}); "
+        f"curvature=({format_value(hilbert_params.curvature_range[0])}, {format_value(hilbert_params.curvature_range[1])})",
+        fontsize=10,
     )
-    ax.legend()
+    ax.tick_params(labelsize=8)
+    ax.grid(True, linewidth=0.3, alpha=0.35)
+
+    handles, labels = ax.get_legend_handles_labels()
+    if handles:
+        ax.legend(frameon=False, fontsize=9, loc="upper right")
 
     if save:
         output_dir = t_bio_data.save_dir if save_dir is None else Path(save_dir)
-        save_path = output_dir / f"{t_vectorize._vectorization_filename("hilbert_decay")}.png"
-        fig.savefig(save_path, dpi=dpi)
+        save_path = output_dir / f"{t_vectorize._vectorization_filename('hilbert_decay')}.png"
+        fig.savefig(save_path, dpi=dpi, bbox_inches="tight")
         print(f"Hilbert threshold decay plot saved to {save_path}")
 
     return ax
