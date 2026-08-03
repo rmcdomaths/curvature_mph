@@ -54,6 +54,9 @@ def plot_mesh_surface(
     show_axes: bool = False,
     linewidth: float = 0.0,
     edgecolor="none",
+    light_direction=None,
+    ambient: float = 0.55,
+    diffuse: float = 0.45,
 ):
     """
     Plot a triangular mesh surface on a Matplotlib 3D axis.
@@ -68,7 +71,14 @@ def plot_mesh_surface(
     facecolor = np.asarray(colors.to_rgba(color, alpha=alpha), dtype=float)
     facecolors = np.tile(facecolor, (faces.shape[0], 1))
     if add_lighting:
-        facecolors = _shade_facecolors(vertices, faces, facecolors)
+        facecolors = _shade_facecolors(
+            vertices,
+            faces,
+            facecolors,
+            light_direction=light_direction,
+            ambient=ambient,
+            diffuse=diffuse,
+        )
 
     collection = Poly3DCollection(
         vertices[faces],
@@ -199,7 +209,14 @@ def _value_limits(values, value_range) -> tuple[float, float]:
     return vmin, vmax
 
 
-def _shade_facecolors(vertices, faces, facecolors):
+def _shade_facecolors(
+    vertices,
+    faces,
+    facecolors,
+    light_direction=None,
+    ambient: float = 0.55,
+    diffuse: float = 0.45,
+):
     triangles = vertices[faces]
     normals = np.cross(
         triangles[:, 1] - triangles[:, 0],
@@ -208,10 +225,29 @@ def _shade_facecolors(vertices, faces, facecolors):
     lengths = np.linalg.norm(normals, axis=1)
     valid = lengths > 0
     normals[valid] = normals[valid] / lengths[valid, None]
-    light = np.asarray([0.2, -0.4, 0.9], dtype=float)
-    light = light / np.linalg.norm(light)
+
+    if light_direction is None:
+        light_direction = [0.2, -0.4, 0.9]
+    light = np.asarray(light_direction, dtype=float)
+    if light.shape != (3,) or not np.all(np.isfinite(light)):
+        raise ValueError("light_direction must contain three finite values.")
+    light_norm = np.linalg.norm(light)
+    if np.isclose(light_norm, 0.0):
+        raise ValueError("light_direction must have nonzero length.")
+    light = light / light_norm
+
+    ambient = float(ambient)
+    diffuse = float(diffuse)
+    if (
+        not np.isfinite(ambient)
+        or not np.isfinite(diffuse)
+        or ambient < 0.0
+        or diffuse < 0.0
+    ):
+        raise ValueError("ambient and diffuse must be finite nonnegative values.")
+
     intensity = np.clip(normals @ light, 0.0, 1.0)
-    shade = 0.55 + 0.45 * intensity
+    shade = np.clip(ambient + diffuse * intensity, 0.0, 1.0)
     shaded = facecolors.copy()
     shaded[:, :3] *= shade[:, None]
     return shaded

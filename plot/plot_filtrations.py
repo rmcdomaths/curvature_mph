@@ -33,9 +33,10 @@ def plot_mesh_bifiltration_slice(
     show_vertices: bool = True,
     show_edges: bool = True,
     show_triangles: bool = True,
-    vertex_size: float = 0.8,
+    vertex_size: float = 1.8,
+    vertex_marker: str = "o",
     vertex_color: str = "#7f1d1d",
-    vertex_alpha: float = 0.65,
+    vertex_alpha: float = 0.85,
     edge_color: str = "#1d4ed8",
     edge_alpha: float = 0.9,
     edge_width: float = 0.5,
@@ -44,6 +45,7 @@ def plot_mesh_bifiltration_slice(
     view=None,
     show_axes: bool = False,
     title: str | None = None,
+    box_zoom: float | None = None,
 ):
     """
     Plot a static geodesic bifiltration slice on a Matplotlib 3D axis.
@@ -150,13 +152,21 @@ def plot_mesh_bifiltration_slice(
             selected_vertices[:, 1],
             selected_vertices[:, 2],
             s=vertex_size,
+            marker=vertex_marker,
             c=vertex_color,
+            edgecolors="none",
+            linewidths=0.0,
             alpha=vertex_alpha,
             depthshade=False,
         )
         vertex_collection.set_zorder(4)
 
     set_3d_axes_equal(ax, np.asarray(mesh.vertices, dtype=float))
+    if box_zoom is not None:
+        try:
+            ax.set_box_aspect((1, 1, 1), zoom=float(box_zoom))
+        except TypeError:
+            ax.set_box_aspect((1, 1, 1))
     if view is not None:
         if len(view) != 2:
             raise ValueError("view must be a two-value sequence: (elev, azim).")
@@ -259,6 +269,219 @@ def _required_r_at_c(corners, c, tol=1e-12):
     return float(corners[ans][0]) if ans is not None else np.inf
 
 
+def _write_mesh_bifiltration_browser_html(
+    *,
+    fig,
+    V,
+    eu,
+    ev,
+    T,
+    cs,
+    rs,
+    reqV,
+    reqE,
+    reqT,
+    tri_idx,
+    edge_idx,
+    vert_idx,
+    title,
+    open_browser: bool = True,
+):
+    import html
+    import json
+    import tempfile
+    import webbrowser
+
+    import plotly.graph_objects as go
+    import plotly.io as pio
+
+    def _finite_or_none(value):
+        value = float(value)
+        return value if np.isfinite(value) else None
+
+    def _json_script_value(value):
+        return json.dumps(value, allow_nan=False)
+
+    plot_div_id = "bifiltration-plot"
+    plot_html = pio.to_html(
+        go.Figure(fig),
+        include_plotlyjs=True,
+        full_html=False,
+        div_id=plot_div_id,
+    )
+    state = {
+        "V": np.asarray(V, dtype=float).tolist(),
+        "eu": np.asarray(eu, dtype=int).tolist(),
+        "ev": np.asarray(ev, dtype=int).tolist(),
+        "T": np.asarray(T, dtype=int).tolist(),
+        "cs": np.asarray(cs, dtype=float).tolist(),
+        "rs": np.asarray(rs, dtype=float).tolist(),
+        "reqV": [[_finite_or_none(x) for x in row] for row in reqV],
+        "reqE": [[_finite_or_none(x) for x in row] for row in reqE],
+        "reqT": [[_finite_or_none(x) for x in row] for row in reqT],
+        "triIdx": tri_idx,
+        "edgeIdx": edge_idx,
+        "vertIdx": vert_idx,
+        "title": str(title),
+    }
+
+    escaped_title = html.escape(str(title))
+    html_text = f"""<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{escaped_title}</title>
+  <style>
+    body {{
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #fff;
+      color: #111;
+    }}
+    .controls {{
+      box-sizing: border-box;
+      display: grid;
+      gap: 10px;
+      max-width: 760px;
+      padding: 14px 16px 4px;
+    }}
+    .control-row {{
+      align-items: center;
+      display: grid;
+      gap: 10px;
+      grid-template-columns: 24px minmax(180px, 1fr) 90px;
+    }}
+    input[type="range"] {{
+      width: 100%;
+    }}
+    .counts {{
+      font-size: 14px;
+      padding-top: 2px;
+    }}
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <label class="control-row">
+      <span>c</span>
+      <input id="c-slider" type="range" min="0" max="{len(cs) - 1}" step="1" value="0">
+      <output id="c-value"></output>
+    </label>
+    <label class="control-row">
+      <span>r</span>
+      <input id="r-slider" type="range" min="0" max="{len(rs) - 1}" step="1" value="0">
+      <output id="r-value"></output>
+    </label>
+    <div id="counts" class="counts"></div>
+  </div>
+  {plot_html}
+  <script>
+    const state = {_json_script_value(state)};
+    const plotDiv = document.getElementById("{plot_div_id}");
+    const cSlider = document.getElementById("c-slider");
+    const rSlider = document.getElementById("r-slider");
+    const cValue = document.getElementById("c-value");
+    const rValue = document.getElementById("r-value");
+    const counts = document.getElementById("counts");
+
+    function formatValue(value) {{
+      return Number(value).toPrecision(4).replace(/\\.0+$/, "");
+    }}
+
+    function isVisible(requiredRows, index, cIdx, rVal) {{
+      const required = requiredRows[index][cIdx];
+      return required !== null && rVal >= required;
+    }}
+
+    function updateBrowserFiltration() {{
+      const cIdx = Number(cSlider.value);
+      const rIdx = Number(rSlider.value);
+      const cVal = state.cs[cIdx];
+      const rVal = state.rs[rIdx];
+      let nv = 0;
+      let ne = 0;
+      let nt = 0;
+
+      cValue.value = formatValue(cVal);
+      rValue.value = formatValue(rVal);
+
+      if (state.triIdx !== null) {{
+        const ti = [];
+        const tj = [];
+        const tk = [];
+        for (let idx = 0; idx < state.T.length; idx += 1) {{
+          if (isVisible(state.reqT, idx, cIdx, rVal)) {{
+            const face = state.T[idx];
+            ti.push(face[0]);
+            tj.push(face[1]);
+            tk.push(face[2]);
+            nt += 1;
+          }}
+        }}
+        Plotly.restyle(plotDiv, {{i: [ti], j: [tj], k: [tk]}}, [state.triIdx]);
+      }}
+
+      if (state.edgeIdx !== null) {{
+        const x = [];
+        const y = [];
+        const z = [];
+        for (let idx = 0; idx < state.eu.length; idx += 1) {{
+          if (isVisible(state.reqE, idx, cIdx, rVal)) {{
+            const u = state.eu[idx];
+            const v = state.ev[idx];
+            x.push(state.V[u][0], state.V[v][0], null);
+            y.push(state.V[u][1], state.V[v][1], null);
+            z.push(state.V[u][2], state.V[v][2], null);
+            ne += 1;
+          }}
+        }}
+        Plotly.restyle(plotDiv, {{x: [x], y: [y], z: [z]}}, [state.edgeIdx]);
+      }}
+
+      if (state.vertIdx !== null) {{
+        const x = [];
+        const y = [];
+        const z = [];
+        for (let idx = 0; idx < state.V.length; idx += 1) {{
+          if (isVisible(state.reqV, idx, cIdx, rVal)) {{
+            x.push(state.V[idx][0]);
+            y.push(state.V[idx][1]);
+            z.push(state.V[idx][2]);
+            nv += 1;
+          }}
+        }}
+        Plotly.restyle(plotDiv, {{x: [x], y: [y], z: [z]}}, [state.vertIdx]);
+      }}
+
+      Plotly.relayout(plotDiv, {{
+        "title.text": `${{state.title}} — c=${{Number(cVal).toPrecision(6)}}, r=${{Number(rVal).toPrecision(6)}}`
+      }});
+      counts.innerHTML = `<b>|V|</b>=${{nv}} &nbsp;&nbsp; <b>|E|</b>=${{ne}} &nbsp;&nbsp; <b>|T|</b>=${{nt}}`;
+    }}
+
+    cSlider.addEventListener("input", updateBrowserFiltration);
+    rSlider.addEventListener("input", updateBrowserFiltration);
+    updateBrowserFiltration();
+  </script>
+</body>
+</html>
+"""
+
+    with tempfile.NamedTemporaryFile(
+        "w",
+        encoding="utf-8",
+        suffix=".html",
+        prefix="bifiltration_",
+        delete=False,
+    ) as file:
+        file.write(html_text)
+        path = file.name
+
+    if open_browser:
+        webbrowser.open(f"file://{path}")
+    return path
+
+
 def plot_mesh_bifiltration_interactive(
     bifiltration: SimplicialBifiltration,
     mesh: trimesh.Trimesh,
@@ -293,6 +516,7 @@ def plot_mesh_bifiltration_interactive(
     context_color: str = "lightgrey",
     show_axes: bool = True,
     background_color: str = "white",
+    browser: bool = False,
     as_marimo=False,
 ):
     """
@@ -340,6 +564,9 @@ def plot_mesh_bifiltration_interactive(
         Optional reference mesh in the background.
     show_axes, background_color:
         Scene styling controls for cleaner presentation/publication figures.
+    browser:
+        If True, also open a temporary standalone HTML version in the default
+        browser while returning the normal widget unchanged.
 
     Returns
     -------
@@ -648,6 +875,23 @@ def plot_mesh_bifiltration_interactive(
     )
 
     widget = widgets.VBox([controls, fig])
+    if browser:
+        _write_mesh_bifiltration_browser_html(
+            fig=fig,
+            V=V,
+            eu=eu,
+            ev=ev,
+            T=T,
+            cs=cs,
+            rs=rs,
+            reqV=reqV,
+            reqE=reqE,
+            reqT=reqT,
+            tri_idx=tri_idx,
+            edge_idx=edge_idx,
+            vert_idx=vert_idx,
+            title=title,
+        )
     if as_marimo:
         return _as_marimo_anywidget(widget)
     return widget
