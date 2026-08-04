@@ -61,12 +61,6 @@ class TFiltration(object):
 
         elif self.filtration_specification.distance_filtration == 'geodesic':
 
-            if 'curvature_filtration' in plot_kwargs:
-                raise ValueError(
-                    'curvature_filtration is determined by the TFiltration specification; '
-                    'do not pass it to TFiltration.plot().'
-                )
-
             from plot.plot_filtrations import plot_mesh_bifiltration_slice
 
             return plot_mesh_bifiltration_slice(

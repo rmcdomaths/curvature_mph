@@ -165,7 +165,6 @@ class TBioData(object):
         title=None,
         scale_curvature =1,
         clip_percentiles=3,
-        as_marimo=False,
     ):
         from preprocess.curvature import plot_mesh_curvature_vs_principal_radius_interactive
 
@@ -184,7 +183,6 @@ class TBioData(object):
             title=title,
             scale_curvature =scale_curvature,
             clip_percentiles=clip_percentiles,
-            as_marimo=as_marimo,
         )
 
 class TRBC(TBioData):

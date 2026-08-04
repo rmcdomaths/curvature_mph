@@ -95,7 +95,6 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
     title="Mesh Curvature vs Principal Radius",
     scale_curvature =1,
     clip_percentiles = 3,
-    as_marimo=False,
 ):
     """
     Create an interactive Jupyter Plotly 3D mesh plot with a slider over principal radius.
@@ -208,6 +207,4 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
 
     controls = widgets.VBox([widgets.HBox([radius_slider]), stats_label])
     widget = widgets.VBox([controls, fig])
-    if as_marimo:
-        return _as_marimo_anywidget(widget)
     return widget
