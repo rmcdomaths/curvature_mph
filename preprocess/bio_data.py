@@ -206,9 +206,6 @@ class TDS(TBioData):
                  principal_radius=None,
                  load_spine_counts: bool = True):
 
-        if not isinstance(load_spine_counts, bool):
-            raise ValueError("load_spine_counts must be True or False.")
-
         if mesh_type == "smooth_resized":
             obj_file = data_dir / f"neuropil_recon_1_resized/{file_num}/data_org/{file_num}.obj"
             if principal_radius is None:

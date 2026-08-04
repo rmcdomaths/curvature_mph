@@ -1,20 +1,5 @@
 import numpy as np
 import igl
-import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-
-
-def _as_marimo_anywidget(widget):
-    if hasattr(widget, "_esm"):
-        import marimo as mo
-
-        return mo.ui.anywidget(widget)
-    for child in getattr(widget, "children", ()):
-        try:
-            return _as_marimo_anywidget(child)
-        except TypeError:
-            pass
-    raise TypeError("No anywidget-compatible child was found.")
 
 
 def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
