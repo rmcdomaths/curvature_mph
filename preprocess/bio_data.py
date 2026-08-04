@@ -205,8 +205,11 @@ class TDS(TBioData):
                  data_dir, 
                  save_dir, 
                  mesh_type: Literal["original", "smooth", "smooth_resized"] = "smooth_resized", 
-                 principal_radius=None):
+                 principal_radius=None,
+                 load_spine_counts: bool = True):
 
+        if not isinstance(load_spine_counts, bool):
+            raise ValueError("load_spine_counts must be True or False.")
 
         if mesh_type == "smooth_resized":
             obj_file = data_dir / f"neuropil_recon_1_resized/{file_num}/data_org/{file_num}.obj"
@@ -225,7 +228,8 @@ class TDS(TBioData):
         super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=0)
         self.data_dir = data_dir
         self.compute_curvatures() 
-        self.read_spine_counts()
+        if load_spine_counts:
+            self.read_spine_counts()
         self.points = self.mesh.vertices
 
     def read_spine_counts(self):
@@ -251,9 +255,6 @@ class TDS(TBioData):
 
 
     
-
-
-
 
 
 

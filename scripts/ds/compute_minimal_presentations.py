@@ -187,6 +187,7 @@ def compute_and_save_minimal_presentations(
             save_dir=output_dir,
             mesh_type=mesh_type,
             principal_radius=principal_radius,
+            load_spine_counts=False,
         )
         filtration = TFiltration(
             t_bio_data=tds,

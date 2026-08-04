@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
@@ -10,9 +11,9 @@ import pandas as pd
 import trimesh
 from numpy.typing import NDArray
 
+from constants.data_file_information import DSFiles
 
 MESH_TYPES = ("original", "smooth", "smooth_resized")
-SPINE_FILE_NUMS = tuple(f"d{number:03d}" for number in range(0, 152))
 
 DEFAULT_OUTPUT_DIR = Path("edge_length_percentiles")
 DEFAULT_PERCENTILES = np.arange(0.25, 100.25, 0.25)
@@ -22,12 +23,10 @@ def compute_and_save_edge_length_percentiles(
     data_dir: Path | str,
     output_dir: Path | str = DEFAULT_OUTPUT_DIR,
     *,
+    spine_file_nums: Iterable[str],
     mesh_types: Iterable[str] = MESH_TYPES,
-    spine_file_nums: Iterable[str] = SPINE_FILE_NUMS,
     percentiles: Iterable[float] = DEFAULT_PERCENTILES,
-    minimum_mesh_vertices: int = 100,
-    skip_failed: bool = True,
-):
+) -> dict[str, object]:
     """
     Compute edge-length percentiles across included dendritic spine meshes.
 
@@ -39,7 +38,6 @@ def compute_and_save_edge_length_percentiles(
     mesh_types = _validate_mesh_types(mesh_types)
     spine_file_nums = tuple(str(file_num) for file_num in spine_file_nums)
     percentiles = _validate_percentiles(percentiles)
-    minimum_mesh_vertices = _validate_minimum_mesh_vertices(minimum_mesh_vertices)
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -50,47 +48,23 @@ def compute_and_save_edge_length_percentiles(
         edge_length_values: list[NDArray[np.float64]] = []
         mesh_metadata = {
             "included_file_nums": [],
-            "excluded_file_nums": [],
-            "failed_file_nums": {},
             "included_mesh_count": 0,
-            "excluded_mesh_count": 0,
-            "failed_mesh_count": 0,
             "value_count": 0,
         }
 
         for file_num in spine_file_nums:
-            try:
-                mesh = _load_spine_mesh(
-                    data_dir=data_dir,
-                    file_num=file_num,
-                    mesh_type=mesh_type,
-                )
-            except Exception as exc:
-                if not skip_failed:
-                    raise
-                mesh_metadata["failed_file_nums"][file_num] = repr(exc)
-                mesh_metadata["failed_mesh_count"] += 1
-                continue
-
-            vertex_count = int(len(mesh.vertices))
-            if vertex_count < minimum_mesh_vertices:
-                mesh_metadata["excluded_file_nums"].append(
-                    {"file_num": file_num, "vertex_count": vertex_count}
-                )
-                mesh_metadata["excluded_mesh_count"] += 1
-                continue
+            mesh = _load_spine_mesh(
+                data_dir=data_dir,
+                file_num=file_num,
+                mesh_type=mesh_type,
+            )
 
             edge_lengths = np.asarray(mesh.edges_unique_length, dtype=float)
             if edge_lengths.size == 0:
-                mesh_metadata["excluded_file_nums"].append(
-                    {
-                        "file_num": file_num,
-                        "vertex_count": vertex_count,
-                        "reason": "no edge lengths",
-                    }
+                raise ValueError(
+                    f"No edge lengths found for {file_num!r} "
+                    f"with mesh type {mesh_type!r}."
                 )
-                mesh_metadata["excluded_mesh_count"] += 1
-                continue
 
             edge_length_values.append(edge_lengths)
             mesh_metadata["included_file_nums"].append(file_num)
@@ -121,8 +95,6 @@ def compute_and_save_edge_length_percentiles(
         "mesh_types": list(mesh_types),
         "spine_file_nums": list(spine_file_nums),
         "percentiles": [float(percentile) for percentile in percentiles],
-        "minimum_mesh_vertices": minimum_mesh_vertices,
-        "skip_failed": bool(skip_failed),
         "results": metadata_by_mesh_type,
     }
     with _metadata_path(output_dir).open("w", encoding="utf-8") as file:
@@ -216,15 +188,6 @@ def _validate_percentiles(percentiles: Iterable[float]) -> NDArray[np.float64]:
     return percentiles
 
 
-def _validate_minimum_mesh_vertices(minimum_mesh_vertices: int) -> int:
-    if not float(minimum_mesh_vertices).is_integer():
-        raise ValueError("minimum_mesh_vertices must be an integer value.")
-    minimum_mesh_vertices = int(minimum_mesh_vertices)
-    if minimum_mesh_vertices < 0:
-        raise ValueError("minimum_mesh_vertices must be nonnegative.")
-    return minimum_mesh_vertices
-
-
 def _percentiles_path(output_dir: Path) -> Path:
     return output_dir / "edge_length_percentiles.csv"
 
@@ -235,14 +198,12 @@ def _metadata_path(output_dir: Path) -> Path:
 
 if __name__ == "__main__":
     output_dir = Path("edge_length_percentiles")
-    data_dir = Path("/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
+    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
 
     compute_and_save_edge_length_percentiles(
         data_dir=data_dir,
         output_dir=output_dir,
         mesh_types=MESH_TYPES,
-        spine_file_nums=SPINE_FILE_NUMS,
+        spine_file_nums=DSFiles.LARGE_FILE_NUMS,
         percentiles=np.arange(0.25, 100.25, 0.25),
-        minimum_mesh_vertices=100,
-        skip_failed=True,
     )

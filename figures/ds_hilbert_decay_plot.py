@@ -37,9 +37,13 @@ from scripts.ds.hilbert_decay import (
     estimate_spine_count_from_hilbert_matrix,
     hilbert_decay,
 )
-from scripts.ds.minimal_presentations import (
+from scripts.ds.compute_minimal_presentations import (
     minimal_presentation_directory,
     validated_principal_radius,
+)
+from scripts.ds.tds_parameter_ranges import (
+    determine_curvature_range_from_percentiles,
+    determine_distance_range_from_edge_length_percentiles,
 )
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
@@ -50,6 +54,12 @@ DEFAULT_DENDRITE_FILE_NUMS = ("d001", "d009", "d014")
 DISTANCE_FILTRATION = "geodesic"
 HILBERT_DEGREE = 0
 DEFAULT_HILBERT_RESOLUTION = (100, 100)
+DEFAULT_EDGE_LENGTH_PERCENTILES_DIR = (
+    Path(__file__).resolve().parents[1] / "scripts" / "ds" / "edge_length_percentiles"
+)
+DEFAULT_CURVATURE_PERCENTILES_DIR = (
+    Path(__file__).resolve().parents[1] / "scripts" / "ds" / "curvature_percentiles"
+)
 HILBERT_DECAY_LINE_COLOR = "#6f879d"
 HILBERT_DECAY_MARKER_COLOR = "#173a5e"
 HUMAN_ANNOTATION_COLOR = "#d97706"
@@ -402,8 +412,13 @@ def generate_multi_dendrite_publication_plot(
     curvature_type: str = "gaussian_prod",
     curvature_filtration: str = "superlevel",
     principal_radius: int = 5,
-    distance_range: tuple[float, float] = (0.26, 0.8),
-    curvature_range: tuple[float, float] = (4.35, 34.92),
+    edge_percentile: float = 95.0,
+    edge_length_factor: float = 1.05,
+    max_distance: float = 0.8,
+    lower_curvature_percentile: float = 85.0,
+    upper_curvature_percentile: float = 98.0,
+    edge_length_percentiles_dir: str | Path = DEFAULT_EDGE_LENGTH_PERCENTILES_DIR,
+    curvature_percentiles_dir: str | Path = DEFAULT_CURVATURE_PERCENTILES_DIR,
     hilbert_resolution: tuple[int, int] = DEFAULT_HILBERT_RESOLUTION,
     slice_radius: float = 0.4,
     slice_curvature: float = 20.0,
@@ -432,10 +447,31 @@ def generate_multi_dendrite_publication_plot(
 ) -> dict[str, object]:
     """Plot three paired bifiltration slices and degree-0 Hilbert decays."""
     selected_file_nums = _validated_file_nums(file_nums)
-    distance_range = _validated_range(distance_range, name="distance_range")
-    curvature_range = _validated_range(curvature_range, name="curvature_range")
     hilbert_resolution = _validated_hilbert_resolution(hilbert_resolution)
     principal_radius = validated_principal_radius(principal_radius)
+    edge_length_percentiles_dir = Path(edge_length_percentiles_dir)
+    curvature_percentiles_dir = Path(curvature_percentiles_dir)
+    distance_range = determine_distance_range_from_edge_length_percentiles(
+        mesh_type=mesh_type,
+        edge_percentile=edge_percentile,
+        edge_length_factor=edge_length_factor,
+        max_dist=max_distance,
+        edge_length_percentiles_dir=edge_length_percentiles_dir,
+    )
+    if curvature_filtration not in {"superlevel", "sublevel"}:
+        raise ValueError(
+            "curvature_filtration must be either 'superlevel' or 'sublevel'."
+        )
+    curvature_range = determine_curvature_range_from_percentiles(
+        mesh_type=mesh_type,
+        curvature_type=curvature_type,
+        principal_radius=principal_radius,
+        lower_percentile=lower_curvature_percentile,
+        upper_percentile=upper_curvature_percentile,
+        curvature_percentiles_dir=curvature_percentiles_dir,
+    )
+    distance_range = _validated_range(distance_range, name="distance_range")
+    curvature_range = _validated_range(curvature_range, name="curvature_range")
     decay_max_threshold = int(decay_max_threshold)
     if decay_max_threshold < 1:
         raise ValueError("decay_max_threshold must be a positive integer.")
@@ -769,6 +805,13 @@ def generate_multi_dendrite_publication_plot(
         "curvature_type": curvature_type,
         "curvature_filtration": curvature_filtration,
         "principal_radius": principal_radius,
+        "edge_percentile": edge_percentile,
+        "edge_length_factor": edge_length_factor,
+        "max_distance": max_distance,
+        "lower_curvature_percentile": lower_curvature_percentile,
+        "upper_curvature_percentile": upper_curvature_percentile,
+        "edge_length_percentiles_dir": str(edge_length_percentiles_dir),
+        "curvature_percentiles_dir": str(curvature_percentiles_dir),
         "distance_range": list(distance_range),
         "curvature_range": list(curvature_range),
         "hilbert_resolution": list(hilbert_resolution),
@@ -845,6 +888,7 @@ def main() -> None:
     repository_root = analysis_dir.parent
 
     data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    parameter_summary_dir = repository_root / "scripts" / "ds"
     minimal_presentation_root = repository_root / "scripts" / "ds" / "outputs"
     publication_save_dir = analysis_dir / "publication"
     file_nums = ("d014", "d009", "d000")
@@ -852,8 +896,11 @@ def main() -> None:
     curvature_type = "gaussian_prod"
     curvature_filtration = "superlevel"
     principal_radius = 5
-    distance_range = (0.26, 0.8)
-    curvature_range = (4.35, 34.92)
+    edge_percentile = 95.0
+    edge_length_factor = 1.05
+    max_distance = 0.8
+    lower_curvature_percentile = 85.0
+    upper_curvature_percentile = 98.0
     hilbert_resolution = (100, 100)
     slice_radius = 0.4
     slice_curvature = 20.0
@@ -870,8 +917,15 @@ def main() -> None:
         curvature_type=curvature_type,
         curvature_filtration=curvature_filtration,
         principal_radius=principal_radius,
-        distance_range=distance_range,
-        curvature_range=curvature_range,
+        edge_percentile=edge_percentile,
+        edge_length_factor=edge_length_factor,
+        max_distance=max_distance,
+        lower_curvature_percentile=lower_curvature_percentile,
+        upper_curvature_percentile=upper_curvature_percentile,
+        edge_length_percentiles_dir=(
+            parameter_summary_dir / "edge_length_percentiles"
+        ),
+        curvature_percentiles_dir=parameter_summary_dir / "curvature_percentiles",
         hilbert_resolution=hilbert_resolution,
         slice_radius=slice_radius,
         slice_curvature=slice_curvature,
