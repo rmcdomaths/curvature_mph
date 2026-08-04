@@ -57,8 +57,8 @@ class DSFiles:
         "d063",
     )
 
+    @staticmethod
     def find_large_file_nums(
-        self,
         data_dir: str | Path,
         reference_mesh_type: str,
         minimum_vertices: int,

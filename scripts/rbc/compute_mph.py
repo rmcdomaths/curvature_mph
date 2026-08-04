@@ -74,7 +74,7 @@ if __name__ == "__main__":
     data_type = 'RBC'
     do_parallel = False
     njobs=20
-    base_dir = Path(__file__).absolute().parent.parent
+    base_dir = Path(__file__).resolve().parents[2]
 
     data_base_dir = base_dir / 'data' / 'examples'
     cell_types_files = RBCFiles(data_base_dir).examples
@@ -149,4 +149,3 @@ if __name__ == "__main__":
                             all_output_details.append(output_details)
 
                         pd.DataFrame(all_output_details).to_csv(output_dir / 'output_details.csv')
-

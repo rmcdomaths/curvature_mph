@@ -8,7 +8,7 @@ from constants.data_file_information import RBCFiles
 from preprocess.bio_data import TRBC
 
 
-base_dir = Path(__file__).absolute().parent.parent
+base_dir = Path(__file__).resolve().parents[2]
 
 data_base_dir = base_dir / 'data' / 'examples'
 cell_types_files = RBCFiles(data_dir=data_base_dir).examples
@@ -29,5 +29,4 @@ for i, cell_type in enumerate(cell_types_files.keys()):
 
 if True:
     raise LRtoImplement(f'Here could go some code to plot the DSs and their curvature')
-
 

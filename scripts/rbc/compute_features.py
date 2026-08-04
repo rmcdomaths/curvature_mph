@@ -69,7 +69,7 @@ if __name__ == '__main__':
     do_parallel = False
     njobs = 20
 
-    base_dir = Path(__file__).absolute().parent.parent
+    base_dir = Path(__file__).resolve().parents[2]
 
     data_base_dir = base_dir / 'data' / 'examples'
     cell_types_files = RBCFiles(data_base_dir).examples
