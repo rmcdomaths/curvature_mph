@@ -16,10 +16,10 @@ from constants.specifications import (
     Routine,
     TMPHSpecification,
 )
+from constants.data_file_information import DSFiles
 from preprocess.bio_data import TDS
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
-
 
 CURVATURE_TYPES = ("k1", "k2", "mean", "gaussian_prod")
 CURVATURE_FILTRATIONS = ("sublevel", "superlevel")
@@ -203,8 +203,10 @@ def compute_and_save_minimal_presentations(
 
 if __name__ == "__main__":
 
-    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    #data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    data_dir = Path("/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
     output_root = Path(__file__).resolve().parent / "outputs"
+
 
     file_nums = ("d000",)
     distance_filtration = "geodesic"
@@ -214,16 +216,28 @@ if __name__ == "__main__":
     principal_radius = 5
     overwrite = False
 
-    output_paths = compute_and_save_minimal_presentations(
-        data_dir=data_dir,
-        output_root=output_root,
-        file_nums=file_nums,
-        distance_filtration=distance_filtration,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-        mesh_type=mesh_type,
-        principal_radius=principal_radius,
-        overwrite=overwrite,
-    )
-    for output_path in output_paths:
-        print(f"Saved minimal presentation: {output_path}")
+    principal_radius_dict = {"original": range(9,16), "smooth": range(9,16), "smooth_resized": (4,9)}
+
+    for distance_filtration in DISTANCE_FILTRATIONS:
+        for mesh_type in MESH_TYPES:
+            for principal_radius in principal_radius_dict[mesh_type]:
+                for curvature_type in CURVATURE_TYPES:
+                    if curvature_type == "gaussian_prod":
+                        curvature_filtration= "superlevel"
+                    else:
+                        curvature_filtration = "sublevel"
+
+
+                    output_paths = compute_and_save_minimal_presentations(
+                        data_dir=data_dir,
+                        output_root=output_root,
+                        file_nums=DSFiles.LARGE_FILE_NUMS,
+                        distance_filtration=distance_filtration,
+                        curvature_type=curvature_type,
+                        curvature_filtration=curvature_filtration,
+                        mesh_type=mesh_type,
+                        principal_radius=principal_radius,
+                        overwrite=overwrite,
+                    )
+                    for output_path in output_paths:
+                        print(f"Saved minimal presentation: {output_path}")
