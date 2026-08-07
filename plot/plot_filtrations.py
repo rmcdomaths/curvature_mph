@@ -895,3 +895,159 @@ def plot_mesh_bifiltration_interactive(
     if as_marimo:
         return _as_marimo_anywidget(widget)
     return widget
+
+
+def collect_c_bounds(filtvals_lists):
+    cmin = None
+    cmax = None
+    for corners in filtvals_lists:
+        for _r, c in corners:
+            c = float(c)
+            cmin = c if cmin is None else min(cmin, c)
+            cmax = c if cmax is None else max(cmax, c)
+    if cmin is None or cmax is None:
+        return None, None
+    return float(cmin), float(cmax)
+
+
+def collect_r_max(filtvals_lists):
+    rmax = 0.0
+    for corners in filtvals_lists:
+        for r, _c in corners:
+            r = float(r)
+            rmax = max(rmax, r)
+    return float(rmax)
+
+
+def _get_filtvalsT(bifiltration):
+    filtvalsT = getattr(bifiltration, "filtvalsT", None)
+    if filtvalsT is None:
+        T = np.asarray(bifiltration.T, dtype=int)
+        filtvalsT = [[] for _ in range(T.shape[0])]
+    return filtvalsT
+
+
+def infer_bifiltration_bounds(bifiltration: SimplicialBifiltration):
+    """Infer (c_min, c_max, r_max) from a bifiltration's vertex/edge/triangle corner lists."""
+    filtvalsT = _get_filtvalsT(bifiltration)
+
+    cmin_v, cmax_v = collect_c_bounds(bifiltration.filtvalsV)
+    cmin_e, cmax_e = collect_c_bounds(bifiltration.filtvalsE)
+    cmin_t, cmax_t = collect_c_bounds(filtvalsT)
+
+    cmins = [x for x in [cmin_v, cmin_e, cmin_t] if x is not None]
+    cmaxs = [x for x in [cmax_v, cmax_e, cmax_t] if x is not None]
+    c_min = min(cmins) if cmins else 0.0
+    c_max = max(cmaxs) if cmaxs else 0.0
+
+    r_max = max(
+        collect_r_max(bifiltration.filtvalsV),
+        collect_r_max(bifiltration.filtvalsE),
+        collect_r_max(filtvalsT),
+    )
+
+    return c_min, c_max, r_max
+
+
+def bifiltration_masks(bifiltration: SimplicialBifiltration, c: float, r: float):
+    """Boolean masks (vmask, emask, tmask) for vertices/edges/triangles present at (c, r)."""
+    filtvalsT = _get_filtvalsT(bifiltration)
+
+    vmask = np.array([r >= _required_r_at_c(corners, c) for corners in bifiltration.filtvalsV])
+    emask = np.array([r >= _required_r_at_c(corners, c) for corners in bifiltration.filtvalsE])
+    tmask = np.array([r >= _required_r_at_c(corners, c) for corners in filtvalsT])
+    return vmask, emask, tmask
+
+
+def plot_mesh_bifiltration_static(
+    ax,
+    bifiltration: SimplicialBifiltration,
+    c: float,
+    r: float,
+    *,
+    vertex_values: np.ndarray,
+    mesh: trimesh.Trimesh = None,
+    show_context_mesh: bool = True,
+    context_color: str = "lightgrey",
+    context_opacity: float = 0.12,
+    show_vertices: bool = True,
+    show_edges: bool = True,
+    show_triangles: bool = False,
+    vertex_size: float = 0.3,
+    vertex_opacity: float = 0.95,
+    edge_width: float = 2.0,
+    edge_opacity: float = 0.95,
+    triangle_color: str = "#E4572E",
+    triangle_opacity: float = 0.45,
+    cmap: str = "inferno",
+    vmin: float = None,
+    vmax: float = None,
+):
+    """
+    Draw a single static (c, r) snapshot of a bifiltration onto a matplotlib 3D axis.
+
+    Vertices and edges are colored by `vertex_values` (a per-vertex scalar, e.g.
+    curvature, index-aligned with `bifiltration.V`) through `cmap` -- each edge takes
+    the average of its two endpoints' values. `vmin`/`vmax` default to the full range
+    of `vertex_values` (not just the vertices visible at this (c, r)), so separate
+    calls sharing the same `vertex_values` get a consistent color scale across panels.
+
+    No sliders — for embedding fixed snapshots in a static multi-panel figure. `mesh`
+    is only used to draw the faint full-surface context outline (pass the original
+    `trimesh.Trimesh`, not the bifiltration's own simplices).
+    """
+    V = np.asarray(bifiltration.V, dtype=float)
+    eu = np.asarray(bifiltration.E[:, 0], dtype=int)
+    ev = np.asarray(bifiltration.E[:, 1], dtype=int)
+    T = np.asarray(bifiltration.T, dtype=int)
+    vertex_values = np.asarray(vertex_values, dtype=float)
+    if vmin is None:
+        vmin = float(np.min(vertex_values))
+    if vmax is None:
+        vmax = float(np.max(vertex_values))
+
+    vmask, emask, tmask = bifiltration_masks(bifiltration, c, r)
+
+    if show_context_mesh and mesh is not None:
+        Vctx = np.asarray(mesh.vertices, dtype=float)
+        Fctx = np.asarray(mesh.faces, dtype=int)
+        if Fctx.size:
+            ax.add_collection3d(Poly3DCollection(
+                Vctx[Fctx],
+                facecolor=context_color,
+                edgecolor='none',
+                alpha=context_opacity,
+            ))
+
+    if show_triangles:
+        Tsub = T[tmask]
+        triangles = [V[tri] for tri in Tsub]
+        if triangles:
+            ax.add_collection3d(Poly3DCollection(
+                triangles,
+                facecolor=triangle_color,
+                alpha=triangle_opacity,
+            ))
+
+    if show_edges:
+        uu = eu[emask]
+        vv = ev[emask]
+        segments = list(zip(V[uu], V[vv]))
+        if segments:
+            edge_collection = Line3DCollection(
+                segments,
+                linewidths=edge_width,
+                alpha=edge_opacity,
+                cmap=cmap,
+            )
+            edge_collection.set_array((vertex_values[uu] + vertex_values[vv]) / 2)
+            edge_collection.set_clim(vmin, vmax)
+            ax.add_collection3d(edge_collection)
+
+    if show_vertices:
+        Vsub = V[vmask]
+        ax.scatter(Vsub[:, 0], Vsub[:, 1], Vsub[:, 2], s=vertex_size,
+                   c=vertex_values[vmask], cmap=cmap, vmin=vmin, vmax=vmax,
+                   alpha=vertex_opacity, depthshade=False)
+
+    return ax

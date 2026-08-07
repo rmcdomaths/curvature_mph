@@ -122,6 +122,35 @@ class THilbertMatrixSpecification(TVectorizationSpecification):
         TVectorizationSpecification.__init__(self, 'hilbert_matrix', self.distance_range, self.curvature_range)
 
 
+# Curvature ranges used to build filtration/vectorization specs (padded beyond the
+# true observed range below, for margin in the TDA filtration parameter space)
+RBC_CURVATURE_RANGES = {
+    'k1': (-0.16, 0.16),
+    'k2': (-0.26, 0.16),
+    'mean': (-0.21, 0.16),
+    'gaussian_prod': (-0.01, 0.02),
+}
+
+# True range of curvature values observed in the RBC data (unscaled units) - use
+# this (rather than RBC_CURVATURE_RANGES) for display, e.g. plot colorbars
+PLOT_RBC_CURVATURE_RANGES = {
+    'k1': (-0.1, 0.1),
+    'k2': (-0.2, 0.1),
+    'mean': (-0.15, 0.1),
+    'gaussian_prod': (-0.005, 0.015),
+}
+
+# Geodesic radius range worth displaying: most of the informative persistence-landscape
+# structure sits well inside the full (0, 100) computation range (see analysis of radius
+# needed to cover the low-curvature sublevel set) - flat (0, 50) placeholder for now
+PLOT_RBC_GEODESIC_DISTANCE_RANGES = {
+    'k1': (0, 50),
+    'k2': (0, 50),
+    'mean': (0, 50),
+    'gaussian_prod': (0, 50),
+}
+
+
 class PresetVectorizationSpecifications(object):
 
     def __init__(self, vectorization_type):
@@ -148,23 +177,12 @@ class PresetVectorizationSpecifications(object):
             else:
                 raise NotImplementedError(f'Unknown filtration type: {distance_filtration}')
 
-            # Set the true range of curvature values observed in data
-            if curvature_type == 'k1':
-                # True range is -.1 to .1
-                curvature_range = (-0.16, 0.16)
-            elif curvature_type == 'k2':
-                # True range is -.2 to .1
-                curvature_range = (-0.26, 0.16)
-            elif curvature_type == 'mean':
-                # True range is -.15 to .1
-                curvature_range = (-0.21, 0.16)
-            elif curvature_type == 'gaussian_prod':
-                # True range is -.005 to .015
-                curvature_range = (-0.01, 0.02)
+            if curvature_type not in RBC_CURVATURE_RANGES:
+                raise NotImplementedError(f'Unknown curvature type: {curvature_type}')
+            curvature_range = RBC_CURVATURE_RANGES[curvature_type]
+            if curvature_type == 'gaussian_prod':
                 # Need to multiply curvature scaling by 10 as the product is smaller
                 curvature_scaling = curvature_scaling * 10
-            else:
-                raise NotImplementedError(f'Unknown curvature type: {curvature_type}')
 
             scaled_distance_range = (distance_range[0] * distance_scaling, distance_range[1] * distance_scaling)
             scaled_curvature_range = (curvature_range[0] * curvature_scaling,
@@ -268,12 +286,13 @@ class TDAFeatureLists(object):
         name = filtration_specification.name()
         degrees = vectorization_specification.degrees
         max_levels = vectorization_specification.max_levels
-        min_lambda_ks = [0, 1, 2, 3, 4, 5]
+        min_lambda_ks = list(range(11))
 
         integrals = [
             f'mph_{name}_integral_degree-{degree}_lambda-{lambda_k}_all'
             for di, degree in enumerate(degrees)
             for lambda_k in range(max_levels[di])
+            if not (di == 0 and lambda_k == 0) and not (di == 2 and lambda_k == 0)
         ]
 
         split_integrals = [
@@ -281,6 +300,7 @@ class TDAFeatureLists(object):
             for di, degree in enumerate(degrees)
             for lambda_k in range(max_levels[di])
             for half in ['upper', 'lower']
+            if not (di == 0 and lambda_k == 0) and not (di == 2 and lambda_k == 0)
         ]
 
         bespoke = (
@@ -288,12 +308,36 @@ class TDAFeatureLists(object):
              f'mph_{name}_bespoke-integral_degree-1_lambda-0_B']
             + [f'mph_{name}_bespoke-{feat_type}_degree-{degree}_lambda-{min_lam}+_all'
                for degree in [0, 1]
-               for min_lam in min_lambda_ks
+               for min_lam in [0, 1, 2, 3, 4, 5]
                for feat_type in ['integral', 'decay-initial', 'decay-rate', 'decay-halflife']]
         )
+
+        bespoke2 = (
+            [f'mph_{name}_bespoke-split-{component}_degree-1_lambda-{lambda_k}'
+             for lambda_k in [0, 1]
+             for component in ['major', 'minor']]
+            + [f'mph_{name}_bespoke-{feat}_degree-{degree}'
+               for degree in [0, 1]
+               for feat in ['halflife', 'pct25', 'pct50', 'pct75']]
+        )
+
+        sa_to_vol = [f'mph_{name}_integral_degree-{degree}_lambda-{0}_all' for degree in [0, 2]]
+
+        basic_integrals = [f'mph_{name}_integral_degree-0_lambda-1_all',
+                           f'mph_{name}_integral_degree-1_lambda-0_all',
+                           f'mph_{name}_integral_degree-1_lambda-1_all']
+
+        major_minor = [
+            f'mph_{name}_bespoke-split-major_degree-1_lambda-0',
+            f'mph_{name}_bespoke-split-minor_degree-1_lambda-0',
+        ]
 
         self.get = {
             'integrals': integrals,
             'split_integrals': split_integrals,
-            'all': integrals + bespoke,
+            'bespoke': bespoke,
+            'bespoke2': bespoke2,
+            'sa_to_vol': sa_to_vol,
+            'basic_integrals': basic_integrals,
+            'major_minor': major_minor,
         }

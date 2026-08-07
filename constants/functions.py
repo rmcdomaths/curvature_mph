@@ -13,6 +13,16 @@ def get_box(distance_range, curvature_range, curvature_filtration):
 
     return box
 
+def mid_anchor(n):
+    """Index (and whether it's an exact center) to anchor a mid-of-row/column label to:
+    if n is odd there's a single middle index (label at its own center, frac=0.5); if n
+    is even, anchor the lower of the two middle indices at its far edge (frac=1.0 for a
+    row/right edge, frac=0.0 for a column/bottom edge), which is the shared boundary
+    with the next index -- i.e. the true midpoint of the whole row/column.
+    """
+    lo, hi = (n - 1) // 2, n // 2
+    return lo, lo == hi
+
 def do_routine(TObject, routine):
 
     computed = None

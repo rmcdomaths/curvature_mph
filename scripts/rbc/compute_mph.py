@@ -72,25 +72,29 @@ def parallel_compute(file_nums, data_dir, save_dir, filtration_specification, mp
 if __name__ == "__main__":
 
     data_type = 'RBC'
-    do_parallel = False
-    njobs=20
+    do_parallel = True
+    njobs=2
     base_dir = Path(__file__).resolve().parents[2]
 
-    data_base_dir = base_dir / 'data' / 'examples'
-    cell_types_files = RBCFiles(data_base_dir).examples
-    output_base_dir = base_dir / 'outputs' / 'examples'
+    # data_base_dir = base_dir / 'data' / 'examples'
+    # cell_types_files = RBCFiles(data_base_dir).examples
+    # output_base_dir = base_dir / 'outputs' / 'examples'
 
     # data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
-    # cell_types_files = RBCFiles(data_base_dir).training
-    # output_base_dir = base_dir / 'outputs' / 'training'
+    # cell_types_files = RBCFiles(data_base_dir).other_examples
+    # output_base_dir = base_dir / 'outputs' / 'other_examples'
 
-    mph_routine = Routine(do_compute=True, do_save=True, do_load=False, do_plot=False)
-    vectorization_routine = Routine(do_compute=True, do_save=True, do_load=False, do_plot=False)
+    data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
+    cell_types_files = RBCFiles(data_base_dir).training
+    output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
+
+    mph_routine = Routine(do_compute=False, do_save=False, do_load=False, do_plot=False)
+    vectorization_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=True)
 
 
     for distance_filtration in ['euclidean', 'geodesic']:
 
-        for curvature_type in ['k1', 'k2', 'mean', 'gaussian_prod']:
+        for ct, curvature_type in enumerate(['k1', 'k2', 'mean', 'gaussian_prod']):
 
             for curvature_filtration in ['sublevel', 'superlevel']:
 
