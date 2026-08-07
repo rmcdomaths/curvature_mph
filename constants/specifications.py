@@ -133,6 +133,7 @@ class PresetVectorizationSpecifications(object):
 
         if data_type == 'RBC':
             degrees=[0, 1, 2]
+            max_levels=[50, 50, 5]
 
             if distance_filtration == 'euclidean':
                 distance_range = (0, 40)
@@ -145,7 +146,7 @@ class PresetVectorizationSpecifications(object):
                 if curvature_scaling is None:
                     curvature_scaling = 300
             else:
-                raise NotImplementedError(f'Unknown vectorization type: {self.vectorization_type}')
+                raise NotImplementedError(f'Unknown filtration type: {distance_filtration}')
 
             # Set the true range of curvature values observed in data
             if curvature_type == 'k1':
@@ -170,10 +171,29 @@ class PresetVectorizationSpecifications(object):
                                       curvature_range[1] * curvature_scaling)
         elif data_type == 'DS':
             degrees= [0]
+            max_levels=[80]
+
             if curvature_scaling is None:
                 curvature_scaling = 1
+
+            if curvature_type == 'k1':
+                # True range is ?
+                curvature_range = (-1, 15)
+            elif curvature_type == 'k2':
+                # True range is ?
+                curvature_range = (-5, 5)
+            elif curvature_type == 'mean':
+                # True range is ?
+                curvature_range = (-3, 10)
+            elif curvature_type == 'gaussian_prod':
+                # True range is ?
+                curvature_range = (-10, 50)
+            else:
+                raise NotImplementedError(f'Unknown curvature type: {curvature_type}')
+
             scaled_distance_range = (0, 2)
-            scaled_curvature_range = (-50*curvature_scaling, 0)
+            scaled_curvature_range = (curvature_range[0] * curvature_scaling,
+                                      curvature_range[1] * curvature_scaling)
         else:
             raise NotImplementedError(f'Unknown data type: {data_type}')
 
@@ -181,7 +201,7 @@ class PresetVectorizationSpecifications(object):
 
             return TLandscapeSpecification(
                 degrees=degrees,
-                max_levels=[50, 50, 5],
+                max_levels=max_levels,
                 distance_range=scaled_distance_range,
                 curvature_range=scaled_curvature_range,
                 resolution=(100, 100))

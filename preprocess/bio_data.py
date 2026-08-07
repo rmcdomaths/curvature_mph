@@ -2,7 +2,9 @@ import matplotlib.pyplot as plt
 import trimesh
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 import numpy as np
+import pandas as pd
 from typing import Literal
+from pathlib import Path
 
 
 
@@ -162,7 +164,7 @@ class TBioData(object):
         robust_percentile=(5.0, 95.0),
         title=None,
         scale_curvature =1,
-        clip_percentiles=3
+        clip_percentiles=3,
     ):
         from preprocess.curvature import plot_mesh_curvature_vs_principal_radius_interactive
 
@@ -180,10 +182,8 @@ class TBioData(object):
             robust_percentile=robust_percentile,
             title=title,
             scale_curvature =scale_curvature,
-            clip_percentiles=clip_percentiles
+            clip_percentiles=clip_percentiles,
         )
-
-
 
 class TRBC(TBioData):
 
@@ -203,8 +203,8 @@ class TDS(TBioData):
                  data_dir, 
                  save_dir, 
                  mesh_type: Literal["original", "smooth", "smooth_resized"] = "smooth_resized", 
-                 principal_radius=None):
-
+                 principal_radius=None,
+                 load_spine_counts: bool = True):
 
         if mesh_type == "smooth_resized":
             obj_file = data_dir / f"neuropil_recon_1_resized/{file_num}/data_org/{file_num}.obj"
@@ -221,8 +221,28 @@ class TDS(TBioData):
         else: raise ValueError(f"mesh type {mesh_type} unknow, use option from {["original", "smooth", "smooth_resized"]}")
 
         super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=0)
-        self.compute_curvatures()
+        self.data_dir = data_dir
+        self.compute_curvatures() 
+        if load_spine_counts:
+            self.read_spine_counts()
         self.points = self.mesh.vertices
+
+    def read_spine_counts(self):
+        spine_counts = []
+        for i in [1, 2, 3, 4]:
+            path = Path(self.data_dir) /  f"spine_head_analysis.trial_{i}.csv"
+            df = pd.read_csv(path)
+
+            # Extract object IDs
+            obj_ids = df['sy'].str[:4]
+
+            # Count measurements where exclude == False
+            counts = df.loc[df['exclude'] == False].groupby(obj_ids).size()
+
+            # Append count for this object ID (0 if missing)
+            spine_counts.append(int(counts.get(self.file_num, 0)))
+        
+        self.spine_counts = spine_counts
 
 
 
@@ -230,10 +250,6 @@ class TDS(TBioData):
 
 
     
-
-
-
-
 
 
 

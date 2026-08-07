@@ -1,7 +1,5 @@
 import numpy as np
 import igl
-import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 
 def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
@@ -193,4 +191,5 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
     _update()
 
     controls = widgets.VBox([widgets.HBox([radius_slider]), stats_label])
-    return widgets.VBox([controls, fig])
+    widget = widgets.VBox([controls, fig])
+    return widget

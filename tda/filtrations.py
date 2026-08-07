@@ -42,11 +42,33 @@ class TFiltration(object):
 
         elif self.filtration_specification.distance_filtration == 'geodesic':
 
-            from tda.plot_filtrations import plot_mesh_bifiltration_interactive
+            from plot.plot_filtrations import plot_mesh_bifiltration_interactive
 
             return plot_mesh_bifiltration_interactive(
                 bifiltration=self.filtration,
                 mesh=self.t_bio_data.mesh,
+                **plot_kwargs,
+            )
+
+        else:
+            raise NotImplementedError(f'A filtration of type {self.filtration_specification.distance_filtration} is not implemented')
+
+    def plot(self, radius_threshold, curvature_threshold, **plot_kwargs):
+
+        if self.filtration_specification.distance_filtration == 'euclidean':
+
+            raise NotImplementedError('Static bifiltration plotting is only implemented for geodesic filtrations')
+
+        elif self.filtration_specification.distance_filtration == 'geodesic':
+
+            from plot.plot_filtrations import plot_mesh_bifiltration_slice
+
+            return plot_mesh_bifiltration_slice(
+                bifiltration=self.filtration,
+                mesh=self.t_bio_data.mesh,
+                radius_threshold=radius_threshold,
+                curvature_threshold=curvature_threshold,
+                curvature_filtration=self.filtration_specification.curvature_filtration,
                 **plot_kwargs,
             )
 

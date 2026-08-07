@@ -70,7 +70,7 @@ class TFeaturize(object):
             return features
 
         elif self.t_vectorize.vectorization_type == 'hilbert_matrix':
-            raise LRtoImplement
+            raise LRtoImplement("Hilbert matrix features not implemented yet")
 
         else:
             raise NotImplementedError(f'Vectorization of type: {self.t_vectorize.vectorization_specification.vectorization_type} not implemented')
@@ -82,73 +82,82 @@ class TFeaturize(object):
         raise NotImplementedError('We do not currently save or load features for each dataset')
 
     def plot(self, computed):
-        features = computed
-        spec = self.t_vectorize.vectorization_specification
-        filtration_name = self.t_vectorize.t_mph.t_filtration.filtration_specification.name()
-        t_bio_data = self.t_vectorize.t_mph.t_filtration.t_bio_data
-        degrees = spec.degrees
-        min_lambda_ks = [0, 1, 2, 3, 4, 5]
 
-        n_degrees = len(degrees)
-        fig, axes = plt.subplots(2, n_degrees, figsize=(5 * n_degrees, 8), constrained_layout=True)
-        if n_degrees == 1:
-            axes = axes[:, np.newaxis]
+        if self.t_vectorize.vectorization_specification.vectorization_type == 'landscapes':
+            features = computed
+            spec = self.t_vectorize.vectorization_specification
+            filtration_name = self.t_vectorize.t_mph.t_filtration.filtration_specification.name()
+            t_bio_data = self.t_vectorize.t_mph.t_filtration.t_bio_data
+            degrees = spec.degrees
+            min_lambda_ks = [0, 1, 2, 3, 4, 5]
 
-        colors = plt.colormaps['tab10'](np.linspace(0, 0.9, len(min_lambda_ks)))
+            n_degrees = len(degrees)
+            fig, axes = plt.subplots(2, n_degrees, figsize=(5 * n_degrees, 8), constrained_layout=True)
+            if n_degrees == 1:
+                axes = axes[:, np.newaxis]
 
-        # Row 1: integral vs lambda_k
-        for di, degree in enumerate([0, 1]):
-            max_level = spec.max_levels[di]
-            lambdas = list(range(max_level))
-            integrals = [features[f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lam}']
-                         for lam in lambdas]
-            axes[0, di].plot(lambdas, integrals)
-            axes[0, di].set_xlabel(r'$\lambda_k$')
-            axes[0, di].set_ylabel('Integral')
-            axes[0, di].set_title(f'Degree {degree}')
+            colors = plt.colormaps['tab10'](np.linspace(0, 0.9, len(min_lambda_ks)))
 
-        # Overlay bespoke-integral_degree-d_lambda-l_X features as 'x' markers on row 1
-        bespoke_pattern = re.compile(
-            rf'mph_{re.escape(filtration_name)}_bespoke-integral_degree-(\d+)_lambda-(\d+)_([a-zA-Z]+)$'
-        )
-        degree_to_di = {degree: di for di, degree in enumerate(degrees)}
-        for key, value in features.items():
-            m = bespoke_pattern.match(key)
-            if m is None:
-                continue
-            feat_degree, feat_lambda, suffix = int(m.group(1)), int(m.group(2)), m.group(3)
-            if feat_degree not in degree_to_di:
-                continue
-            di = degree_to_di[feat_degree]
-            axes[0, di].scatter(feat_lambda, value, marker='x', color='black', s=60, zorder=5)
-            axes[0, di].annotate(suffix[0].upper(), (feat_lambda, value),
-                                 textcoords='offset points', xytext=(4, 4), fontsize=8)
+            # Row 1: integral vs lambda_k
+            for di, degree in enumerate([0, 1]):
+                max_level = spec.max_levels[di]
+                lambdas = list(range(max_level))
+                integrals = [features[f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lam}']
+                            for lam in lambdas]
+                axes[0, di].plot(lambdas, integrals)
+                axes[0, di].set_xlabel(r'$\lambda_k$')
+                axes[0, di].set_ylabel('Integral')
+                axes[0, di].set_title(f'Degree {degree}')
 
-        # Row 2: actual integrals from min_lambda_k onwards + exponential fit
-        for di, degree in enumerate([0, 1]):
-            max_level = spec.max_levels[di]
-            for ci, min_lam in enumerate(min_lambda_ks):
-                color = colors[ci]
-                x_abs = np.arange(min_lam, max_level)
-                x_rel = x_abs - min_lam
+            # Overlay bespoke-integral_degree-d_lambda-l_X features as 'x' markers on row 1
+            bespoke_pattern = re.compile(
+                rf'mph_{re.escape(filtration_name)}_bespoke-integral_degree-(\d+)_lambda-(\d+)_([a-zA-Z]+)$'
+            )
+            degree_to_di = {degree: di for di, degree in enumerate(degrees)}
+            for key, value in features.items():
+                m = bespoke_pattern.match(key)
+                if m is None:
+                    continue
+                feat_degree, feat_lambda, suffix = int(m.group(1)), int(m.group(2)), m.group(3)
+                if feat_degree not in degree_to_di:
+                    continue
+                di = degree_to_di[feat_degree]
+                axes[0, di].scatter(feat_lambda, value, marker='x', color='black', s=60, zorder=5)
+                axes[0, di].annotate(suffix[0].upper(), (feat_lambda, value),
+                                    textcoords='offset points', xytext=(4, 4), fontsize=8)
 
-                integrals = np.array([
-                    features[f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lam}']
-                    for lam in x_abs
-                ])
-                axes[1, di].plot(x_abs, integrals, color=color, linewidth=1, label=f'k={min_lam}')
+            # Row 2: actual integrals from min_lambda_k onwards + exponential fit
+            for di, degree in enumerate([0, 1]):
+                max_level = spec.max_levels[di]
+                for ci, min_lam in enumerate(min_lambda_ks):
+                    color = colors[ci]
+                    x_abs = np.arange(min_lam, max_level)
+                    x_rel = x_abs - min_lam
 
-                initial_value = features[f'mph_{filtration_name}_bespoke-decay-initial_degree-{degree}_lambda-{min_lam}+_all']
-                decay_rate = features[f'mph_{filtration_name}_bespoke-decay-rate_degree-{degree}_lambda-{min_lam}+_all']
-                fitted = initial_value * np.exp(-decay_rate * x_rel)
-                axes[1, di].plot(x_abs, fitted, color=color, linewidth=0.8, linestyle='--')
+                    integrals = np.array([
+                        features[f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lam}']
+                        for lam in x_abs
+                    ])
+                    axes[1, di].plot(x_abs, integrals, color=color, linewidth=1, label=f'k={min_lam}')
 
-            axes[1, di].set_xlabel(r'$\lambda_k$')
-            axes[1, di].set_ylabel('Integral')
-            axes[1, di].legend(fontsize=7)
+                    initial_value = features[f'mph_{filtration_name}_bespoke-decay-initial_degree-{degree}_lambda-{min_lam}+_all']
+                    decay_rate = features[f'mph_{filtration_name}_bespoke-decay-rate_degree-{degree}_lambda-{min_lam}+_all']
+                    fitted = initial_value * np.exp(-decay_rate * x_rel)
+                    axes[1, di].plot(x_abs, fitted, color=color, linewidth=0.8, linestyle='--')
 
-        fig.suptitle(f'{t_bio_data.file_num}_{filtration_name}')
+                axes[1, di].set_xlabel(r'$\lambda_k$')
+                axes[1, di].set_ylabel('Integral')
+                axes[1, di].legend(fontsize=7)
 
-        save_path = t_bio_data.save_dir / f'{t_bio_data.file_num}_features.png'
-        fig.savefig(save_path, dpi=150)
-        plt.close(fig)
+            fig.suptitle(f'{t_bio_data.file_num}_{filtration_name}')
+
+            save_path = t_bio_data.save_dir / f'{t_bio_data.file_num}_features.png'
+            fig.savefig(save_path, dpi=150)
+            plt.close(fig)
+
+        
+        elif self.t_vectorize.vectorization_type == 'hilbert_matrix':
+            raise LRtoImplement("Hilbert matrix features not implemented yet")
+
+        else:
+            raise NotImplementedError(f'Vectorization of type: {self.t_vectorize.vectorization_specification.vectorization_type} not implemented')
