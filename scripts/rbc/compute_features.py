@@ -6,7 +6,7 @@ import os
 
 from constants.data_file_information import RBCFiles
 from constants.specifications import TMPHSpecification, PresetFiltrationSpecifications, \
-    PresetVectorizationSpecifications, Routine
+    PresetVectorizationSpecifications, PresetFeaturizationSpecifications, Routine
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
 from tda.vectorizations import TVectorize
@@ -28,7 +28,9 @@ def single_compute(file_num, cell_type, data_dir, output_dir,
     t_mph = TMPH(t_filtration=t_filtration, mph_specification=mph_specification, routine=mph_routine)
     t_vectorize = TVectorize(t_mph=t_mph, vectorization_specification=vectorization_specification,
                              routine=vectorization_routine)
-    t_featurize = TFeaturize(t_vectorize, routine=Routine(do_compute=True, do_save=False, do_load=False, do_plot=False))
+    featurization_specification = PresetFeaturizationSpecifications(vectorization_specification.vectorization_type).get()
+    t_featurize = TFeaturize(t_vectorize, featurization_specification=featurization_specification,
+                             routine=Routine(do_compute=True, do_save=False, do_load=False, do_plot=False))
     mph_features = t_featurize.computed
 
     return {**{'filenum': file_num,
