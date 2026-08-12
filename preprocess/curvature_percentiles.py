@@ -103,6 +103,23 @@ class TCurvaturePercentiles(object):
 
         return percentile_data
 
+    def curvature_value_at_percentile(
+        self,
+        curvature_type: str,
+        percentile: float,
+    ) -> float:
+        if curvature_type not in self.computed.columns:
+            raise ValueError(
+                "No curvature values found for curvature_type "
+                f"{curvature_type!r}."
+            )
+
+        percentile = float(percentile)
+        if percentile not in self.computed.index:
+            raise ValueError(f"Percentile {percentile} was not found.")
+
+        return float(self.computed.loc[percentile, curvature_type])
+
     def plot(self, computed: pd.DataFrame) -> None:
         """Plot curvature percentiles."""
         raise NotImplementedError(

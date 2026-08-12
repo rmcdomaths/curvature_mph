@@ -128,6 +128,31 @@ def load_edge_length_percentiles(
     return {"percentile_data": dataframe, "metadata": metadata}
 
 
+def determine_distance_range_from_edge_length_percentiles(
+    mesh_type: str,
+    edge_percentile: float = 95.0,
+    edge_length_factor: float = 1.05,
+    max_dist: float = 0.8,
+    edge_length_percentiles_dir: Path | str = DEFAULT_OUTPUT_DIR,
+) -> tuple[float, float]:
+    """Select a distance range from saved cohort edge-length percentiles."""
+    percentiles_df = load_edge_length_percentiles(
+        dir=edge_length_percentiles_dir,
+    )["percentile_data"]
+
+    if mesh_type not in percentiles_df.columns:
+        raise ValueError(f"No edge-length values found for mesh_type {mesh_type!r}.")
+
+    percentile = float(edge_percentile)
+    if percentile not in percentiles_df.index:
+        raise ValueError(f"Percentile {percentile} was not found.")
+
+    min_distance = (
+        float(percentiles_df.loc[percentile, mesh_type]) * edge_length_factor
+    )
+    return (min_distance, max_dist)
+
+
 def _load_spine_mesh(
     data_dir: Path,
     file_num: str,

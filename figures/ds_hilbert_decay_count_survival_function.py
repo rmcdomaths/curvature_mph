@@ -34,6 +34,7 @@ from constants.specifications import (
 )
 from plot.plot_filtrations import plot_mesh_bifiltration_slice
 from preprocess.bio_data import TDS
+from preprocess.curvature_percentiles import TCurvaturePercentiles
 from scripts.ds.hilbert_decay import (
     estimate_spine_count_from_hilbert_matrix,
     hilbert_decay,
@@ -42,8 +43,7 @@ from scripts.ds.compute_minimal_presentations import (
     minimal_presentation_directory,
     validated_principal_radius,
 )
-from scripts.ds.tds_parameter_ranges import (
-    determine_curvature_range_from_percentiles,
+from scripts.ds.edge_length_percentiles import (
     determine_distance_range_from_edge_length_percentiles,
 )
 from tda.filtrations import TFiltration
@@ -481,13 +481,26 @@ def generate_multi_dendrite_publication_plot(
         raise ValueError(
             "curvature_filtration must be either 'superlevel' or 'sublevel'."
         )
-    curvature_range = determine_curvature_range_from_percentiles(
-        mesh_type=mesh_type,
-        curvature_type=curvature_type,
+    t_curvature_percentiles = TCurvaturePercentiles(
+        save_dir=curvature_percentiles_dir,
+        file_prefix=f"{mesh_type}_curvature_percentiles",
         principal_radius=principal_radius,
-        lower_percentile=lower_curvature_percentile,
-        upper_percentile=upper_curvature_percentile,
-        curvature_percentiles_dir=curvature_percentiles_dir,
+        routine=Routine(
+            do_compute=False,
+            do_save=False,
+            do_load=True,
+            do_plot=False,
+        ),
+    )
+    curvature_range = (
+        t_curvature_percentiles.curvature_value_at_percentile(
+            curvature_type=curvature_type,
+            percentile=lower_curvature_percentile,
+        ),
+        t_curvature_percentiles.curvature_value_at_percentile(
+            curvature_type=curvature_type,
+            percentile=upper_curvature_percentile,
+        ),
     )
     distance_range = _validated_range(distance_range, name="distance_range")
     curvature_range = _validated_range(curvature_range, name="curvature_range")

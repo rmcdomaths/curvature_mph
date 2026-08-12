@@ -356,9 +356,6 @@ def compute_and_save_hilbert_decay_parameter_comparison(
 
 
 if __name__ == "__main__":
-    from scripts.ds.tds_parameter_ranges import (
-        curvature_range_from_percentile_data,
-    )
     from constants.specifications import Routine
     from preprocess.curvature_percentiles import TCurvaturePercentiles
 
@@ -397,7 +394,7 @@ if __name__ == "__main__":
             )
             curvature_percentiles_by_mesh_and_radius[
                 (mesh_type, principal_radius)
-            ] = t_curvature_percentiles.computed
+            ] = t_curvature_percentiles
 
     for mesh_type in MESH_TYPES:
         for principal_radius in PRINCIPAL_RADII_BY_MESH[mesh_type]:
@@ -405,15 +402,20 @@ if __name__ == "__main__":
                 curvature_filtration = CURVATURE_FILTRATION_BY_TYPE[curvature_type]
                 for lower_percentile in lower_percentiles:
                     for upper_percentile in upper_percentiles:
-                        curvature_range = curvature_range_from_percentile_data(
-                            percentiles_df=(
-                                curvature_percentiles_by_mesh_and_radius[
-                                    (mesh_type, principal_radius)
-                                ]
+                        t_curvature_percentiles = (
+                            curvature_percentiles_by_mesh_and_radius[
+                                (mesh_type, principal_radius)
+                            ]
+                        )
+                        curvature_range = (
+                            t_curvature_percentiles.curvature_value_at_percentile(
+                                curvature_type=curvature_type,
+                                percentile=lower_percentile,
                             ),
-                            curvature_type=curvature_type,
-                            lower_percentile=lower_percentile,
-                            upper_percentile=upper_percentile,
+                            t_curvature_percentiles.curvature_value_at_percentile(
+                                curvature_type=curvature_type,
+                                percentile=upper_percentile,
+                            ),
                         )
                         for min_dist, max_dist in distance_ranges:
                             distance_range = (min_dist, max_dist)
