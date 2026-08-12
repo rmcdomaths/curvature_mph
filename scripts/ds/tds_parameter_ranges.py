@@ -18,8 +18,6 @@ def edge_length_percentile_for_spine(
     edge_lengths = np.asarray(t_bio_data.mesh.edges_unique_length, dtype=float)
     return float(np.percentile(edge_lengths, percentile))
 
-# Replace max_dist with something more principal, like 1/3 of the
-# smallest diameter of a rectangle containing the mesh.
 def determine_distance_range_for_spine(
     t_bio_data: TBioData,
     edge_percentile: float = 95.0,
@@ -113,40 +111,6 @@ def _fixed_t_bio_data_curvature_percentiles(
     return percentiles, percentile_values
 
 
-def plot_curvature_percentiles_t_bio_data(
-    t_bio_data: TBioData,
-    curvature_type: str,
-    curvature_filtration: str = "sublevel",
-    trim_percentile: float = 0.5,
-    swap_axes: bool = False,
-):
-    percentiles, percentile_values = _fixed_t_bio_data_curvature_percentiles(
-        t_bio_data=t_bio_data,
-        curvature_type=curvature_type,
-        trim_percentile=trim_percentile,
-    )
-
-    if curvature_filtration == "superlevel":
-        percentiles = 100 - percentiles
-        label = "percentile above threshold"
-    elif curvature_filtration == "sublevel":
-        label = "percentile below threshold"
-    else:
-        raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
-
-    fig, ax = plt.subplots()
-    if swap_axes:
-        ax.plot(percentiles, percentile_values)
-        ax.set_ylabel("curvature threshold")
-        ax.set_xlabel(label)
-    else:
-        ax.plot(percentile_values, percentiles)
-        ax.set_xlabel("curvature threshold")
-        ax.set_ylabel(label)
-
-    return fig, ax
-
-
 def _load_curvature_percentile_data(
     mesh_type: str,
     curvature_percentiles_dir: Path | str,
@@ -187,52 +151,3 @@ def _curvature_percentiles(
 
     return percentiles, percentile_values
 
-
-def plot_curvature_percentiles(
-    mesh_type: str,
-    curvature_type: str,
-    principal_radius: int,
-    curvature_percentiles_dir: Path | str = Path("curvature_percentiles"),
-    curvature_filtration: str = "sublevel",
-    trim_percentile: float = 0.5,
-    swap_axes: bool = False,
-):
-    percentiles_df = _load_curvature_percentile_data(
-        mesh_type=mesh_type,
-        curvature_percentiles_dir=curvature_percentiles_dir,
-    )
-    percentiles, percentile_values = _curvature_percentiles(
-        percentiles_df=percentiles_df,
-        principal_radius=principal_radius,
-        curvature_type=curvature_type,
-    )
-
-    keep = (
-        np.isfinite(percentile_values)
-        & (percentiles >= trim_percentile)
-        & (percentiles <= 100.0 - trim_percentile)
-    )
-    percentiles = percentiles[keep]
-    percentile_values = percentile_values[keep]
-    if percentiles.size == 0:
-        raise ValueError("No imported curvature percentiles remain after filtering.")
-
-    if curvature_filtration == "superlevel":
-        percentiles = 100 - percentiles
-        label = "percentile above threshold"
-    elif curvature_filtration == "sublevel":
-        label = "percentile below threshold"
-    else:
-        raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
-
-    fig, ax = plt.subplots()
-    if swap_axes:
-        ax.plot(percentiles, percentile_values)
-        ax.set_ylabel("curvature threshold")
-        ax.set_xlabel(label)
-    else:
-        ax.plot(percentile_values, percentiles)
-        ax.set_xlabel("curvature threshold")
-        ax.set_ylabel(label)
-
-    return fig, ax

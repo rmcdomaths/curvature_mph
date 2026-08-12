@@ -56,6 +56,8 @@ class DSFiles:
         "d032",
         "d063",
     )
+    # These are the FILE_NUMS where smooth_resized mesh has at least 500 vertices
+    # obtained by find_large_file_nums with reference_mesh_type = smooth_resized with minimum_vertices = 500
 
     @staticmethod
     def find_large_file_nums(

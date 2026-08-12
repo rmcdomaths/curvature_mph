@@ -25,6 +25,7 @@ if not __package__:
     if str(repository_root) not in sys.path:
         sys.path.insert(0, str(repository_root))
 
+from constants.ds_hilbert_decay import PAPER_HILBERT_DECAY_CONFIGURATION
 from constants.specifications import (
     PresetFiltrationSpecifications,
     Routine,
@@ -51,9 +52,11 @@ from tda.vectorizations import TVectorize
 
 
 DEFAULT_DENDRITE_FILE_NUMS = ("d001", "d009", "d014")
-DISTANCE_FILTRATION = "geodesic"
+DISTANCE_FILTRATION = PAPER_HILBERT_DECAY_CONFIGURATION.distance_filtration
 HILBERT_DEGREE = 0
-DEFAULT_HILBERT_RESOLUTION = (100, 100)
+DEFAULT_HILBERT_RESOLUTION = (
+    PAPER_HILBERT_DECAY_CONFIGURATION.hilbert_resolution
+)
 DEFAULT_EDGE_LENGTH_PERCENTILES_DIR = (
     Path(__file__).resolve().parents[1] / "scripts" / "ds" / "edge_length_percentiles"
 )
@@ -408,15 +411,22 @@ def generate_multi_dendrite_publication_plot(
     data_dir: str | Path,
     minimal_presentation_root: str | Path,
     file_nums: Sequence[str] = DEFAULT_DENDRITE_FILE_NUMS,
-    mesh_type: str = "smooth_resized",
-    curvature_type: str = "gaussian_prod",
-    curvature_filtration: str = "superlevel",
-    principal_radius: int = 5,
+    mesh_type: str = PAPER_HILBERT_DECAY_CONFIGURATION.mesh_type,
+    curvature_type: str = PAPER_HILBERT_DECAY_CONFIGURATION.curvature_type,
+    curvature_filtration: str = (
+        PAPER_HILBERT_DECAY_CONFIGURATION.curvature_filtration
+    ),
+    principal_radius: int = PAPER_HILBERT_DECAY_CONFIGURATION.principal_radius,
     edge_percentile: float = 95.0,
     edge_length_factor: float = 1.05,
-    max_distance: float = 0.8,
-    lower_curvature_percentile: float = 85.0,
-    upper_curvature_percentile: float = 98.0,
+    min_distance: float | None = PAPER_HILBERT_DECAY_CONFIGURATION.min_dist,
+    max_distance: float = PAPER_HILBERT_DECAY_CONFIGURATION.max_dist,
+    lower_curvature_percentile: float = (
+        PAPER_HILBERT_DECAY_CONFIGURATION.lower_percentile
+    ),
+    upper_curvature_percentile: float = (
+        PAPER_HILBERT_DECAY_CONFIGURATION.upper_percentile
+    ),
     edge_length_percentiles_dir: str | Path = DEFAULT_EDGE_LENGTH_PERCENTILES_DIR,
     curvature_percentiles_dir: str | Path = DEFAULT_CURVATURE_PERCENTILES_DIR,
     hilbert_resolution: tuple[int, int] = DEFAULT_HILBERT_RESOLUTION,
@@ -451,13 +461,16 @@ def generate_multi_dendrite_publication_plot(
     principal_radius = validated_principal_radius(principal_radius)
     edge_length_percentiles_dir = Path(edge_length_percentiles_dir)
     curvature_percentiles_dir = Path(curvature_percentiles_dir)
-    distance_range = determine_distance_range_from_edge_length_percentiles(
-        mesh_type=mesh_type,
-        edge_percentile=edge_percentile,
-        edge_length_factor=edge_length_factor,
-        max_dist=max_distance,
-        edge_length_percentiles_dir=edge_length_percentiles_dir,
-    )
+    if min_distance is None:
+        distance_range = determine_distance_range_from_edge_length_percentiles(
+            mesh_type=mesh_type,
+            edge_percentile=edge_percentile,
+            edge_length_factor=edge_length_factor,
+            max_dist=max_distance,
+            edge_length_percentiles_dir=edge_length_percentiles_dir,
+        )
+    else:
+        distance_range = (min_distance, max_distance)
     if curvature_filtration not in {"superlevel", "sublevel"}:
         raise ValueError(
             "curvature_filtration must be either 'superlevel' or 'sublevel'."
@@ -805,8 +818,12 @@ def generate_multi_dendrite_publication_plot(
         "curvature_type": curvature_type,
         "curvature_filtration": curvature_filtration,
         "principal_radius": principal_radius,
+        "distance_range_source": (
+            "edge_length_percentile" if min_distance is None else "explicit"
+        ),
         "edge_percentile": edge_percentile,
         "edge_length_factor": edge_length_factor,
+        "min_distance": min_distance,
         "max_distance": max_distance,
         "lower_curvature_percentile": lower_curvature_percentile,
         "upper_curvature_percentile": upper_curvature_percentile,
@@ -887,21 +904,24 @@ def main() -> None:
     analysis_dir = Path(__file__).resolve().parent
     repository_root = analysis_dir.parent
 
-    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    #data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    data_dir = Path("/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
     parameter_summary_dir = repository_root / "scripts" / "ds"
     minimal_presentation_root = repository_root / "scripts" / "ds" / "outputs"
     publication_save_dir = analysis_dir / "publication"
     file_nums = ("d014", "d009", "d000")
-    mesh_type = "smooth_resized"
-    curvature_type = "gaussian_prod"
-    curvature_filtration = "superlevel"
-    principal_radius = 5
+    configuration = PAPER_HILBERT_DECAY_CONFIGURATION
+    mesh_type = configuration.mesh_type
+    curvature_type = configuration.curvature_type
+    curvature_filtration = configuration.curvature_filtration
+    principal_radius = configuration.principal_radius
     edge_percentile = 95.0
     edge_length_factor = 1.05
-    max_distance = 0.8
-    lower_curvature_percentile = 85.0
-    upper_curvature_percentile = 98.0
-    hilbert_resolution = (100, 100)
+    min_distance = configuration.min_dist
+    max_distance = configuration.max_dist
+    lower_curvature_percentile = configuration.lower_percentile
+    upper_curvature_percentile = configuration.upper_percentile
+    hilbert_resolution = configuration.hilbert_resolution
     slice_radius = 0.4
     slice_curvature = 20.0
     decay_max_threshold = 83
@@ -919,6 +939,7 @@ def main() -> None:
         principal_radius=principal_radius,
         edge_percentile=edge_percentile,
         edge_length_factor=edge_length_factor,
+        min_distance=min_distance,
         max_distance=max_distance,
         lower_curvature_percentile=lower_curvature_percentile,
         upper_curvature_percentile=upper_curvature_percentile,

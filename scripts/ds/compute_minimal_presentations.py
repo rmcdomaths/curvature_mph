@@ -34,18 +34,6 @@ def _validated_choice(value: str, choices: tuple[str, ...], name: str) -> str:
     return value
 
 
-def validated_principal_radius(principal_radius: int) -> int:
-    if isinstance(principal_radius, bool):
-        raise ValueError("principal_radius must be a positive integer.")
-    try:
-        radius = float(principal_radius)
-    except (TypeError, ValueError) as error:
-        raise ValueError("principal_radius must be a positive integer.") from error
-    if not radius.is_integer() or radius <= 0:
-        raise ValueError("principal_radius must be a positive integer.")
-    return int(radius)
-
-
 def _validated_file_nums(file_nums: Sequence[str]) -> tuple[str, ...]:
     if isinstance(file_nums, str):
         raise ValueError("file_nums must be a sequence of dendrite IDs.")
@@ -71,7 +59,6 @@ def _validated_file_nums(file_nums: Sequence[str]) -> tuple[str, ...]:
 
 def minimal_presentation_directory(
     output_root: str | Path,
-    *,
     distance_filtration: str,
     curvature_type: str,
     curvature_filtration: str,
@@ -79,23 +66,6 @@ def minimal_presentation_directory(
     principal_radius: int,
 ) -> Path:
     """Return the canonical directory for compatible spine presentations."""
-    distance_filtration = _validated_choice(
-        distance_filtration,
-        DISTANCE_FILTRATIONS,
-        "distance_filtration",
-    )
-    curvature_type = _validated_choice(
-        curvature_type,
-        CURVATURE_TYPES,
-        "curvature_type",
-    )
-    curvature_filtration = _validated_choice(
-        curvature_filtration,
-        CURVATURE_FILTRATIONS,
-        "curvature_filtration",
-    )
-    mesh_type = _validated_choice(mesh_type, MESH_TYPES, "mesh_type")
-    principal_radius = validated_principal_radius(principal_radius)
 
     return (
         Path(output_root)
@@ -107,7 +77,6 @@ def minimal_presentation_directory(
 
 
 def compute_and_save_minimal_presentations(
-    *,
     data_dir: str | Path,
     output_root: str | Path,
     file_nums: Sequence[str],
@@ -119,26 +88,9 @@ def compute_and_save_minimal_presentations(
     overwrite: bool = False,
 ) -> tuple[Path, ...]:
     """Compute and save unquantized degree-0 minimal presentations."""
+
     file_nums = _validated_file_nums(file_nums)
-    distance_filtration = _validated_choice(
-        distance_filtration,
-        DISTANCE_FILTRATIONS,
-        "distance_filtration",
-    )
-    curvature_type = _validated_choice(
-        curvature_type,
-        CURVATURE_TYPES,
-        "curvature_type",
-    )
-    curvature_filtration = _validated_choice(
-        curvature_filtration,
-        CURVATURE_FILTRATIONS,
-        "curvature_filtration",
-    )
     mesh_type = _validated_choice(mesh_type, MESH_TYPES, "mesh_type")
-    principal_radius = validated_principal_radius(principal_radius)
-    if not isinstance(overwrite, bool):
-        raise ValueError("overwrite must be True or False.")
 
     output_dir = minimal_presentation_directory(
         output_root,
@@ -208,24 +160,19 @@ if __name__ == "__main__":
     output_root = Path(__file__).resolve().parent / "outputs"
 
 
-    file_nums = ("d000",)
-    distance_filtration = "geodesic"
-    curvature_type = "gaussian_prod"
+    file_nums = DSFiles.LARGE_FILE_NUMS
+    #distance_filtration = "geodesic"
+    #curvature_type = "gaussian_prod"
     curvature_filtration = "superlevel"
-    mesh_type = "smooth_resized"
-    principal_radius = 5
+    #mesh_type = "smooth_resized"
     overwrite = False
 
-    principal_radius_dict = {"original": range(9,16), "smooth": range(9,16), "smooth_resized": (4,9)}
+    principal_radius_dict = {"original": range(12,20), "smooth": range(12,20), "smooth_resized": range(2,9)}
 
     for distance_filtration in DISTANCE_FILTRATIONS:
         for mesh_type in MESH_TYPES:
             for principal_radius in principal_radius_dict[mesh_type]:
                 for curvature_type in CURVATURE_TYPES:
-                    if curvature_type == "gaussian_prod":
-                        curvature_filtration= "superlevel"
-                    else:
-                        curvature_filtration = "sublevel"
 
 
                     output_paths = compute_and_save_minimal_presentations(

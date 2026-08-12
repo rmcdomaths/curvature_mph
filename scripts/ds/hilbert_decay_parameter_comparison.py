@@ -32,14 +32,14 @@ from tda.vectorizations import (
 HILBERT_DEGREE = 0
 ANNOTATION_TRIALS = (1, 2, 3, 4)
 PRINCIPAL_RADII_BY_MESH = {
-    "original": range(9, 16),
-    "smooth": range(9, 16),
-    "smooth_resized": (4, 9),
+    "original": range(12, 20),
+    "smooth": range(12, 20),
+    "smooth_resized": range(2, 9),
 }
 CURVATURE_FILTRATION_BY_TYPE = {
-    "k1": "sublevel",
-    "k2": "sublevel",
-    "mean": "sublevel",
+    "k1": "superlevel",
+    "k2": "superlevel",
+    "mean": "superlevel",
     "gaussian_prod": "superlevel",
 }
 MINIMAL_PRESENTATION_PARAMETERS = (
@@ -50,7 +50,7 @@ MINIMAL_PRESENTATION_PARAMETERS = (
     "principal_radius",
 )
 RANGE_SELECTION_PARAMETERS = (
-    "edge_percentile",
+    "min_dist",
     "max_dist",
     "lower_percentile",
     "upper_percentile",
@@ -116,10 +116,12 @@ def _validated_parameter_choices(
             choice[parameter] = float(choice[parameter])
             if not np.isfinite(choice[parameter]):
                 raise ValueError(f"{parameter} must be finite")
-        if not 0 <= choice["edge_percentile"] <= 100:
-            raise ValueError("edge_percentile must lie in [0, 100]")
+        if choice["min_dist"] < 0:
+            raise ValueError("min_dist must be nonnegative")
         if choice["max_dist"] <= 0:
             raise ValueError("max_dist must be positive")
+        if choice["min_dist"] >= choice["max_dist"]:
+            raise ValueError("min_dist must be strictly smaller than max_dist")
         if not 0 <= choice["lower_percentile"] < choice["upper_percentile"] <= 100:
             raise ValueError(
                 "lower_percentile and upper_percentile must satisfy "
@@ -129,6 +131,15 @@ def _validated_parameter_choices(
             choice["distance_range"],
             name="distance_range",
         )
+        if not np.allclose(
+            choice["distance_range"],
+            (choice["min_dist"], choice["max_dist"]),
+            rtol=0,
+            atol=0,
+        ):
+            raise ValueError(
+                "distance_range must equal the selected (min_dist, max_dist)"
+            )
         choice["curvature_range"] = _validated_range(
             choice["curvature_range"],
             name="curvature_range",
@@ -248,6 +259,8 @@ def compute_and_save_hilbert_decay_parameter_comparison(
         grouped_choices.setdefault(key, []).append(choice)
 
     rows = []
+    processed_count = 0
+    total_comparisons = len(choices) * len(file_nums)
     for key, range_choices in grouped_choices.items():
         minimal_presentation_parameters = dict(
             zip(MINIMAL_PRESENTATION_PARAMETERS, key)
@@ -274,7 +287,6 @@ def compute_and_save_hilbert_decay_parameter_comparison(
                     resolution=hilbert_resolution,
                 )
                 counts = human_spine_counts[file_num]
-                print("Processed", choice["name"])
                 rows.append(
                     {
                         "file_num": file_num,
@@ -299,9 +311,14 @@ def compute_and_save_hilbert_decay_parameter_comparison(
                             )
                         },
                         **hilbert_decay_metrics(hilbert_matrix, counts),
-                        "minimal_presentation_path": str(presentation_path),
                     }
                 )
+                processed_count += 1
+                if processed_count % 10_000 == 0:
+                    print(
+                        f"Processed {processed_count:,}/{total_comparisons:,} "
+                        "comparisons"
+                    )
 
     metrics = pd.DataFrame(rows)
     metadata = {
@@ -340,34 +357,26 @@ def compute_and_save_hilbert_decay_parameter_comparison(
 if __name__ == "__main__":
     from scripts.ds.tds_parameter_ranges import (
         determine_curvature_range_from_percentiles,
-        determine_distance_range_from_edge_length_percentiles,
     )
 
     script_dir = Path(__file__).resolve().parent
-    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    #data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    data_dir = Path("/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
     minimal_presentation_root = script_dir / "outputs"
-    edge_percentiles = [90.0,95.0,98.0]
-    max_dist_values = [0.6,0.7,0.8,0.9,1.0]
-    lower_percentiles = [83.0,84.0,85.0,86.0,87.0]
-    upper_percentiles = [97.0,98.0,99.0]
+    min_dist_values = [0.2, 0.25, 0.3, 0.35]
+    max_dist_values = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2]
+    distance_ranges = [
+        (float(min_dist), float(max_dist))
+        for min_dist in min_dist_values
+        for max_dist in max_dist_values
+        if min_dist < max_dist
+    ]
+    lower_percentiles = [82.5, 85, 87.5]
+    upper_percentiles = [97, 97.5, 98, 98.5, 99,99.5]
     parameter_choices = []
+    overwrite = True
 
     for mesh_type in MESH_TYPES:
-        distance_ranges = {
-            (edge_percentile, max_dist): (
-                determine_distance_range_from_edge_length_percentiles(
-                    mesh_type=mesh_type,
-                    edge_percentile=edge_percentile,
-                    edge_length_factor=1.05,
-                    max_dist=max_dist,
-                    edge_length_percentiles_dir=(
-                        script_dir / "edge_length_percentiles"
-                    ),
-                )
-            )
-            for edge_percentile in edge_percentiles
-            for max_dist in max_dist_values
-        }
         for principal_radius in PRINCIPAL_RADII_BY_MESH[mesh_type]:
             for curvature_type in CURVATURE_TYPES:
                 curvature_filtration = CURVATURE_FILTRATION_BY_TYPE[curvature_type]
@@ -383,19 +392,17 @@ if __name__ == "__main__":
                                 script_dir / "curvature_percentiles"
                             ),
                         )
-                        for (
-                            edge_percentile,
-                            max_dist,
-                        ), distance_range in distance_ranges.items():
-                            for distance_filtration in DISTANCE_FILTRATIONS[0]:
+                        for min_dist, max_dist in distance_ranges:
+                            distance_range = (min_dist, max_dist)
+                            for distance_filtration in DISTANCE_FILTRATIONS:
                                 parameter_choices.append(
                                     {
                                         "name": (
                                             f"distance-{distance_filtration}_"
                                             f"mesh-{mesh_type}_curvature-"
                                             f"{curvature_type}-{curvature_filtration}_"
-                                            f"radius-{principal_radius}_edge-percentile-"
-                                            f"{edge_percentile:g}_max-dist-{max_dist:g}_"
+                                            f"radius-{principal_radius}_min-dist-"
+                                            f"{min_dist:g}_max-dist-{max_dist:g}_"
                                             f"curvature-percentiles-"
                                             f"{lower_percentile:g}-{upper_percentile:g}"
                                         ),
@@ -404,7 +411,7 @@ if __name__ == "__main__":
                                         "curvature_filtration": curvature_filtration,
                                         "mesh_type": mesh_type,
                                         "principal_radius": principal_radius,
-                                        "edge_percentile": edge_percentile,
+                                        "min_dist": min_dist,
                                         "max_dist": max_dist,
                                         "lower_percentile": lower_percentile,
                                         "upper_percentile": upper_percentile,
@@ -419,6 +426,7 @@ if __name__ == "__main__":
         output_dir=minimal_presentation_root / "hilbert_decay_parameter_comparison",
         file_nums=DSFiles.LARGE_FILE_NUMS,
         parameter_choices=parameter_choices,
+        overwrite=overwrite,
     )
     print(f"Saved parameter-comparison metrics: {result['metrics_path']}")
     print(f"Saved parameter-comparison metadata: {result['metadata_path']}")
