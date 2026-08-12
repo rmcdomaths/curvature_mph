@@ -1,7 +1,6 @@
 import numpy as np
 import igl
 
-
 def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
     """
     Compute principal and derived curvatures for a triangular mesh.
@@ -193,7 +192,6 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
     controls = widgets.VBox([widgets.HBox([radius_slider]), stats_label])
     widget = widgets.VBox([controls, fig])
     return widget
-
 
 def plot_mesh_curvature_interactive(
     mesh,

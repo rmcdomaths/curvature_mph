@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from constants.data_file_information import DSFiles
+from constants.ds_hilbert_decay import PRINCIPAL_RADII_BY_MESH
 from scripts.ds.compute_minimal_presentations import (
     CURVATURE_TYPES,
     DISTANCE_FILTRATIONS,
@@ -31,11 +32,6 @@ from tda.vectorizations import (
 
 HILBERT_DEGREE = 0
 ANNOTATION_TRIALS = (1, 2, 3, 4)
-PRINCIPAL_RADII_BY_MESH = {
-    "original": range(12, 20),
-    "smooth": range(12, 20),
-    "smooth_resized": range(2, 9),
-}
 CURVATURE_FILTRATION_BY_TYPE = {
     "k1": "superlevel",
     "k2": "superlevel",
@@ -63,6 +59,11 @@ PARAMETER_CHOICE_KEYS = {
     "curvature_range",
 }
 
+PRINCIPAL_RADII_BY_MESH = {
+    "original": range(12, 20),
+    "smooth": range(12, 20),
+    "smooth_resized": range(2, 9),
+}
 
 def _validated_range(values: object, *, name: str) -> tuple[float, float]:
     try:
@@ -356,8 +357,10 @@ def compute_and_save_hilbert_decay_parameter_comparison(
 
 if __name__ == "__main__":
     from scripts.ds.tds_parameter_ranges import (
-        determine_curvature_range_from_percentiles,
+        curvature_range_from_percentile_data,
     )
+    from constants.specifications import Routine
+    from preprocess.curvature_percentiles import TCurvaturePercentiles
 
     script_dir = Path(__file__).resolve().parent
     #data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
@@ -376,21 +379,41 @@ if __name__ == "__main__":
     parameter_choices = []
     overwrite = True
 
+    curvature_percentiles_dir = script_dir / "curvature_percentiles"
+    curvature_percentiles_by_mesh_and_radius = {}
+    load_percentiles = Routine(
+        do_compute=False,
+        do_save=False,
+        do_load=True,
+        do_plot=False,
+    )
+    for mesh_type in MESH_TYPES:
+        for principal_radius in PRINCIPAL_RADII_BY_MESH[mesh_type]:
+            t_curvature_percentiles = TCurvaturePercentiles(
+                save_dir=curvature_percentiles_dir,
+                file_prefix=f"{mesh_type}_curvature_percentiles",
+                principal_radius=principal_radius,
+                routine=load_percentiles,
+            )
+            curvature_percentiles_by_mesh_and_radius[
+                (mesh_type, principal_radius)
+            ] = t_curvature_percentiles.computed
+
     for mesh_type in MESH_TYPES:
         for principal_radius in PRINCIPAL_RADII_BY_MESH[mesh_type]:
             for curvature_type in CURVATURE_TYPES:
                 curvature_filtration = CURVATURE_FILTRATION_BY_TYPE[curvature_type]
                 for lower_percentile in lower_percentiles:
                     for upper_percentile in upper_percentiles:
-                        curvature_range = determine_curvature_range_from_percentiles(
-                            mesh_type=mesh_type,
+                        curvature_range = curvature_range_from_percentile_data(
+                            percentiles_df=(
+                                curvature_percentiles_by_mesh_and_radius[
+                                    (mesh_type, principal_radius)
+                                ]
+                            ),
                             curvature_type=curvature_type,
-                            principal_radius=principal_radius,
                             lower_percentile=lower_percentile,
                             upper_percentile=upper_percentile,
-                            curvature_percentiles_dir=(
-                                script_dir / "curvature_percentiles"
-                            ),
                         )
                         for min_dist, max_dist in distance_ranges:
                             distance_range = (min_dist, max_dist)

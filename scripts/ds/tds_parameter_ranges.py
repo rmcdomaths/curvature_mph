@@ -69,30 +69,45 @@ def determine_curvature_range_from_percentiles(
 ) -> tuple[float, float]:
     percentiles_df = _load_curvature_percentile_data(
         mesh_type=mesh_type,
+        principal_radius=principal_radius,
         curvature_percentiles_dir=curvature_percentiles_dir,
     )
+
+    return curvature_range_from_percentile_data(
+        percentiles_df=percentiles_df,
+        curvature_type=curvature_type,
+        lower_percentile=lower_percentile,
+        upper_percentile=upper_percentile,
+    )
+
+
+def curvature_range_from_percentile_data(
+    percentiles_df,
+    curvature_type: str,
+    lower_percentile: float,
+    upper_percentile: float,
+) -> tuple[float, float]:
+    """Select a curvature range from one loaded principal-radius table."""
 
     if curvature_type not in percentiles_df.columns:
         raise ValueError(
             f"No curvature values found for curvature_type {curvature_type!r}."
         )
 
-    radius = int(principal_radius)
     percentile_range = (float(lower_percentile), float(upper_percentile))
     missing_percentiles = [
         percentile
         for percentile in percentile_range
-        if (radius, percentile) not in percentiles_df.index
+        if percentile not in percentiles_df.index
     ]
     if missing_percentiles:
         raise ValueError(
-            f"Percentiles {tuple(missing_percentiles)} were not found for "
-            f"principal_radius {radius}."
+            f"Percentiles {tuple(missing_percentiles)} were not found."
         )
 
     return (
-        float(percentiles_df.loc[(radius, percentile_range[0]), curvature_type]),
-        float(percentiles_df.loc[(radius, percentile_range[1]), curvature_type]),
+        float(percentiles_df.loc[percentile_range[0], curvature_type]),
+        float(percentiles_df.loc[percentile_range[1], curvature_type]),
     )
 
 
@@ -113,14 +128,24 @@ def _fixed_t_bio_data_curvature_percentiles(
 
 def _load_curvature_percentile_data(
     mesh_type: str,
+    principal_radius: int,
     curvature_percentiles_dir: Path | str,
 ):
-    from scripts.ds.curvature_percentiles import load_curvature_percentiles
+    from constants.specifications import Routine
+    from preprocess.curvature_percentiles import TCurvaturePercentiles
 
-    return load_curvature_percentiles(
-        dir=curvature_percentiles_dir,
-        mesh_type=mesh_type,
-    )["percentile_data"]
+    t_curvature_percentiles = TCurvaturePercentiles(
+        save_dir=curvature_percentiles_dir,
+        file_prefix=f"{mesh_type}_curvature_percentiles",
+        principal_radius=principal_radius,
+        routine=Routine(
+            do_compute=False,
+            do_save=False,
+            do_load=True,
+            do_plot=False,
+        ),
+    )
+    return t_curvature_percentiles.computed
 
 
 def _load_edge_length_percentile_data(
@@ -133,21 +158,3 @@ def _load_edge_length_percentile_data(
     return load_edge_length_percentiles(
         dir=edge_length_percentiles_dir,
     )["percentile_data"]
-
-
-def _curvature_percentiles(
-    percentiles_df,
-    principal_radius: int,
-    curvature_type: str,
-):
-    if curvature_type not in percentiles_df.columns:
-        raise ValueError(
-            f"No curvature values found for curvature_type {curvature_type!r}."
-        )
-
-    radius_df = percentiles_df.xs(int(principal_radius), level="principal_radius")
-    percentiles = radius_df.index.to_numpy(dtype=float)
-    percentile_values = radius_df[curvature_type].to_numpy(dtype=float)
-
-    return percentiles, percentile_values
-

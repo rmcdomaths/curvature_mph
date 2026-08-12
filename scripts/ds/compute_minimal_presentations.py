@@ -17,6 +17,7 @@ from constants.specifications import (
     TMPHSpecification,
 )
 from constants.data_file_information import DSFiles
+from constants.ds_hilbert_decay import PRINCIPAL_RADII_BY_MESH
 from preprocess.bio_data import TDS
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
@@ -167,11 +168,9 @@ if __name__ == "__main__":
     #mesh_type = "smooth_resized"
     overwrite = False
 
-    principal_radius_dict = {"original": range(12,20), "smooth": range(12,20), "smooth_resized": range(2,9)}
-
     for distance_filtration in DISTANCE_FILTRATIONS:
         for mesh_type in MESH_TYPES:
-            for principal_radius in principal_radius_dict[mesh_type]:
+            for principal_radius in PRINCIPAL_RADII_BY_MESH[mesh_type]:
                 for curvature_type in CURVATURE_TYPES:
 
 
