@@ -10,20 +10,27 @@ from pathlib import Path
 
 class TBioData(object):
 
-    def __init__(self, file_num, obj_file, save_dir, principal_radius=None, load_obj=True, clip_curvature_percentiles = 3):
+    def __init__(self, file_num, obj_file, save_dir, principal_radius, load_obj=True, clip_curvature_percentiles = 0):
         self.file_num = file_num
         self.save_dir = save_dir
         self.clip_curvature_percentiles = clip_curvature_percentiles
-
-        if load_obj:
-            self.obj_file = obj_file
-            self.mesh = trimesh.load_mesh(self.obj_file)
-        # Option to compute curvature in a different way for different dataset if desired for Dendritic Spines
-        if principal_radius is None:
-            principal_radius = 8
+        self.obj_file = obj_file
+        self.mesh = None
+        self.points = None
+        self.curvatures = None
         self.principal_radius = principal_radius
 
+        if load_obj:
+            self.mesh = trimesh.load_mesh(self.obj_file)
+            self.points = self.mesh.vertices
+            # Option to compute curvature in a different way for different dataset if desired for Dendritic Spines
+
     def compute_curvatures(self):
+        if self.mesh is None:
+            raise RuntimeError(
+                "Cannot compute curvatures because no mesh is loaded. "
+                "Load mesh with load_obj=True."
+            )
 
         from preprocess.curvature import compute_mesh_curvatures
 
@@ -237,15 +244,17 @@ class TBioData(object):
 
 class TRBC(TBioData):
 
-    def __init__(self, file_num, data_dir, save_dir, principal_radius=None):
+    def __init__(self, file_num, data_dir, save_dir, principal_radius=8, load_obj=True, clip_curvature_percentiles = 3):
         self.file_num = file_num
 
+        self.data_dir = data_dir
         obj_file = data_dir / f'{file_num}.obj'
 
-        super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius)
-        self.data_dir = data_dir
-        self.compute_curvatures()
-        self.points = self.mesh.vertices
+        super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, load_obj=load_obj, clip_curvature_percentiles=clip_curvature_percentiles)
+
+        if load_obj:
+            self.compute_curvatures()
+
 
 class TDS(TBioData):
     def __init__(self, 
@@ -254,32 +263,37 @@ class TDS(TBioData):
                  save_dir, 
                  mesh_type: Literal["original", "smooth", "smooth_resized", "flat"] = "smooth_resized",
                  principal_radius=None,
+                 load_obj=True,
                  load_spine_counts: bool = True):
 
+        self.data_dir = data_dir
 
         if mesh_type == "smooth_resized":
             obj_file = data_dir / f"neuropil_recon_1_resized/{file_num}/data_org/{file_num}.obj"
             if principal_radius is None:
-                principal_radius = 6
+                principal_radius = 5
         elif mesh_type == "smooth":
             obj_file = data_dir / f"neuropil_recon_1/{file_num}/data_smooth/{file_num}.obj"
             if principal_radius is None:
-                principal_radius = 12
+                principal_radius = 15
         elif mesh_type == "original":
             obj_file = data_dir / f"neuropil_recon_1/{file_num}/data_org/{file_num}.obj"
             if principal_radius is None:
-                principal_radius = 12
+                principal_radius = 15
         elif mesh_type == "flat":
             # For data not (yet) organised into the neuropil_recon_1(_resized) layout above
             obj_file = data_dir / f"{file_num}.obj"
+            if principal_radius is None:
+                raise ValueError(f"principal_radius = None is not allowed for mesh_type={"flat"}")
         else: raise ValueError(f"mesh type {mesh_type} unknow, use option from {["original", "smooth", "smooth_resized", "flat"]}")
 
-        super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=0)
-        self.data_dir = data_dir
-        self.compute_curvatures() 
+        super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=0, load_obj=load_obj)
+
+        if load_obj:
+            self.compute_curvatures() 
+
         if load_spine_counts:
             self.read_spine_counts()
-        self.points = self.mesh.vertices
 
     def read_spine_counts(self):
         spine_counts = []
