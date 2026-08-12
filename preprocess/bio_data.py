@@ -50,7 +50,7 @@ class TBioData(object):
 
         return fig, ax
 
-    def plot_pointcloud(self, ax=None, save=False):
+    def plot_pointcloud(self, ax=None, save=False, curvature=None, cmap='inferno', downsample=None, random_seed=0, point_size=2, flip_curvature=False):
 
         if ax is None:
             fig = plt.figure()
@@ -59,7 +59,26 @@ class TBioData(object):
             fig = ax.get_figure()
 
         points = self.mesh.vertices
-        ax.scatter([points[:, 0]], [points[:, 1]], [points[:, 2]], s=2)
+
+        if curvature is not None:
+            curvatures = self.compute_curvatures()
+            c = curvatures[curvature]
+            if flip_curvature:
+                c = -c
+            color_kwargs = dict(c=c, cmap=cmap)
+        else:
+            color_kwargs = {}
+
+        if downsample is not None:
+            n_points = len(points)
+            n_sample = int(n_points * downsample)
+            rng = np.random.default_rng(random_seed)
+            idx = rng.choice(n_points, size=n_sample, replace=False)
+            points = points[idx]
+            if curvature is not None:
+                color_kwargs['c'] = color_kwargs['c'][idx]
+
+        ax.scatter(points[:, 0], points[:, 1], points[:, 2], s=point_size, **color_kwargs)
 
         if save:
             fig.savefig(f"{self.save_dir}/{self.file_num}_pointcloud.png")
@@ -185,6 +204,37 @@ class TBioData(object):
             clip_percentiles=clip_percentiles,
         )
 
+    def plot_curvature_plotly(
+        self,
+        curvature_type,
+        width: int = 700,
+        height: int = 650,
+        colorscale='Viridis',
+        robust_percentile=(5.0, 95.0),
+        curvature_range=None,
+        show_axes=False,
+        show_colorbar=False,
+        title=None,
+    ):
+        from preprocess.curvature import plot_mesh_curvature_interactive
+
+        if title is None:
+            title = f'{self.file_num}'
+
+        return plot_mesh_curvature_interactive(
+            mesh=self.mesh,
+            curvature_values=self.curvatures[curvature_type],
+            curvature_type=curvature_type,
+            width=width,
+            height=height,
+            colorscale=colorscale,
+            robust_percentile=robust_percentile,
+            curvature_range=curvature_range,
+            show_axes=show_axes,
+            show_colorbar=show_colorbar,
+            title=title,
+        )
+
 class TRBC(TBioData):
 
     def __init__(self, file_num, data_dir, save_dir, principal_radius=None):
@@ -202,9 +252,10 @@ class TDS(TBioData):
                  file_num, 
                  data_dir, 
                  save_dir, 
-                 mesh_type: Literal["original", "smooth", "smooth_resized"] = "smooth_resized", 
+                 mesh_type: Literal["original", "smooth", "smooth_resized", "flat"] = "smooth_resized",
                  principal_radius=None,
                  load_spine_counts: bool = True):
+
 
         if mesh_type == "smooth_resized":
             obj_file = data_dir / f"neuropil_recon_1_resized/{file_num}/data_org/{file_num}.obj"
@@ -218,7 +269,10 @@ class TDS(TBioData):
             obj_file = data_dir / f"neuropil_recon_1/{file_num}/data_org/{file_num}.obj"
             if principal_radius is None:
                 principal_radius = 12
-        else: raise ValueError(f"mesh type {mesh_type} unknow, use option from {["original", "smooth", "smooth_resized"]}")
+        elif mesh_type == "flat":
+            # For data not (yet) organised into the neuropil_recon_1(_resized) layout above
+            obj_file = data_dir / f"{file_num}.obj"
+        else: raise ValueError(f"mesh type {mesh_type} unknow, use option from {["original", "smooth", "smooth_resized", "flat"]}")
 
         super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=0)
         self.data_dir = data_dir

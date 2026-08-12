@@ -193,3 +193,96 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
     controls = widgets.VBox([widgets.HBox([radius_slider]), stats_label])
     widget = widgets.VBox([controls, fig])
     return widget
+
+
+def plot_mesh_curvature_interactive(
+    mesh,
+    curvature_values,
+    curvature_type="curvature",
+    width: int = 700,
+    height: int = 650,
+    colorscale="Viridis",
+    robust_percentile=(5.0, 95.0),
+    curvature_range=None,
+    show_axes: bool = False,
+    show_colorbar: bool = False,
+    title="Mesh Curvature",
+):
+    """
+    Build a single interactive Jupyter Plotly 3D mesh plot colored by a
+    (precomputed) curvature array, with no radius slider. Companion to
+    `plot_mesh_curvature_vs_principal_radius_interactive` for callers that
+    already have curvature values and just want a rotatable colored mesh.
+
+    curvature_range:
+        Optional (cmin, cmax) to fix the colorbar, e.g. so plots of different
+        meshes with the same curvature_type share one scale. If None, the
+        colorbar is scaled per-plot using `robust_percentile` of this mesh's
+        own curvature values.
+
+    Returns
+    -------
+    fig : plotly.graph_objects.FigureWidget
+    """
+    try:
+        import plotly.graph_objects as go
+    except ImportError as exc:
+        raise ImportError(
+            "plotly is required for interactive curvature visualization."
+        ) from exc
+
+    V = np.asarray(mesh.vertices, dtype=float)
+    F = np.asarray(mesh.faces, dtype=int)
+    c = np.asarray(curvature_values, dtype=float)
+
+    if curvature_range is not None:
+        cmin, cmax = curvature_range
+    else:
+        p_lo, p_hi = robust_percentile
+        cmin, cmax = np.percentile(c, [p_lo, p_hi])
+
+    axis_kwargs = dict(
+        visible=show_axes,
+        showbackground=show_axes,
+        showgrid=show_axes,
+        showticklabels=show_axes,
+        zeroline=show_axes,
+    )
+
+    fig = go.FigureWidget(
+        layout=go.Layout(
+            title=f"{title} ({curvature_type})",
+            width=int(width),
+            height=int(height),
+            margin=dict(l=0, r=0, t=50, b=0),
+            scene=dict(
+                xaxis=dict(title="x" if show_axes else "", **axis_kwargs),
+                yaxis=dict(title="y" if show_axes else "", **axis_kwargs),
+                zaxis=dict(title="z" if show_axes else "", **axis_kwargs),
+                aspectmode="data",
+            ),
+        )
+    )
+
+    fig.add_trace(
+        go.Mesh3d(
+            x=V[:, 0].tolist(),
+            y=V[:, 1].tolist(),
+            z=V[:, 2].tolist(),
+            i=F[:, 0].tolist(),
+            j=F[:, 1].tolist(),
+            k=F[:, 2].tolist(),
+            intensity=c.tolist(),
+            intensitymode="vertex",
+            colorscale=colorscale,
+            cmin=float(cmin),
+            cmax=float(cmax),
+            colorbar=dict(title=curvature_type),
+            showscale=show_colorbar,
+            opacity=1.0,
+            name="mesh",
+            hovertemplate="curvature=%{intensity:.6g}<extra></extra>",
+        )
+    )
+
+    return fig

@@ -6,7 +6,7 @@ import os
 
 from constants.data_file_information import RBCFiles
 from constants.specifications import TMPHSpecification, PresetFiltrationSpecifications, \
-    PresetVectorizationSpecifications, Routine
+    PresetVectorizationSpecifications, PresetFeaturizationSpecifications, Routine
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
 from tda.vectorizations import TVectorize
@@ -28,7 +28,9 @@ def single_compute(file_num, cell_type, data_dir, output_dir,
     t_mph = TMPH(t_filtration=t_filtration, mph_specification=mph_specification, routine=mph_routine)
     t_vectorize = TVectorize(t_mph=t_mph, vectorization_specification=vectorization_specification,
                              routine=vectorization_routine)
-    t_featurize = TFeaturize(t_vectorize, routine=Routine(do_compute=True, do_save=False, do_load=False, do_plot=True))
+    featurization_specification = PresetFeaturizationSpecifications(vectorization_specification.vectorization_type).get()
+    t_featurize = TFeaturize(t_vectorize, featurization_specification=featurization_specification,
+                             routine=Routine(do_compute=True, do_save=False, do_load=False, do_plot=False))
     mph_features = t_featurize.computed
 
     return {**{'filenum': file_num,
@@ -66,20 +68,25 @@ def parallel_compute(cell_types_files, data_base_dir, output_base_dir,
 
 if __name__ == '__main__':
 
-    do_parallel = False
+    do_parallel = True
     njobs = 20
 
     base_dir = Path(__file__).resolve().parents[2]
 
-    data_base_dir = base_dir / 'data' / 'examples'
-    cell_types_files = RBCFiles(data_base_dir).examples
-    output_base_dir = base_dir / 'outputs' / 'examples'
-    features_dir = base_dir / 'features' / 'examples'
+    # data_base_dir = base_dir / 'data' / 'examples'
+    # cell_types_files = RBCFiles(data_base_dir).examples
+    # output_base_dir = base_dir / 'outputs' / 'examples'
+    # features_dir = base_dir / 'features' / 'examples'
 
     # data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
-    # cell_types_files = RBCFiles(data_base_dir).training
-    # output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
-    # features_dir = base_dir / 'features' / 'training'
+    # cell_types_files = RBCFiles(data_base_dir).other_examples
+    # output_base_dir = base_dir / 'outputs' / 'other_examples'
+    # features_dir = base_dir / 'features' / 'other_examples'
+
+    data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
+    cell_types_files = RBCFiles(data_base_dir).training
+    output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
+    features_dir = base_dir / 'features' / 'training'
 
     mph_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=False)
     vectorization_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=False)
@@ -95,9 +102,9 @@ if __name__ == '__main__':
                 print(filtration_specification.name())
                 degrees = [0, 1, 2]
                 if distance_filtration == 'geodesic':
-                    mph_specification = TMPHSpecification(degrees=degrees, quantize=True, r_bin_size=.5, c_bin_size=.5)
+                    mph_specification = TMPHSpecification(degrees=degrees, quantize=True, r_bin_size=.5, c_bin_size=.5, compute_targets='none')
                 elif distance_filtration == 'euclidean':
-                    mph_specification = TMPHSpecification(degrees=degrees)
+                    mph_specification = TMPHSpecification(degrees=degrees, compute_targets='none')
 
                 vectorization_specification = PresetVectorizationSpecifications('landscapes').get(curvature_type=curvature_type, distance_filtration=distance_filtration)
 

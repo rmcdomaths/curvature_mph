@@ -17,6 +17,15 @@ class RBCFiles(object):
 
         self.examples = {cell_type: [f'{str(number).zfill(6)}' for number in examples[cell_type]] for cell_type in examples.keys()}
 
+        other_examples = {
+            "A_cell_clusters": [604, 605],
+            "B_keratocytes": [673, 674],
+            "C_knizocytes": [704, 705],
+            "D_multilobate_cells": [727, 728],
+            "E_acanthocytes": [739, 740],
+        }
+        self.other_examples = {cell_type: [f'{str(number).zfill(6)}' for number in other_examples[cell_type]] for cell_type in other_examples.keys()}
+
         training = {cell_type: sorted(
             [obj_file_name.split('.')[0] for obj_file_name in os.listdir(data_dir / cell_type) if obj_file_name[-4:] == '.obj']) for
                             cell_type in os.listdir(data_dir) if cell_type in examples.keys()}

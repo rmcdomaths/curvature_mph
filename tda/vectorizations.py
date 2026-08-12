@@ -3,6 +3,8 @@ import multipers as mp
 from pathlib import Path
 from constants.functions import get_box
 from constants.functions import do_routine
+from constants.functions import mid_anchor
+from constants.specifications import PLOT_RBC_CURVATURE_RANGES, PLOT_RBC_GEODESIC_DISTANCE_RANGES
 from matplotlib import pyplot as plt
 
 from constants.todo import LRtoImplement
@@ -81,6 +83,36 @@ class TVectorize(object):
             f"-{format_value(vectorization_spec.curvature_range[1])}"
             f"_degrees-{degrees}"
         )
+
+    def _get_zoomed_lims(self, xlim, ylim):
+        """
+        Crop the plot view down to the "true"/informative data range from
+        PLOT_RBC_CURVATURE_RANGES / PLOT_RBC_GEODESIC_DISTANCE_RANGES, rather than
+        the full (padded) box the landscape was computed over -- falling back to
+        the full box wherever no preset is available for this curvature type /
+        distance filtration. Does not change `xlim`/`ylim` used as the imshow
+        `extent`, only the axis view limits, so the data-to-pixel mapping stays
+        correct while cropping out the uninformative margin.
+        """
+        filtration_spec = self.t_mph.t_filtration.filtration_specification
+        curvature_type = filtration_spec.curvature_type
+
+        if curvature_type in PLOT_RBC_CURVATURE_RANGES:
+            scaled_curvature_range = tuple(
+                v * filtration_spec.scale_curvature for v in PLOT_RBC_CURVATURE_RANGES[curvature_type]
+            )
+            zoom_box = get_box(
+                distance_range=xlim,
+                curvature_range=scaled_curvature_range,
+                curvature_filtration=filtration_spec.curvature_filtration,
+            )
+            ylim = [zoom_box[0][1], zoom_box[1][1]]
+
+        if filtration_spec.distance_filtration == 'geodesic' and curvature_type in PLOT_RBC_GEODESIC_DISTANCE_RANGES:
+            d_lo, d_hi = PLOT_RBC_GEODESIC_DISTANCE_RANGES[curvature_type]
+            xlim = [d_lo * filtration_spec.scale_points, d_hi * filtration_spec.scale_points]
+
+        return xlim, ylim
 
     def compute(self):
 
@@ -309,7 +341,7 @@ class TVectorize(object):
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')
 
 
-    def plot(self, computed, axes=None, max_levels=10):
+    def plot(self, computed, axes=None, max_levels=10, add_title=False, save_and_close=False):
 
         if self.vectorization_specification.vectorization_type == 'landscapes':
 
@@ -320,8 +352,13 @@ class TVectorize(object):
             nrows = len(landscape_params.degrees)
             ncols = min(max_levels, int(np.max(landscape_params.max_levels)))
             box = self._get_box()
-            xlim = [box[0][0], box[1][0]]
-            ylim = [box[0][1], box[1][1]]
+            full_xlim = [box[0][0], box[1][0]]
+            full_ylim = [box[0][1], box[1][1]]
+            # view_xlim/view_ylim crop the visible axes to the informative data
+            # range; full_xlim/full_ylim stay on the actual computed box for the
+            # imshow extent below, since the landscape array spans that full box
+            view_xlim, view_ylim = self._get_zoomed_lims(full_xlim, full_ylim)
+            standalone_figure = axes is None
             if axes is None:
                 # Create a large figure; share axes to enforce same lims
                 fig, axes = plt.subplots(
@@ -332,19 +369,16 @@ class TVectorize(object):
                     sharey=True,
                     constrained_layout=True
                 )
+                axes = np.asarray(axes).reshape(nrows, ncols)
             else:
-                fig = axes.get_figure()
+                # axes may be a bare Axes, a plain nested list (e.g. built from a
+                # caller's own GridSpec), or an ndarray -- reshape to (nrows, ncols)
+                # up front so both fig-lookup and axes[di, li] indexing below work
+                # regardless of what the caller passed in.
+                axes = np.array(axes, dtype=object).reshape(nrows, ncols)
+                fig = axes.flat[0].get_figure()
 
-
-            # Normalize axes array shapes for nrows/ncols == 1 cases
-            if nrows == 1 and ncols == 1:
-                axes = np.array([[axes]])
-            elif nrows == 1:
-                axes = axes[np.newaxis, :]
-            elif ncols == 1:
-                axes = axes[:, np.newaxis]
-
-            vmax = (xlim[1] - xlim[0]) / 5
+            vmax = (full_xlim[1] - full_xlim[0]) / 5
 
             for di, degree in enumerate(landscape_params.degrees):
                 for li in range(ncols):
@@ -356,38 +390,68 @@ class TVectorize(object):
                     im = axes[di, li].imshow(
                         landscape.T,  # transpose because otherwise it is incorrectly swapped for some reason
                         origin='lower',
-                        extent=(xlim[0], xlim[1], ylim[0], ylim[1]),
+                        extent=(full_xlim[0], full_xlim[1], full_ylim[0], full_ylim[1]),
                         aspect='auto',
                         cmap="viridis",
                         vmin=0,
                         vmax=vmax
                     )
 
-                    axes[di, li].set_xlim(*xlim)
-                    axes[di, li].set_ylim(*ylim)
+                    axes[di, li].set_xlim(*view_xlim)
+                    axes[di, li].set_ylim(*view_ylim)
+
+                    # Only show tick labels on the outer edges of the grid (bottom row,
+                    # left column) -- every panel shares the same xlim/ylim, so interior
+                    # tick labels are redundant. Done manually (not via label_outer())
+                    # since the "Degree" label below lives on the right column, not the
+                    # conventional left one that label_outer() assumes.
+                    if di != nrows - 1:
+                        axes[di, li].tick_params(labelbottom=False)
+                    if li != 0:
+                        axes[di, li].tick_params(labelleft=False)
 
                     if di == 0:
-                        axes[di, li].set_title(f"Level {li}")
+                        axes[di, li].set_title(f"Level {li}", fontweight='bold')
 
-                    if li == 0:
-                        axes[di, li].set_ylabel(f"Degree {degree}")
+                    if li == ncols - 1:
+                        axes[di, li].yaxis.set_label_position('right')
+                        # rotation=270 (default 90, flipped 180) so it reads sitting
+                        # against the right-hand wall of the plot instead of upside down.
+                        axes[di, li].set_ylabel(f"Degree {degree}", fontweight='bold', rotation=270, labelpad=12)
 
-            fig.supylabel("Curvature")
-            fig.supxlabel("Radius")
+            # supylabel/supxlabel are figure-wide, so only add them when this call
+            # made its own standalone figure -- not when axes were handed in from a
+            # caller's own (possibly shared) figure. When embedded, add "Radius"/
+            # "Curvature" instead, anchored to a single axis (mid of the bottom row /
+            # left column) so they only affect this grid, not the whole shared figure.
+            if standalone_figure:
+                fig.supylabel("Curvature")
+                fig.supxlabel("Radius")
+            else:
+                idx, is_center = mid_anchor(ncols)
+                bottom_ax = axes[nrows - 1, idx]
+                bottom_ax.text(0.5 if is_center else 1.0, -0.25, 'Radius', transform=bottom_ax.transAxes,
+                               ha='center', va='top', fontsize=11)
 
-            # One shared colorbar for the whole grid
-            cbar = fig.colorbar(im, ax=axes.ravel().tolist(), fraction=0.025, pad=0.02)
+                idx, is_center = mid_anchor(nrows)
+                left_ax = axes[idx, 0]
+                left_ax.text(-0.25, 0.5 if is_center else 0.0, 'Curvature', transform=left_ax.transAxes,
+                             ha='right', va='center', rotation=90, fontsize=11)
+
+            # One shared colorbar for the whole grid. pad is larger than the matplotlib
+            # default so it clears the right-hand "Degree" labels instead of overlapping them.
+            cbar = fig.colorbar(im, ax=axes.ravel().tolist(), fraction=0.025, pad=0.12)
             cbar.set_label("Landscape value (λ_k)")
 
-            title = (f"{self.t_mph.t_filtration.t_bio_data.file_num}_{self.t_mph.t_filtration.filtration_specification.name()}")
+            if add_title:
+                title = f"{self.t_mph.t_filtration.t_bio_data.file_num}_{self.t_mph.t_filtration.filtration_specification.name()}"
+                fig.suptitle(title)
 
-            fig.suptitle(title)
-
-            save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self._vectorization_filename("mpl")}.png'
-
-            fig.savefig(save_path, dpi=300)
-            print("Landscape plot saved")
-            plt.close(fig)
+            if save_and_close:
+                save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self._vectorization_filename("mpl")}.png'
+                fig.savefig(save_path, dpi=300)
+                print("Landscape plot saved")
+                plt.close(fig)
 
             return axes
 
@@ -406,6 +470,7 @@ class TVectorize(object):
             box = self._get_box()
             xlim = [box[0][0], box[1][0]]
             ylim = [box[0][1], box[1][1]]
+            standalone_figure = axes is None
 
             if axes is None:
                 fig, axes = plt.subplots(
@@ -415,11 +480,13 @@ class TVectorize(object):
                     sharey=True,
                     constrained_layout=True
                 )
+                axes = np.asarray(axes).reshape(ncols)
             else:
-                fig = axes.get_figure()
-
-            if ncols == 1:
-                axes = np.array([axes])
+                # axes may be a bare Axes, a plain list, or an ndarray -- reshape to
+                # (ncols,) up front so both fig-lookup and axes[di] indexing below
+                # work regardless of what the caller passed in.
+                axes = np.array(axes, dtype=object).reshape(ncols)
+                fig = axes.flat[0].get_figure()
 
             im = None
             for di, degree in enumerate(hilbert_params.degrees):
@@ -441,19 +508,22 @@ class TVectorize(object):
                 axes[di].set_ylim(*ylim)
                 axes[di].set_ylabel(f"Degree {degree}")
 
-            fig.supylabel("Curvature")
-            fig.supxlabel("Radius")
+            if standalone_figure:
+                fig.supylabel("Curvature")
+                fig.supxlabel("Radius")
 
             cbar = fig.colorbar(im, ax=axes.ravel().tolist(), fraction=0.025, pad=0.02)
             cbar.set_label("Hilbert value")
 
-            title = (f"{self.t_mph.t_filtration.t_bio_data.file_num}_{self.t_mph.t_filtration.filtration_specification.name()}")
-            fig.suptitle(title)
+            if add_title:
+                title = f"{self.t_mph.t_filtration.t_bio_data.file_num}_{self.t_mph.t_filtration.filtration_specification.name()}"
+                fig.suptitle(title)
 
-            save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self._vectorization_filename("hm")}_vmax-{int(plot_vmax)}.png'
-            fig.savefig(save_path, dpi=300)
-            print("Hilbert matrix plot saved")
-            plt.close(fig)
+            if save_and_close:
+                save_path = self.t_mph.t_filtration.t_bio_data.save_dir / f'{self._vectorization_filename("hm")}_vmax-{int(plot_vmax)}.png'
+                fig.savefig(save_path, dpi=300)
+                print("Hilbert matrix plot saved")
+                plt.close(fig)
 
             return axes
 
