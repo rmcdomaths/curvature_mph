@@ -5,7 +5,6 @@ from __future__ import annotations
 # %% Setup
 
 import json
-import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -24,22 +23,17 @@ ROOT = Path(__file__).resolve().parents[1]
 if not __package__ and str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from constants.ds_hilbert_decay import PAPER_HILBERT_DECAY_CONFIGURATION
-from constants.ds_paths import (
+from constants.ds.hilbert_decay_config import (
+    PAPER_HILBERT_DECAY_CONFIGURATION,
+)
+from constants.ds.paths import (
     DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR,
     DS_HILBERT_DECAY_SWEEP_ROOT,
-    hilbert_decay_sweep_directory,
-    validated_sweep_name,
 )
 
 
-SWEEP_NAME = validated_sweep_name(
-    os.environ.get("HILBERT_DECAY_SWEEP_NAME", "default")
-)
-INPUT_DIR = hilbert_decay_sweep_directory(
-    DS_HILBERT_DECAY_SWEEP_ROOT,
-    SWEEP_NAME,
-)
+SWEEP_NAME = "default"
+INPUT_DIR = DS_HILBERT_DECAY_SWEEP_ROOT / SWEEP_NAME
 OUTPUT_DIR = DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR / SWEEP_NAME
 TABLE_DIR = OUTPUT_DIR / "tables"
 FIGURE_DIR = OUTPUT_DIR / "figures"

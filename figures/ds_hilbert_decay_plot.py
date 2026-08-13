@@ -25,8 +25,10 @@ if not __package__:
     if str(repository_root) not in sys.path:
         sys.path.insert(0, str(repository_root))
 
-from constants.ds_hilbert_decay import PAPER_HILBERT_DECAY_CONFIGURATION
-from constants.ds_paths import (
+from constants.ds.hilbert_decay_config import (
+    PAPER_HILBERT_DECAY_CONFIGURATION,
+)
+from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_EDGE_LENGTH_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
@@ -46,7 +48,6 @@ from scripts.ds.hilbert_decay import (
 )
 from scripts.ds.precompute_minimal_presentations import (
     minimal_presentation_directory,
-    validated_principal_radius,
 )
 from scripts.ds.precompute_edge_length_percentiles import (
     determine_distance_range_from_edge_length_percentiles,
@@ -459,7 +460,6 @@ def generate_multi_dendrite_publication_plot(
     """Plot three paired bifiltration slices and degree-0 Hilbert decays."""
     selected_file_nums = _validated_file_nums(file_nums)
     hilbert_resolution = _validated_hilbert_resolution(hilbert_resolution)
-    principal_radius = validated_principal_radius(principal_radius)
     edge_length_percentiles_dir = Path(edge_length_percentiles_dir)
     curvature_percentiles_dir = Path(curvature_percentiles_dir)
     if min_distance is None:
