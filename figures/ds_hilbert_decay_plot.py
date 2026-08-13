@@ -26,6 +26,11 @@ if not __package__:
         sys.path.insert(0, str(repository_root))
 
 from constants.ds_hilbert_decay import PAPER_HILBERT_DECAY_CONFIGURATION
+from constants.ds_paths import (
+    DS_CURVATURE_PERCENTILES_DIR,
+    DS_EDGE_LENGTH_PERCENTILES_DIR,
+    DS_MINIMAL_PRESENTATIONS_ROOT,
+)
 from constants.specifications import (
     PresetFiltrationSpecifications,
     Routine,
@@ -39,11 +44,11 @@ from scripts.ds.hilbert_decay import (
     estimate_spine_count_from_hilbert_matrix,
     hilbert_decay,
 )
-from scripts.ds.compute_minimal_presentations import (
+from scripts.ds.precompute_minimal_presentations import (
     minimal_presentation_directory,
     validated_principal_radius,
 )
-from scripts.ds.edge_length_percentiles import (
+from scripts.ds.precompute_edge_length_percentiles import (
     determine_distance_range_from_edge_length_percentiles,
 )
 from tda.filtrations import TFiltration
@@ -57,12 +62,8 @@ HILBERT_DEGREE = 0
 DEFAULT_HILBERT_RESOLUTION = (
     PAPER_HILBERT_DECAY_CONFIGURATION.hilbert_resolution
 )
-DEFAULT_EDGE_LENGTH_PERCENTILES_DIR = (
-    Path(__file__).resolve().parents[1] / "scripts" / "ds" / "edge_length_percentiles"
-)
-DEFAULT_CURVATURE_PERCENTILES_DIR = (
-    Path(__file__).resolve().parents[1] / "scripts" / "ds" / "curvature_percentiles"
-)
+DEFAULT_EDGE_LENGTH_PERCENTILES_DIR = DS_EDGE_LENGTH_PERCENTILES_DIR
+DEFAULT_CURVATURE_PERCENTILES_DIR = DS_CURVATURE_PERCENTILES_DIR
 HILBERT_DECAY_LINE_COLOR = "#6f879d"
 HILBERT_DECAY_MARKER_COLOR = "#173a5e"
 HUMAN_ANNOTATION_COLOR = "#d97706"
@@ -913,14 +914,11 @@ def generate_multi_dendrite_publication_plot(
 
 
 def main() -> None:
-    """Generate the publication figure using the parameters below."""
+    """Generate the publication figure using the hyperparameters below."""
     analysis_dir = Path(__file__).resolve().parent
-    repository_root = analysis_dir.parent
-
     #data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
     data_dir = Path("/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
-    parameter_summary_dir = repository_root / "scripts" / "ds"
-    minimal_presentation_root = repository_root / "scripts" / "ds" / "outputs"
+    minimal_presentation_root = DS_MINIMAL_PRESENTATIONS_ROOT
     publication_save_dir = analysis_dir / "publication"
     file_nums = ("d014", "d009", "d000")
     configuration = PAPER_HILBERT_DECAY_CONFIGURATION
@@ -956,10 +954,8 @@ def main() -> None:
         max_distance=max_distance,
         lower_curvature_percentile=lower_curvature_percentile,
         upper_curvature_percentile=upper_curvature_percentile,
-        edge_length_percentiles_dir=(
-            parameter_summary_dir / "edge_length_percentiles"
-        ),
-        curvature_percentiles_dir=parameter_summary_dir / "curvature_percentiles",
+        edge_length_percentiles_dir=DS_EDGE_LENGTH_PERCENTILES_DIR,
+        curvature_percentiles_dir=DS_CURVATURE_PERCENTILES_DIR,
         hilbert_resolution=hilbert_resolution,
         slice_radius=slice_radius,
         slice_curvature=slice_curvature,

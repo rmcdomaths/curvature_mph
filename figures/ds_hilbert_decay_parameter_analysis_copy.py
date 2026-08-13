@@ -1,10 +1,11 @@
-"""Reproduce dendritic-spine parameter-comparison tables and figures."""
+"""Reproduce dendritic-spine hyperparameter-sweep tables and figures."""
 
 from __future__ import annotations
 
 # %% Setup
 
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -23,10 +24,22 @@ if not __package__ and str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from constants.ds_hilbert_decay import PAPER_HILBERT_DECAY_CONFIGURATION
+from constants.ds_paths import (
+    DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR,
+    DS_HILBERT_DECAY_SWEEP_ROOT,
+    hilbert_decay_sweep_directory,
+    validated_sweep_name,
+)
 
 
-INPUT_DIR = ROOT / "scripts/ds/outputs/hilbert_decay_parameter_comparison"
-OUTPUT_DIR = ROOT / "scripts/ds/outputs/hilbert_decay_parameter_analysis"
+SWEEP_NAME = validated_sweep_name(
+    os.environ.get("HILBERT_DECAY_SWEEP_NAME", "default")
+)
+INPUT_DIR = hilbert_decay_sweep_directory(
+    DS_HILBERT_DECAY_SWEEP_ROOT,
+    SWEEP_NAME,
+)
+OUTPUT_DIR = DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR / SWEEP_NAME
 TABLE_DIR = OUTPUT_DIR / "tables"
 FIGURE_DIR = OUTPUT_DIR / "figures"
 TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -67,16 +80,16 @@ STYLE = {
 
 # %% Load data and average across dendrites
 
-metrics = pd.read_csv(INPUT_DIR / "hilbert_decay_parameter_comparison_metrics.csv")
+metrics = pd.read_csv(INPUT_DIR / "per_dendrite_metrics.csv")
 if metrics.duplicated(["file_num", "configuration"]).any():
     raise ValueError("Duplicate dendrite-configuration rows found.")
 
 metrics["absolute_signed_bias"] = metrics["signed_bias"].abs()
-parameter_values = metrics.drop_duplicates("configuration").set_index(
+hyperparameter_values = metrics.drop_duplicates("configuration").set_index(
     "configuration"
 )
 score_means = metrics.groupby("configuration")[list(SCORES)].mean()
-configuration_means = parameter_values.join(
+configuration_means = hyperparameter_values.join(
     score_means,
     rsuffix="_mean",
 ).reset_index()
@@ -145,7 +158,7 @@ for score, score_label in PAPER_METRICS.items():
         best_settings.append(best)
         print(f"\n{score_label}: {distance} {curvature}")
         print(best.drop(columns=["metric", "distance_filtration", "curvature_type"]).to_string(index=False))
-best_parameter_settings = pd.concat(best_settings, ignore_index=True)
+best_hyperparameter_settings = pd.concat(best_settings, ignore_index=True)
 
 
 # %% Matched filtration and curvature contrasts
@@ -368,7 +381,7 @@ paper_numbers = {
 }
 
 tables = {
-    "best_parameter_settings.csv": best_parameter_settings,
+    "best_hyperparameter_settings.csv": best_hyperparameter_settings,
     "configuration_means.csv": configuration_means,
     "distance_contrasts.csv": distance_contrasts,
     "distance_contrast_summary.csv": distance_summary,

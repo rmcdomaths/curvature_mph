@@ -1,7 +1,8 @@
-"""Compare degree-0 Hilbert decays with human dendritic-spine counts."""
+"""Run a Hilbert-decay hyperparameter sweep against human spine counts."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import platform
@@ -15,6 +16,13 @@ import pandas as pd
 
 from constants.data_file_information import DSFiles
 from constants.ds_hilbert_decay import PRINCIPAL_RADII_BY_MESH
+from constants.ds_paths import (
+    DS_CURVATURE_PERCENTILES_DIR,
+    DS_HILBERT_DECAY_SWEEP_ROOT,
+    DS_MINIMAL_PRESENTATIONS_ROOT,
+    hilbert_decay_sweep_directory,
+    validated_sweep_name,
+)
 from constants.specifications import (
     PresetFiltrationSpecifications,
     Routine,
@@ -22,7 +30,7 @@ from constants.specifications import (
     TMPHSpecification,
 )
 from preprocess.bio_data import TDS
-from scripts.ds.compute_minimal_presentations import (
+from scripts.ds.precompute_minimal_presentations import (
     CURVATURE_TYPES,
     DISTANCE_FILTRATIONS,
     MESH_TYPES,
@@ -42,14 +50,14 @@ CURVATURE_FILTRATION_BY_TYPE = {
     "mean": "superlevel",
     "gaussian_prod": "superlevel",
 }
-MINIMAL_PRESENTATION_PARAMETERS = (
+MINIMAL_PRESENTATION_HYPERPARAMETERS = (
     "distance_filtration",
     "curvature_type",
     "curvature_filtration",
     "mesh_type",
     "principal_radius",
 )
-RANGE_SELECTION_PARAMETERS = (
+RANGE_SELECTION_HYPERPARAMETERS = (
     "min_dist",
     "max_dist",
     "lower_percentile",
@@ -95,20 +103,23 @@ def _load_human_spine_counts(
     return {file_num: tuple(values) for file_num, values in counts.items()}
 
 
-def compute_and_save_hilbert_decay_parameter_comparison(
+def compute_and_save_hilbert_decay_hyperparameter_sweep(
     *,
     data_dir: str | Path,
     minimal_presentation_root: str | Path,
     output_dir: str | Path,
     file_nums: Sequence[str],
-    parameter_choices: Sequence[Mapping[str, object]],
+    hyperparameter_configurations: Sequence[Mapping[str, object]],
+    sweep_name: str | None = None,
     hilbert_resolution: tuple[int, int] = (100, 100),
     overwrite: bool = False,
 ) -> dict[str, object]:
-    """Compute per-dendrite Hilbert-decay parameter-comparison metrics."""
+    """Compute per-dendrite metrics for a Hilbert-decay hyperparameter sweep."""
     data_dir = Path(data_dir).expanduser()
     minimal_presentation_root = Path(minimal_presentation_root).expanduser()
     output_dir = Path(output_dir).expanduser()
+    if sweep_name is not None:
+        sweep_name = validated_sweep_name(sweep_name)
     file_nums = tuple(str(file_num) for file_num in file_nums)
     if not file_nums or len(set(file_nums)) != len(file_nums):
         raise ValueError("file_nums must be nonempty and contain no duplicates")
@@ -122,15 +133,15 @@ def compute_and_save_hilbert_decay_parameter_comparison(
     if not isinstance(overwrite, bool):
         raise ValueError("overwrite must be True or False")
 
-    metrics_path = output_dir / "hilbert_decay_parameter_comparison_metrics.csv"
-    metadata_path = output_dir / "hilbert_decay_parameter_comparison_metadata.json"
+    metrics_path = output_dir / "per_dendrite_metrics.csv"
+    metadata_path = output_dir / "metadata.json"
     if not overwrite:
         existing_paths = [
             path for path in (metrics_path, metadata_path) if path.exists()
         ]
         if existing_paths:
             raise FileExistsError(
-                "Parameter-comparison output already exists; set overwrite=True "
+                "Hyperparameter-sweep output already exists; set overwrite=True "
                 f"to replace it: {existing_paths[0]}"
             )
 
@@ -153,27 +164,30 @@ def compute_and_save_hilbert_decay_parameter_comparison(
         quantize=False,
     )
     grouped_choices = {}
-    for choice in parameter_choices:
-        key = tuple(choice[parameter] for parameter in MINIMAL_PRESENTATION_PARAMETERS)
-        grouped_choices.setdefault(key, []).append(choice)
+    for configuration in hyperparameter_configurations:
+        key = tuple(
+            configuration[hyperparameter]
+            for hyperparameter in MINIMAL_PRESENTATION_HYPERPARAMETERS
+        )
+        grouped_choices.setdefault(key, []).append(configuration)
 
     rows = []
     processed_count = 0
-    total_comparisons = len(parameter_choices) * len(file_nums)
+    total_comparisons = len(hyperparameter_configurations) * len(file_nums)
     for key, range_choices in grouped_choices.items():
-        minimal_presentation_parameters = dict(
-            zip(MINIMAL_PRESENTATION_PARAMETERS, key)
+        minimal_presentation_hyperparameters = dict(
+            zip(MINIMAL_PRESENTATION_HYPERPARAMETERS, key)
         )
         presentation_dir = minimal_presentation_directory(
             minimal_presentation_root,
-            **minimal_presentation_parameters,
+            **minimal_presentation_hyperparameters,
         )
         filtration_specification = PresetFiltrationSpecifications(
-            distance_filtration=minimal_presentation_parameters[
+            distance_filtration=minimal_presentation_hyperparameters[
                 "distance_filtration"
             ],
-            curvature_type=minimal_presentation_parameters["curvature_type"],
-            curvature_filtration=minimal_presentation_parameters[
+            curvature_type=minimal_presentation_hyperparameters["curvature_type"],
+            curvature_filtration=minimal_presentation_hyperparameters[
                 "curvature_filtration"
             ],
         ).get(data_type="DS")
@@ -183,8 +197,8 @@ def compute_and_save_hilbert_decay_parameter_comparison(
                 file_num=file_num,
                 data_dir=data_dir,
                 save_dir=presentation_dir,
-                mesh_type=minimal_presentation_parameters["mesh_type"],
-                principal_radius=minimal_presentation_parameters[
+                mesh_type=minimal_presentation_hyperparameters["mesh_type"],
+                principal_radius=minimal_presentation_hyperparameters[
                     "principal_radius"
                 ],
                 load_obj=False,
@@ -208,13 +222,13 @@ def compute_and_save_hilbert_decay_parameter_comparison(
                     f"homological degree {HILBERT_DEGREE}"
                 )
 
-            for choice in range_choices:
+            for configuration in range_choices:
                 vectorization = TVectorize(
                     t_mph=mph,
                     vectorization_specification=THilbertMatrixSpecification(
                         degrees=[HILBERT_DEGREE],
-                        distance_range=choice["distance_range"],
-                        curvature_range=choice["curvature_range"],
+                        distance_range=configuration["distance_range"],
+                        curvature_range=configuration["curvature_range"],
                         resolution=hilbert_resolution,
                     ),
                     routine=compute,
@@ -226,16 +240,16 @@ def compute_and_save_hilbert_decay_parameter_comparison(
                 rows.append(
                     {
                         "file_num": file_num,
-                        "configuration": choice["configuration"],
-                        **minimal_presentation_parameters,
+                        "configuration": configuration["configuration"],
+                        **minimal_presentation_hyperparameters,
                         **{
-                            parameter: choice[parameter]
-                            for parameter in RANGE_SELECTION_PARAMETERS
+                            hyperparameter: configuration[hyperparameter]
+                            for hyperparameter in RANGE_SELECTION_HYPERPARAMETERS
                         },
-                        "distance_min": choice["distance_range"][0],
-                        "distance_max": choice["distance_range"][1],
-                        "curvature_min": choice["curvature_range"][0],
-                        "curvature_max": choice["curvature_range"][1],
+                        "distance_min": configuration["distance_range"][0],
+                        "distance_max": configuration["distance_range"][1],
+                        "curvature_min": configuration["curvature_range"][0],
+                        "curvature_max": configuration["curvature_range"][1],
                         "hilbert_resolution_distance": hilbert_resolution[0],
                         "hilbert_resolution_curvature": hilbert_resolution[1],
                         **{
@@ -259,6 +273,7 @@ def compute_and_save_hilbert_decay_parameter_comparison(
     metrics = pd.DataFrame(rows)
     metadata = {
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "sweep_name": sweep_name,
         "data_dir": str(data_dir),
         "minimal_presentation_root": str(minimal_presentation_root),
         "output_dir": str(output_dir),
@@ -267,7 +282,7 @@ def compute_and_save_hilbert_decay_parameter_comparison(
             str(data_dir / f"spine_head_analysis.trial_{trial}.csv")
             for trial in ANNOTATION_TRIALS
         ],
-        "parameter_choices": list(parameter_choices),
+        "hyperparameter_configurations": list(hyperparameter_configurations),
         "hilbert_degree": HILBERT_DEGREE,
         "hilbert_resolution": list(hilbert_resolution),
         "metrics_path": str(metrics_path),
@@ -290,13 +305,26 @@ def compute_and_save_hilbert_decay_parameter_comparison(
     }
 
 
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--sweep-name",
+        default="default",
+        help=(
+            "Output subdirectory name under the Hilbert-decay sweep root "
+            "(default: %(default)s)."
+        ),
+    )
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
     from preprocess.curvature_percentiles import TCurvaturePercentiles
 
-    script_dir = Path(__file__).resolve().parent
-    #data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
-    data_dir = Path("/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
-    minimal_presentation_root = script_dir / "outputs"
+    args = _parse_args()
+    sweep_name = validated_sweep_name(args.sweep_name)
+    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    minimal_presentation_root = DS_MINIMAL_PRESENTATIONS_ROOT
     min_dist_values = [0.2, 0.25, 0.3, 0.35]
     max_dist_values = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2]
     distance_ranges = [
@@ -306,11 +334,11 @@ if __name__ == "__main__":
         if min_dist < max_dist
     ]
     lower_percentiles = [82.5, 85, 87.5]
-    upper_percentiles = [97, 97.5, 98, 98.5, 99,99.5]
-    parameter_choices = []
+    upper_percentiles = [97, 97.5, 98, 98.5, 99, 99.5]
+    hyperparameter_configurations = []
     overwrite = True
 
-    curvature_percentiles_dir = script_dir / "curvature_percentiles"
+    curvature_percentiles_dir = DS_CURVATURE_PERCENTILES_DIR
     curvature_percentiles_by_mesh_and_radius = {}
     load_percentiles = Routine(
         do_compute=False,
@@ -354,7 +382,7 @@ if __name__ == "__main__":
                         for min_dist, max_dist in distance_ranges:
                             distance_range = (min_dist, max_dist)
                             for distance_filtration in DISTANCE_FILTRATIONS:
-                                parameter_choices.append(
+                                hyperparameter_configurations.append(
                                     {
                                         "configuration": (
                                             f"distance-{distance_filtration}_"
@@ -379,13 +407,17 @@ if __name__ == "__main__":
                                     }
                                 )
 
-    result = compute_and_save_hilbert_decay_parameter_comparison(
+    result = compute_and_save_hilbert_decay_hyperparameter_sweep(
         data_dir=data_dir,
         minimal_presentation_root=minimal_presentation_root,
-        output_dir=minimal_presentation_root / "hilbert_decay_parameter_comparison",
+        output_dir=hilbert_decay_sweep_directory(
+            DS_HILBERT_DECAY_SWEEP_ROOT,
+            sweep_name,
+        ),
         file_nums=DSFiles.LARGE_FILE_NUMS,
-        parameter_choices=parameter_choices,
+        hyperparameter_configurations=hyperparameter_configurations,
+        sweep_name=sweep_name,
         overwrite=overwrite,
     )
-    print(f"Saved parameter-comparison metrics: {result['metrics_path']}")
-    print(f"Saved parameter-comparison metadata: {result['metadata_path']}")
+    print(f"Saved hyperparameter-sweep metrics: {result['metrics_path']}")
+    print(f"Saved hyperparameter-sweep metadata: {result['metadata_path']}")

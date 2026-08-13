@@ -9,13 +9,14 @@ import numpy as np
 
 from constants.data_file_information import DSFiles
 from constants.ds_hilbert_decay import PRINCIPAL_RADII_BY_MESH
+from constants.ds_paths import DS_CURVATURE_PERCENTILES_DIR
 from constants.specifications import Routine
 from preprocess.curvature_percentiles import TDSCurvaturePercentiles
 
 
 if __name__ == "__main__":
     data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
-    output_dir = Path(__file__).resolve().parent / "curvature_percentiles"
+    output_dir = DS_CURVATURE_PERCENTILES_DIR
     compute_and_save = Routine(
         do_compute=True,
         do_save=True,
@@ -41,4 +42,3 @@ if __name__ == "__main__":
                 routine=compute_and_save,
                 percentiles=np.arange(0.25, 100.25, 0.25),
             )
-

@@ -1,7 +1,7 @@
 """Compute degree-0 dendritic-spine minimal presentations.
 
 Run from the repository root with
-``python -m scripts.ds.compute_minimal_presentations`` after setting
+``python -m scripts.ds.precompute_minimal_presentations`` after setting
 ``DENDRITIC_SPINE_DATA_DIR
 """
 
@@ -18,6 +18,7 @@ from constants.specifications import (
 )
 from constants.data_file_information import DSFiles
 from constants.ds_hilbert_decay import PRINCIPAL_RADII_BY_MESH
+from constants.ds_paths import DS_MINIMAL_PRESENTATIONS_ROOT
 from preprocess.bio_data import TDS
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
@@ -77,7 +78,7 @@ if __name__ == "__main__":
     if not data_dir.is_dir():
         raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
 
-    output_root = Path(__file__).resolve().parent / "outputs"
+    output_root = DS_MINIMAL_PRESENTATIONS_ROOT
 
 
     file_nums = DSFiles.LARGE_FILE_NUMS

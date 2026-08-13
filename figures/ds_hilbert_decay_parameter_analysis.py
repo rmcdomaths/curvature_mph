@@ -1,10 +1,11 @@
-"""Reproduce dendritic-spine parameter-sensitivity tables and figures."""
+"""Reproduce dendritic-spine hyperparameter-sensitivity tables and figures."""
 
 from __future__ import annotations
 
 # %% Setup
 
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -24,10 +25,22 @@ if not __package__ and str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from constants.ds_hilbert_decay import PAPER_HILBERT_DECAY_CONFIGURATION
+from constants.ds_paths import (
+    DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR,
+    DS_HILBERT_DECAY_SWEEP_ROOT,
+    hilbert_decay_sweep_directory,
+    validated_sweep_name,
+)
 
 
-INPUT_DIR = ROOT / "scripts/ds/outputs/hilbert_decay_parameter_comparison"
-OUTPUT_DIR = ROOT / "scripts/ds/outputs/hilbert_decay_parameter_analysis"
+SWEEP_NAME = validated_sweep_name(
+    os.environ.get("HILBERT_DECAY_SWEEP_NAME", "default")
+)
+INPUT_DIR = hilbert_decay_sweep_directory(
+    DS_HILBERT_DECAY_SWEEP_ROOT,
+    SWEEP_NAME,
+)
+OUTPUT_DIR = DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR / SWEEP_NAME
 TABLE_DIR = OUTPUT_DIR / "tables"
 FIGURE_DIR = OUTPUT_DIR / "figures"
 TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -80,8 +93,8 @@ STYLE = {
 
 # %% Load and validate configuration-level scores
 
-metrics_path = INPUT_DIR / "hilbert_decay_parameter_comparison_metrics.csv"
-metadata_path = INPUT_DIR / "hilbert_decay_parameter_comparison_metadata.json"
+metrics_path = INPUT_DIR / "per_dendrite_metrics.csv"
+metadata_path = INPUT_DIR / "metadata.json"
 metrics = pd.read_csv(metrics_path)
 if metrics.duplicated(["file_num", "configuration"]).any():
     raise ValueError("Duplicate dendrite-configuration rows found.")
@@ -99,7 +112,9 @@ configuration_means = metrics.groupby(
     sort=False,
 )[list(SCORES)].mean()
 if configuration_means["configuration"].duplicated().any():
-    raise ValueError("Configuration names do not identify unique parameter settings.")
+    raise ValueError(
+        "Configuration names do not identify unique hyperparameter settings."
+    )
 
 levels = {
     parameter: sorted(configuration_means[parameter].drop_duplicates().tolist())
@@ -228,7 +243,7 @@ if len(fixed_method_counts) != expected_method_count or not (
     and fixed_method_counts["dendrite_count"].eq(len(dendrite_ids)).all()
 ):
     raise ValueError(
-        "The fixed paper parameters must identify one complete configuration "
+        "The paper hyperparameters must identify one complete configuration "
         "for every distance-curvature method."
     )
 fixed_method_bias_by_dendrite["bias_direction"] = np.select(
@@ -362,7 +377,7 @@ def matched_profile_contrasts(
     reference: str,
     comparisons: list[str],
 ) -> pd.DataFrame:
-    """Compare core profiles after matching all noncontrasted parameters."""
+    """Compare core profiles after matching all noncontrasted hyperparameters."""
     frames = []
     reference_data = data.loc[data[parameter] == reference].set_index(index)
     for comparison in comparisons:
@@ -682,7 +697,7 @@ candidate_table = candidate_table[
 ]
 
 
-# %% Parameter grid and reference table
+# %% Hyperparameter grid and reference table
 
 def display_value(value: object) -> str:
     if isinstance(value, (list, tuple, dict)):
@@ -698,7 +713,7 @@ principal_radii_by_mesh = {
     )
     for mesh in mesh_types
 }
-parameter_grid_and_reference = pd.DataFrame(
+hyperparameter_grid_and_reference = pd.DataFrame(
     [
         {
             "parameter": "distance_filtration",
@@ -811,12 +826,12 @@ fixed_method_error_regression = pd.DataFrame(
 ).sort_values(["metric", "distance_filtration", "curvature_type"])
 
 appendix_tables = {
-    "parameter_grid_and_reference.csv": parameter_grid_and_reference,
+    "hyperparameter_grid_and_reference.csv": hyperparameter_grid_and_reference,
     "method_family_summary.csv": method_family_summary,
     "curvature_range_summary.csv": curvature_range_summary,
     "candidate_configurations.csv": candidate_table,
     "paper_configuration_bias_summary.csv": selected_bias_summary,
-    "fixed_parameter_method_bias_summary.csv": fixed_method_bias_summary,
+    "reference_hyperparameter_method_bias_summary.csv": fixed_method_bias_summary,
 }
 supporting_tables = {
     "configuration_means.csv": configuration_means,
@@ -826,8 +841,8 @@ supporting_tables = {
     "mesh_radius_profiles.csv": mesh_radius_profiles,
     "distance_range_surfaces.csv": distance_surface_table,
     "paper_configuration_bias_by_dendrite.csv": selected_bias_by_dendrite,
-    "fixed_parameter_method_bias_by_dendrite.csv": fixed_method_bias_plot_data,
-    "fixed_parameter_error_regression.csv": fixed_method_error_regression,
+    "reference_hyperparameter_method_bias_by_dendrite.csv": fixed_method_bias_plot_data,
+    "reference_hyperparameter_error_regression.csv": fixed_method_error_regression,
 }
 for name, table in {**appendix_tables, **supporting_tables}.items():
     table.to_csv(TABLE_DIR / name, index=False)
@@ -873,10 +888,10 @@ paper_numbers = {
     "reference_configuration": asdict(reference_configuration),
     "reference_scores": reference_scores,
     "paper_configuration_bias": selected_bias_numbers,
-    "fixed_parameter_method_bias_summary": json.loads(
+    "reference_hyperparameter_method_bias_summary": json.loads(
         fixed_method_bias_summary.to_json(orient="records")
     ),
-    "fixed_parameter_error_regression": json.loads(
+    "reference_hyperparameter_error_regression": json.loads(
         fixed_method_error_regression.to_json(orient="records")
     ),
     "range_candidate_count_per_core": range_candidate_count,
@@ -1132,7 +1147,10 @@ with plt.rc_context(STYLE):
         "Signed bias (spines)\n"
         r"$\leftarrow$ Undercounting     Overcounting $\rightarrow$"
     )
-figure_paths += save(figure, "fixed_parameter_distance_curvature_signed_bias_grid")
+figure_paths += save(
+    figure,
+    "reference_hyperparameter_distance_curvature_signed_bias_grid",
+)
 
 
 with plt.rc_context(STYLE):
@@ -1382,14 +1400,14 @@ figure_paths += save(
         "Squared L2 error",
         independent_y_by_distance=True,
     ),
-    "fixed_parameter_squared_l2_by_human_count_grid",
+    "reference_hyperparameter_squared_l2_by_human_count_grid",
 )
 figure_paths += save(
     plot_error_by_human_count_grid(
         "l1_distance",
         "L1 error",
     ),
-    "fixed_parameter_l1_by_human_count_grid",
+    "reference_hyperparameter_l1_by_human_count_grid",
 )
 
 summary_colors = {
@@ -1846,6 +1864,7 @@ figure_paths += save(figure, "curvature_percentile_surfaces")
 analysis_metadata = {
     "input_metrics": str(metrics_path),
     "input_metadata": str(metadata_path),
+    "sweep_name": SWEEP_NAME,
     "dendrite_ids": list(dendrite_ids),
     "dendrite_count": len(dendrite_ids),
     "configuration_count": len(configuration_means),
@@ -1868,7 +1887,7 @@ analysis_metadata = {
     "aggregation": {
         "configuration_scores": "Mean metric across the same dendrite set.",
         "paper_configuration_bias": "Dendrite-level signed biases for the fixed paper configuration.",
-        "fixed_parameter_method_bias": "Dendrite-level signed biases for each distance-curvature method with all other parameters fixed to the paper values.",
+        "reference_hyperparameter_method_bias": "Dendrite-level signed biases for each distance-curvature method with all other hyperparameters fixed to the paper configuration.",
         "all_settings": "Mean across all admissible range configurations within a core specification.",
         "best_10": "Mean metrics for the 10 configurations selected by lowest mean squared L2 within a core specification.",
     },

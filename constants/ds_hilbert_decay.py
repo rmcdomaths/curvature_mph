@@ -12,7 +12,7 @@ PRINCIPAL_RADII_BY_MESH = {
 
 @dataclass
 class DSHilbertDecayConfiguration:
-    """Scientific parameters for one degree-0 Hilbert-decay configuration."""
+    """Scientific hyperparameters for one degree-0 Hilbert-decay configuration."""
 
     distance_filtration: Literal["euclidean", "geodesic"]
     mesh_type: Literal["original", "smooth", "smooth_resized"]
