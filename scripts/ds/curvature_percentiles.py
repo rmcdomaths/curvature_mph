@@ -1,3 +1,5 @@
+"""Compute and save curvature percentiles for the dendrite cohort."""
+
 from __future__ import annotations
 
 import os
@@ -11,8 +13,7 @@ from constants.specifications import Routine
 from preprocess.curvature_percentiles import TDSCurvaturePercentiles
 
 
-def main() -> None:
-    """Compute and save curvature percentiles for the dendrite cohort."""
+if __name__ == "__main__":
     data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
     output_dir = Path(__file__).resolve().parent / "curvature_percentiles"
     compute_and_save = Routine(
@@ -41,6 +42,3 @@ def main() -> None:
                 percentiles=np.arange(0.25, 100.25, 0.25),
             )
 
-
-if __name__ == "__main__":
-    main()

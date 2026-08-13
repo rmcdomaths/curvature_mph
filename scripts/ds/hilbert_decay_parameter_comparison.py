@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import pickle
 import platform
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
@@ -16,18 +15,23 @@ import pandas as pd
 
 from constants.data_file_information import DSFiles
 from constants.ds_hilbert_decay import PRINCIPAL_RADII_BY_MESH
+from constants.specifications import (
+    PresetFiltrationSpecifications,
+    Routine,
+    THilbertMatrixSpecification,
+    TMPHSpecification,
+)
+from preprocess.bio_data import TDS
 from scripts.ds.compute_minimal_presentations import (
     CURVATURE_TYPES,
     DISTANCE_FILTRATIONS,
     MESH_TYPES,
     minimal_presentation_directory,
-    validated_principal_radius,
 )
 from scripts.ds.hilbert_decay import hilbert_decay_metrics
-from tda.vectorizations import (
-    compute_hilbert_signed_measure,
-    integrate_hilbert_signed_measure,
-)
+from tda.filtrations import TFiltration
+from tda.mph import TMPH
+from tda.vectorizations import TVectorize
 
 
 HILBERT_DEGREE = 0
@@ -51,112 +55,6 @@ RANGE_SELECTION_PARAMETERS = (
     "lower_percentile",
     "upper_percentile",
 )
-PARAMETER_CHOICE_KEYS = {
-    "name",
-    *MINIMAL_PRESENTATION_PARAMETERS,
-    *RANGE_SELECTION_PARAMETERS,
-    "distance_range",
-    "curvature_range",
-}
-
-PRINCIPAL_RADII_BY_MESH = {
-    "original": range(12, 20),
-    "smooth": range(12, 20),
-    "smooth_resized": range(2, 9),
-}
-
-def _validated_range(values: object, *, name: str) -> tuple[float, float]:
-    try:
-        lower, upper = values
-    except (TypeError, ValueError) as error:
-        raise ValueError(f"{name} must contain exactly two values") from error
-    lower, upper = float(lower), float(upper)
-    if not np.isfinite(lower) or not np.isfinite(upper) or upper <= lower:
-        raise ValueError(f"{name} must contain finite values with lower < upper")
-    return lower, upper
-
-
-def _validated_resolution(resolution: tuple[int, int]) -> tuple[int, int]:
-    if len(resolution) != 2:
-        raise ValueError("hilbert_resolution must contain exactly two values")
-    values = tuple(int(value) for value in resolution)
-    if any(value <= 0 for value in values) or any(
-        float(original) != value for original, value in zip(resolution, values)
-    ):
-        raise ValueError("hilbert_resolution values must be positive integers")
-    return values
-
-
-def _validated_parameter_choices(
-    parameter_choices: Sequence[Mapping[str, object]],
-) -> tuple[dict[str, object], ...]:
-    choices = []
-    names = set()
-    for parameter_choice in parameter_choices:
-        choice = dict(parameter_choice)
-        missing = PARAMETER_CHOICE_KEYS - choice.keys()
-        unexpected = choice.keys() - PARAMETER_CHOICE_KEYS
-        if missing or unexpected:
-            raise ValueError(
-                "Each parameter choice must contain exactly "
-                f"{sorted(PARAMETER_CHOICE_KEYS)}; missing={sorted(missing)}, "
-                f"unexpected={sorted(unexpected)}"
-            )
-
-        choice["name"] = str(choice["name"])
-        if not choice["name"] or choice["name"] in names:
-            raise ValueError("Parameter-choice names must be nonempty and unique")
-        names.add(choice["name"])
-
-        for parameter in MINIMAL_PRESENTATION_PARAMETERS[:-1]:
-            choice[parameter] = str(choice[parameter])
-        choice["principal_radius"] = validated_principal_radius(
-            choice["principal_radius"]
-        )
-        for parameter in RANGE_SELECTION_PARAMETERS:
-            choice[parameter] = float(choice[parameter])
-            if not np.isfinite(choice[parameter]):
-                raise ValueError(f"{parameter} must be finite")
-        if choice["min_dist"] < 0:
-            raise ValueError("min_dist must be nonnegative")
-        if choice["max_dist"] <= 0:
-            raise ValueError("max_dist must be positive")
-        if choice["min_dist"] >= choice["max_dist"]:
-            raise ValueError("min_dist must be strictly smaller than max_dist")
-        if not 0 <= choice["lower_percentile"] < choice["upper_percentile"] <= 100:
-            raise ValueError(
-                "lower_percentile and upper_percentile must satisfy "
-                "0 <= lower < upper <= 100"
-            )
-        choice["distance_range"] = _validated_range(
-            choice["distance_range"],
-            name="distance_range",
-        )
-        if not np.allclose(
-            choice["distance_range"],
-            (choice["min_dist"], choice["max_dist"]),
-            rtol=0,
-            atol=0,
-        ):
-            raise ValueError(
-                "distance_range must equal the selected (min_dist, max_dist)"
-            )
-        choice["curvature_range"] = _validated_range(
-            choice["curvature_range"],
-            name="curvature_range",
-        )
-        minimal_presentation_directory(
-            Path("."),
-            **{
-                parameter: choice[parameter]
-                for parameter in MINIMAL_PRESENTATION_PARAMETERS
-            },
-        )
-        choices.append(choice)
-
-    if not choices:
-        raise ValueError("parameter_choices must contain at least one choice")
-    return tuple(choices)
 
 
 def _load_human_spine_counts(
@@ -197,21 +95,6 @@ def _load_human_spine_counts(
     return {file_num: tuple(values) for file_num, values in counts.items()}
 
 
-def _load_degree_zero_minimal_presentation(path: Path) -> object:
-    if not path.is_file():
-        raise FileNotFoundError(f"Minimal presentation not found: {path}")
-    with path.open("rb") as file:
-        minimal_presentations = pickle.load(file)
-    if not isinstance(minimal_presentations, Mapping) or HILBERT_DEGREE not in (
-        minimal_presentations
-    ):
-        raise ValueError(
-            f"Minimal presentation {path} does not contain homological degree "
-            f"{HILBERT_DEGREE}"
-        )
-    return minimal_presentations[HILBERT_DEGREE]
-
-
 def compute_and_save_hilbert_decay_parameter_comparison(
     *,
     data_dir: str | Path,
@@ -239,8 +122,6 @@ def compute_and_save_hilbert_decay_parameter_comparison(
     if not isinstance(overwrite, bool):
         raise ValueError("overwrite must be True or False")
 
-    choices = _validated_parameter_choices(parameter_choices)
-    hilbert_resolution = _validated_resolution(hilbert_resolution)
     metrics_path = output_dir / "hilbert_decay_parameter_comparison_metrics.csv"
     metadata_path = output_dir / "hilbert_decay_parameter_comparison_metadata.json"
     if not overwrite:
@@ -254,14 +135,31 @@ def compute_and_save_hilbert_decay_parameter_comparison(
             )
 
     human_spine_counts = _load_human_spine_counts(data_dir, file_nums)
+    load = Routine(
+        do_compute=False,
+        do_save=False,
+        do_load=True,
+        do_plot=False,
+    )
+    compute = Routine(
+        do_compute=True,
+        do_save=False,
+        do_load=False,
+        do_plot=False,
+    )
+    mph_specification = TMPHSpecification(
+        degrees=[HILBERT_DEGREE],
+        compute_targets="minpres",
+        quantize=False,
+    )
     grouped_choices = {}
-    for choice in choices:
+    for choice in parameter_choices:
         key = tuple(choice[parameter] for parameter in MINIMAL_PRESENTATION_PARAMETERS)
         grouped_choices.setdefault(key, []).append(choice)
 
     rows = []
     processed_count = 0
-    total_comparisons = len(choices) * len(file_nums)
+    total_comparisons = len(parameter_choices) * len(file_nums)
     for key, range_choices in grouped_choices.items():
         minimal_presentation_parameters = dict(
             zip(MINIMAL_PRESENTATION_PARAMETERS, key)
@@ -270,28 +168,65 @@ def compute_and_save_hilbert_decay_parameter_comparison(
             minimal_presentation_root,
             **minimal_presentation_parameters,
         )
+        filtration_specification = PresetFiltrationSpecifications(
+            distance_filtration=minimal_presentation_parameters[
+                "distance_filtration"
+            ],
+            curvature_type=minimal_presentation_parameters["curvature_type"],
+            curvature_filtration=minimal_presentation_parameters[
+                "curvature_filtration"
+            ],
+        ).get(data_type="DS")
         for file_num in file_nums:
             presentation_path = presentation_dir / f"{file_num}_minpres.pkl"
-            minimal_presentation = _load_degree_zero_minimal_presentation(
-                presentation_path
+            tds = TDS(
+                file_num=file_num,
+                data_dir=data_dir,
+                save_dir=presentation_dir,
+                mesh_type=minimal_presentation_parameters["mesh_type"],
+                principal_radius=minimal_presentation_parameters[
+                    "principal_radius"
+                ],
+                load_obj=False,
+                load_spine_counts=False,
             )
-            signed_measure = compute_hilbert_signed_measure(
-                minimal_presentation,
-                HILBERT_DEGREE,
+            filtration = TFiltration(
+                t_bio_data=tds,
+                filtration_specification=filtration_specification,
+                generate_filtration=False,
             )
+            mph = TMPH(
+                t_filtration=filtration,
+                mph_specification=mph_specification,
+                routine=load,
+            )
+            if not isinstance(mph.computed_minpres, Mapping) or (
+                HILBERT_DEGREE not in mph.computed_minpres
+            ):
+                raise ValueError(
+                    f"Minimal presentation {presentation_path} does not contain "
+                    f"homological degree {HILBERT_DEGREE}"
+                )
+
             for choice in range_choices:
-                hilbert_matrix = integrate_hilbert_signed_measure(
-                    signed_measure,
-                    distance_range=choice["distance_range"],
-                    curvature_range=choice["curvature_range"],
-                    curvature_filtration=choice["curvature_filtration"],
-                    resolution=hilbert_resolution,
+                vectorization = TVectorize(
+                    t_mph=mph,
+                    vectorization_specification=THilbertMatrixSpecification(
+                        degrees=[HILBERT_DEGREE],
+                        distance_range=choice["distance_range"],
+                        curvature_range=choice["curvature_range"],
+                        resolution=hilbert_resolution,
+                    ),
+                    routine=compute,
+                )
+                hilbert_matrix = np.asarray(
+                    vectorization.computed[HILBERT_DEGREE]
                 )
                 counts = human_spine_counts[file_num]
                 rows.append(
                     {
                         "file_num": file_num,
-                        "configuration": choice["name"],
+                        "configuration": choice["configuration"],
                         **minimal_presentation_parameters,
                         **{
                             parameter: choice[parameter]
@@ -332,7 +267,7 @@ def compute_and_save_hilbert_decay_parameter_comparison(
             str(data_dir / f"spine_head_analysis.trial_{trial}.csv")
             for trial in ANNOTATION_TRIALS
         ],
-        "parameter_choices": list(choices),
+        "parameter_choices": list(parameter_choices),
         "hilbert_degree": HILBERT_DEGREE,
         "hilbert_resolution": list(hilbert_resolution),
         "metrics_path": str(metrics_path),
@@ -356,7 +291,6 @@ def compute_and_save_hilbert_decay_parameter_comparison(
 
 
 if __name__ == "__main__":
-    from constants.specifications import Routine
     from preprocess.curvature_percentiles import TCurvaturePercentiles
 
     script_dir = Path(__file__).resolve().parent
@@ -422,7 +356,7 @@ if __name__ == "__main__":
                             for distance_filtration in DISTANCE_FILTRATIONS:
                                 parameter_choices.append(
                                     {
-                                        "name": (
+                                        "configuration": (
                                             f"distance-{distance_filtration}_"
                                             f"mesh-{mesh_type}_curvature-"
                                             f"{curvature_type}-{curvature_filtration}_"

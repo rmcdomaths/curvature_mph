@@ -28,12 +28,6 @@ DISTANCE_FILTRATIONS = ("euclidean", "geodesic")
 MESH_TYPES = ("original", "smooth", "smooth_resized")
 
 
-def _validated_choice(value: str, choices: tuple[str, ...], name: str) -> str:
-    value = str(value)
-    if value not in choices:
-        raise ValueError(f"{name} must be one of {choices}; got {value!r}.")
-    return value
-
 
 def _validated_file_nums(file_nums: Sequence[str]) -> tuple[str, ...]:
     if isinstance(file_nums, str):
@@ -76,55 +70,26 @@ def minimal_presentation_directory(
         / f"principal-curvature-radius-{principal_radius}"
     )
 
+if __name__ == "__main__":
 
-def compute_and_save_minimal_presentations(
-    data_dir: str | Path,
-    output_root: str | Path,
-    file_nums: Sequence[str],
-    distance_filtration: str,
-    curvature_type: str,
-    curvature_filtration: str,
-    mesh_type: str,
-    principal_radius: int,
-    overwrite: bool = False,
-) -> tuple[Path, ...]:
-    """Compute and save unquantized degree-0 minimal presentations."""
-
-    file_nums = _validated_file_nums(file_nums)
-    mesh_type = _validated_choice(mesh_type, MESH_TYPES, "mesh_type")
-
-    output_dir = minimal_presentation_directory(
-        output_root,
-        distance_filtration=distance_filtration,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-        mesh_type=mesh_type,
-        principal_radius=principal_radius,
-    )
+    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
     data_dir = Path(data_dir).expanduser()
     if not data_dir.is_dir():
         raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
-    output_paths = tuple(
-        output_dir / f"{file_num}_minpres.pkl" for file_num in file_nums
-    )
-    if not overwrite:
-        existing_paths = [path for path in output_paths if path.exists()]
-        if existing_paths:
-            raise FileExistsError(
-                "Minimal-presentation output already exists; set overwrite=True "
-                f"to replace it: {existing_paths[0]}"
-            )
 
-    filtration_specification = PresetFiltrationSpecifications(
-        distance_filtration=distance_filtration,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-    ).get(data_type="DS")
+    output_root = Path(__file__).resolve().parent / "outputs"
+
+
+    file_nums = DSFiles.LARGE_FILE_NUMS
+    curvature_filtration = "superlevel"
+    overwrite = False
+
     mph_specification = TMPHSpecification(
         degrees=[0],
         compute_targets="minpres",
         quantize=False,
     )
+
     compute_and_save = Routine(
         do_compute=True,
         do_save=True,
@@ -132,58 +97,74 @@ def compute_and_save_minimal_presentations(
         do_plot=False,
     )
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    for file_num in file_nums:
-        tds = TDS(
-            file_num=file_num,
-            data_dir=data_dir,
-            save_dir=output_dir,
-            mesh_type=mesh_type,
-            principal_radius=principal_radius,
-            load_spine_counts=False,
-        )
-        filtration = TFiltration(
-            t_bio_data=tds,
-            filtration_specification=filtration_specification,
-        )
-        TMPH(
-            t_filtration=filtration,
-            mph_specification=mph_specification,
-            routine=compute_and_save,
-        )
+    for mesh_type in MESH_TYPES:
+        for principal_radius in PRINCIPAL_RADII_BY_MESH[mesh_type]:
+            for file_num in file_nums:
+                pending_presentations = []
+                for distance_filtration in DISTANCE_FILTRATIONS:
+                    for curvature_type in CURVATURE_TYPES:
+                        output_dir = minimal_presentation_directory(
+                            output_root,
+                            distance_filtration=distance_filtration,
+                            curvature_type=curvature_type,
+                            curvature_filtration=curvature_filtration,
+                            mesh_type=mesh_type,
+                            principal_radius=principal_radius,
+                        )
+                        output_path = output_dir / f"{file_num}_minpres.pkl"
 
-    return output_paths
+                        if output_path.is_file() and not overwrite:
+                            print(
+                                "Skipped existing minimal presentation: "
+                                f"{output_path}"
+                            )
+                            continue
 
-if __name__ == "__main__":
+                        pending_presentations.append(
+                            (
+                                distance_filtration,
+                                curvature_type,
+                                output_dir,
+                                output_path,
+                            )
+                        )
 
-    #data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
-    data_dir = Path("/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
-    output_root = Path(__file__).resolve().parent / "outputs"
+                if not pending_presentations:
+                    continue
 
+                # Share one curvature computation across all pending
+                # filtration and curvature-type combinations.
+                tds = TDS(
+                    file_num=file_num,
+                    data_dir=data_dir,
+                    save_dir=None,
+                    mesh_type=mesh_type,
+                    principal_radius=principal_radius,
+                    load_spine_counts=False,
+                )
 
-    file_nums = DSFiles.LARGE_FILE_NUMS
-    #distance_filtration = "geodesic"
-    #curvature_type = "gaussian_prod"
-    curvature_filtration = "superlevel"
-    #mesh_type = "smooth_resized"
-    overwrite = False
-
-    for distance_filtration in DISTANCE_FILTRATIONS:
-        for mesh_type in MESH_TYPES:
-            for principal_radius in PRINCIPAL_RADII_BY_MESH[mesh_type]:
-                for curvature_type in CURVATURE_TYPES:
-
-
-                    output_paths = compute_and_save_minimal_presentations(
-                        data_dir=data_dir,
-                        output_root=output_root,
-                        file_nums=DSFiles.LARGE_FILE_NUMS,
+                for (
+                    distance_filtration,
+                    curvature_type,
+                    output_dir,
+                    output_path,
+                ) in pending_presentations:
+                    filtration_specification = PresetFiltrationSpecifications(
                         distance_filtration=distance_filtration,
                         curvature_type=curvature_type,
                         curvature_filtration=curvature_filtration,
-                        mesh_type=mesh_type,
-                        principal_radius=principal_radius,
-                        overwrite=overwrite,
+                    ).get(data_type="DS")
+
+                    output_dir.mkdir(parents=True, exist_ok=True)
+                    tds.save_dir = output_dir
+                    filtration = TFiltration(
+                        t_bio_data=tds,
+                        filtration_specification=filtration_specification,
                     )
-                    for output_path in output_paths:
-                        print(f"Saved minimal presentation: {output_path}")
+                    TMPH(
+                        t_filtration=filtration,
+                        mph_specification=mph_specification,
+                        routine=compute_and_save,
+                    )
+
+                    print(f"Saved minimal presentation: {output_path}")
