@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import platform
@@ -15,13 +14,11 @@ import numpy as np
 import pandas as pd
 
 from constants.data_file_information import DSFiles
-from constants.ds_hilbert_decay import PRINCIPAL_RADII_BY_MESH
-from constants.ds_paths import (
+from constants.ds.hilbert_decay_config import PRINCIPAL_RADII_BY_MESH
+from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_HILBERT_DECAY_SWEEP_ROOT,
     DS_MINIMAL_PRESENTATIONS_ROOT,
-    hilbert_decay_sweep_directory,
-    validated_sweep_name,
 )
 from constants.specifications import (
     PresetFiltrationSpecifications,
@@ -65,44 +62,6 @@ RANGE_SELECTION_HYPERPARAMETERS = (
 )
 
 
-def _load_human_spine_counts(
-    data_dir: Path,
-    file_nums: Sequence[str],
-) -> dict[str, tuple[int, ...]]:
-    counts = {file_num: [] for file_num in file_nums}
-    for trial in ANNOTATION_TRIALS:
-        annotation_path = data_dir / f"spine_head_analysis.trial_{trial}.csv"
-        if not annotation_path.is_file():
-            raise FileNotFoundError(f"Annotation file not found: {annotation_path}")
-
-        annotations = pd.read_csv(annotation_path)
-        missing_columns = {"sy", "exclude"} - set(annotations.columns)
-        if missing_columns:
-            raise ValueError(
-                f"Annotation file {annotation_path} is missing columns "
-                f"{sorted(missing_columns)}"
-            )
-        if annotations["exclude"].isna().any() or not annotations[
-            "exclude"
-        ].isin((True, False)).all():
-            raise ValueError(
-                f"Annotation file {annotation_path} has invalid exclude values"
-            )
-
-        object_ids = annotations["sy"].astype("string").str[:4]
-        available_file_nums = set(object_ids.dropna())
-        for file_num in file_nums:
-            if file_num not in available_file_nums:
-                raise ValueError(
-                    f"Dendrite {file_num} is absent from annotation file "
-                    f"{annotation_path}"
-                )
-            sample_exclusions = annotations.loc[object_ids == file_num, "exclude"]
-            counts[file_num].append(int((~sample_exclusions).sum()))
-
-    return {file_num: tuple(values) for file_num, values in counts.items()}
-
-
 def compute_and_save_hilbert_decay_hyperparameter_sweep(
     *,
     data_dir: str | Path,
@@ -118,8 +77,6 @@ def compute_and_save_hilbert_decay_hyperparameter_sweep(
     data_dir = Path(data_dir).expanduser()
     minimal_presentation_root = Path(minimal_presentation_root).expanduser()
     output_dir = Path(output_dir).expanduser()
-    if sweep_name is not None:
-        sweep_name = validated_sweep_name(sweep_name)
     file_nums = tuple(str(file_num) for file_num in file_nums)
     if not file_nums or len(set(file_nums)) != len(file_nums):
         raise ValueError("file_nums must be nonempty and contain no duplicates")
@@ -145,7 +102,7 @@ def compute_and_save_hilbert_decay_hyperparameter_sweep(
                 f"to replace it: {existing_paths[0]}"
             )
 
-    human_spine_counts = _load_human_spine_counts(data_dir, file_nums)
+    human_spine_counts = {}
     load = Routine(
         do_compute=False,
         do_save=False,
@@ -193,6 +150,7 @@ def compute_and_save_hilbert_decay_hyperparameter_sweep(
         ).get(data_type="DS")
         for file_num in file_nums:
             presentation_path = presentation_dir / f"{file_num}_minpres.pkl"
+            load_spine_counts = file_num not in human_spine_counts
             tds = TDS(
                 file_num=file_num,
                 data_dir=data_dir,
@@ -202,8 +160,10 @@ def compute_and_save_hilbert_decay_hyperparameter_sweep(
                     "principal_radius"
                 ],
                 load_obj=False,
-                load_spine_counts=False,
+                load_spine_counts=load_spine_counts,
             )
+            if load_spine_counts:
+                human_spine_counts[file_num] = tds.spine_counts
             filtration = TFiltration(
                 t_bio_data=tds,
                 filtration_specification=filtration_specification,
@@ -305,24 +265,10 @@ def compute_and_save_hilbert_decay_hyperparameter_sweep(
     }
 
 
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--sweep-name",
-        default="default",
-        help=(
-            "Output subdirectory name under the Hilbert-decay sweep root "
-            "(default: %(default)s)."
-        ),
-    )
-    return parser.parse_args()
-
-
 if __name__ == "__main__":
     from preprocess.curvature_percentiles import TCurvaturePercentiles
 
-    args = _parse_args()
-    sweep_name = validated_sweep_name(args.sweep_name)
+    sweep_name = "sweep1"
     data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
     minimal_presentation_root = DS_MINIMAL_PRESENTATIONS_ROOT
     min_dist_values = [0.2, 0.25, 0.3, 0.35]
@@ -410,10 +356,7 @@ if __name__ == "__main__":
     result = compute_and_save_hilbert_decay_hyperparameter_sweep(
         data_dir=data_dir,
         minimal_presentation_root=minimal_presentation_root,
-        output_dir=hilbert_decay_sweep_directory(
-            DS_HILBERT_DECAY_SWEEP_ROOT,
-            sweep_name,
-        ),
+        output_dir=DS_HILBERT_DECAY_SWEEP_ROOT / sweep_name,
         file_nums=DSFiles.LARGE_FILE_NUMS,
         hyperparameter_configurations=hyperparameter_configurations,
         sweep_name=sweep_name,

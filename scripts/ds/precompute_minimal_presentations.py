@@ -17,8 +17,8 @@ from constants.specifications import (
     TMPHSpecification,
 )
 from constants.data_file_information import DSFiles
-from constants.ds_hilbert_decay import PRINCIPAL_RADII_BY_MESH
-from constants.ds_paths import DS_MINIMAL_PRESENTATIONS_ROOT
+from constants.ds.hilbert_decay_config import PRINCIPAL_RADII_BY_MESH
+from constants.ds.paths import DS_MINIMAL_PRESENTATIONS_ROOT
 from preprocess.bio_data import TDS
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
@@ -27,30 +27,6 @@ CURVATURE_TYPES = ("k1", "k2", "mean", "gaussian_prod")
 CURVATURE_FILTRATIONS = ("sublevel", "superlevel")
 DISTANCE_FILTRATIONS = ("euclidean", "geodesic")
 MESH_TYPES = ("original", "smooth", "smooth_resized")
-
-
-
-def _validated_file_nums(file_nums: Sequence[str]) -> tuple[str, ...]:
-    if isinstance(file_nums, str):
-        raise ValueError("file_nums must be a sequence of dendrite IDs.")
-    selected = tuple(str(file_num) for file_num in file_nums)
-    if not selected:
-        raise ValueError("file_nums must contain at least one dendrite ID.")
-    if len(set(selected)) != len(selected):
-        raise ValueError("file_nums must not contain duplicate dendrite IDs.")
-    invalid = [
-        file_num
-        for file_num in selected
-        if len(file_num) != 4
-        or not file_num.startswith("d")
-        or not file_num[1:].isdigit()
-    ]
-    if invalid:
-        raise ValueError(
-            "Dendrite IDs must have the form 'd000'; "
-            f"got invalid values {invalid}."
-        )
-    return selected
 
 
 def minimal_presentation_directory(
