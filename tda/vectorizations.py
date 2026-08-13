@@ -10,42 +10,6 @@ from matplotlib import pyplot as plt
 from constants.todo import LRtoImplement
 
 
-def compute_hilbert_signed_measure(
-    minimal_presentation: object,
-    degree: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Compute the signed measure of one Hilbert function."""
-    return mp.signed_measure(
-        minimal_presentation,
-        degrees=[degree],
-        invariant="hilbert",
-        grid_strategy="exact",
-    )[0]
-
-
-def integrate_hilbert_signed_measure(
-    signed_measure: tuple[np.ndarray, np.ndarray],
-    distance_range: tuple[float, float],
-    curvature_range: tuple[float, float],
-    curvature_filtration: str,
-    resolution: tuple[int, int],
-) -> np.ndarray:
-    """Integrate a Hilbert signed measure on a distance-curvature grid to obtain Hilbert matrix."""
-    box = get_box(
-        distance_range=distance_range,
-        curvature_range=curvature_range,
-        curvature_filtration=curvature_filtration,
-    )
-    distance_values = np.linspace(box[0][0], box[1][0], resolution[0])
-    curvature_values = np.linspace(box[0][1], box[1][1], resolution[1])
-    return np.asarray(
-        mp.point_measure.integrate_measure(
-            *signed_measure,
-            filtration_grid=[distance_values, curvature_values],
-        )
-    )
-
-
 class TVectorize(object):
 
     def __init__(self, t_mph, vectorization_specification, routine):
@@ -170,17 +134,21 @@ class TVectorize(object):
             for degree in self.vectorization_specification.degrees:
                 if degree not in minpres.keys():
                     raise ValueError(f"Missing minimal presentation for degree {degree}.")
-                minimal_presentation = minpres[degree]
-                signed_measure = compute_hilbert_signed_measure(
-                    minimal_presentation,
-                    degree,
+                signed_measure = self.t_mph.get_signed_measure(
+                    degree=degree,
+                    invariant="hilbert",
+                    grid_strategy="exact",
                 )
-                mph_hilbert_matrix_by_degree[degree] = integrate_hilbert_signed_measure(
-                    signed_measure,
+
+                box = get_box(
                     distance_range=hilbert_specification.distance_range,
                     curvature_range=hilbert_specification.curvature_range,
                     curvature_filtration=curvature_filtration,
-                    resolution=resolution,
+                )
+                distance_values = np.linspace(box[0][0], box[1][0], resolution[0])
+                curvature_values = np.linspace(box[0][1], box[1][1], resolution[1])
+                mph_hilbert_matrix_by_degree[degree] =  np.asarray(
+                    mp.point_measure.integrate_measure(*signed_measure, filtration_grid=[distance_values, curvature_values],)
                 )
 
             return mph_hilbert_matrix_by_degree

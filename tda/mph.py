@@ -11,8 +11,8 @@ class TMPH(object):
 
         self.computed_bimods = None
         self.computed_minpres = None
+        self._signed_measure_cache = {}
         do_routine(self, routine)
-
 
     def compute(self):
 
@@ -39,6 +39,8 @@ class TMPH(object):
 
             self.computed_bimods = bi_modules
             self.computed_minpres = min_pres
+            self._signed_measure_cache = {}
+
             return bi_modules, min_pres
 
         elif self.t_filtration.filtration_specification.distance_filtration == 'geodesic':
@@ -83,6 +85,8 @@ class TMPH(object):
 
             self.computed_bimods = bi_modules
             self.computed_minpres = min_pres
+            self._signed_measure_cache = {}
+
             return bi_modules, min_pres
 
         else:
@@ -126,7 +130,27 @@ class TMPH(object):
 
         self.computed_bimods = bimods
         self.computed_minpres = minpres
+        self._signed_measure_cache = {}
+
         return bimods, minpres
         
     def plot(self, *args, **kwargs):
         return
+
+    def get_signed_measure(self,degree: int,invariant: str = "hilbert",grid_strategy: str = "exact"):
+        """Return a cached signed measure derived from a minimal presentation."""
+        if self.computed_minpres is None:
+            raise ValueError("Cannot compute a signed measure because TMPH has no minimal presentations.")
+        if degree not in self.computed_minpres:
+            raise ValueError(f"Missing minimal presentation for degree {degree}.")
+
+        cache_key = (degree, invariant, grid_strategy)
+        if cache_key not in self._signed_measure_cache:
+            self._signed_measure_cache[cache_key] = mp.signed_measure(
+                self.computed_minpres[degree],
+                degrees=[degree],
+                invariant=invariant,
+                grid_strategy=grid_strategy,
+            )[0]
+
+        return self._signed_measure_cache[cache_key]
