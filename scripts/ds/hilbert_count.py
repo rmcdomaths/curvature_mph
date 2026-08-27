@@ -3,21 +3,21 @@ from collections.abc import Sequence
 import numpy as np
 
 
-def hilbert_decay(
-    hilbert_matrix: np.ndarray,
+def count_survival_function(
+    counts: np.ndarray,
     thresholds: np.ndarray,
 ) -> np.ndarray:
-    """Return the fraction of Hilbert-matrix entries at least each threshold."""
-    matrix = np.asarray(hilbert_matrix)
-    if matrix.size == 0:
-        raise ValueError("hilbert matrix is empty")
+    """Return the fraction of count values at least each threshold."""
+    count_values = np.asarray(counts)
+    if count_values.size == 0:
+        raise ValueError("counts are empty")
 
     thresholds = np.asarray(thresholds)
     if thresholds.ndim != 1:
         raise ValueError("thresholds must be a one-dimensional array")
 
     return np.asarray(
-        [np.mean(matrix >= threshold) for threshold in thresholds],
+        [np.mean(count_values >= threshold) for threshold in thresholds],
         dtype=float,
     )
 
@@ -29,7 +29,7 @@ def hilbert_count_probability_distribution(
 
     Entry ``k`` of the returned array is the fraction of parameter-grid points
     whose Hilbert value is exactly ``k``. Thus, the array sums to one and its
-    survival function is the Hilbert decay curve.
+    tail sums give the Hilbert-count survival function.
     """
     matrix = np.asarray(hilbert_matrix)
     if matrix.size == 0:
@@ -45,11 +45,11 @@ def hilbert_count_probability_distribution(
     return np.bincount(counts).astype(float) / counts.size
 
 
-def hilbert_decay_metrics(
+def hilbert_count_survival_metrics(
     hilbert_matrix: np.ndarray,
     human_spine_counts: Sequence[int],
 ) -> dict[str, float]:
-    """Compare Hilbert and empirical human-count survival curves."""
+    """Compare Hilbert-count and human-count survival functions."""
     matrix = np.asarray(hilbert_matrix)
     counts = np.asarray(human_spine_counts)
 
@@ -72,7 +72,10 @@ def hilbert_decay_metrics(
 
     maximum_threshold = int(max(np.max(matrix), np.max(counts)))
     thresholds = np.arange(1, maximum_threshold + 1, dtype=int)
-    difference = hilbert_decay(matrix, thresholds) - hilbert_decay(counts,thresholds)
+    difference = count_survival_function(
+        matrix,
+        thresholds,
+    ) - count_survival_function(counts, thresholds)
 
     squared_l2_distance = float(np.sum(difference**2))
 

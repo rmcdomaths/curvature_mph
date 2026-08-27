@@ -27,8 +27,8 @@ if not __package__:
     if str(repository_root) not in sys.path:
         sys.path.insert(0, str(repository_root))
 
-from constants.ds.hilbert_decay_config import (
-    PAPER_HILBERT_DECAY_CONFIGURATION,
+from constants.ds.hilbert_count_config import (
+    PAPER_HILBERT_COUNT_CONFIGURATION,
 )
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
@@ -44,10 +44,10 @@ from constants.specifications import (
 from plot.plot_filtrations import plot_mesh_bifiltration_slice
 from preprocess.bio_data import TDS
 from preprocess.curvature_percentiles import TCurvaturePercentiles
-from scripts.ds.hilbert_decay import (
+from scripts.ds.hilbert_count import (
+    count_survival_function,
     estimate_spine_count_from_hilbert_matrix,
     hilbert_count_probability_distribution,
-    hilbert_decay,
 )
 from scripts.ds.precompute_minimal_presentations import (
     minimal_presentation_directory,
@@ -61,15 +61,15 @@ from tda.vectorizations import TVectorize
 
 
 DEFAULT_DENDRITE_FILE_NUMS = ("d001", "d009", "d014")
-DISTANCE_FILTRATION = PAPER_HILBERT_DECAY_CONFIGURATION.distance_filtration
+DISTANCE_FILTRATION = PAPER_HILBERT_COUNT_CONFIGURATION.distance_filtration
 HILBERT_DEGREE = 0
 DEFAULT_HILBERT_RESOLUTION = (
-    PAPER_HILBERT_DECAY_CONFIGURATION.hilbert_resolution
+    PAPER_HILBERT_COUNT_CONFIGURATION.hilbert_resolution
 )
 DEFAULT_EDGE_LENGTH_PERCENTILES_DIR = DS_EDGE_LENGTH_PERCENTILES_DIR
 DEFAULT_CURVATURE_PERCENTILES_DIR = DS_CURVATURE_PERCENTILES_DIR
-HILBERT_DECAY_LINE_COLOR = "#6f879d"
-HILBERT_DECAY_MARKER_COLOR = "#173a5e"
+HILBERT_SURVIVAL_LINE_COLOR = "#6f879d"
+HILBERT_SURVIVAL_MARKER_COLOR = "#173a5e"
 HILBERT_DISTRIBUTION_COLOR = "#6f879d"
 HILBERT_DISTRIBUTION_EDGE_COLOR = "#173a5e"
 HUMAN_ANNOTATION_COLOR = "#d97706"
@@ -78,7 +78,7 @@ HUMAN_ANNOTATION_FILL = "#f6dfc3"
 
 @dataclass(frozen=True)
 class DendriteHilbertData:
-    """Data needed for one bifiltration and Hilbert-decay row."""
+    """Data needed for one bifiltration and Hilbert-count summary row."""
 
     filtration: TFiltration
     minimal_presentation_path: Path
@@ -217,7 +217,7 @@ def _replace_3d_panels_with_rasters(
     return raster_axes
 
 
-def _style_decay_axis(
+def _style_survival_axis(
     ax,
     *,
     max_threshold: int,
@@ -239,7 +239,11 @@ def _style_decay_axis(
     )
     ax.tick_params(axis="x", labelbottom=show_xlabel)
     if show_xlabel:
-        ax.set_xlabel(r"Hilbert threshold", fontsize=7.25, labelpad=2.5)
+        ax.set_xlabel(
+            r"Component-count threshold, $k$",
+            fontsize=7.25,
+            labelpad=2.5,
+        )
     if show_ylabel:
         ax.set_ylabel(
             r"Fraction with $\geq k$ components",
@@ -464,29 +468,32 @@ def generate_multi_dendrite_publication_plot(
     data_dir: str | Path,
     minimal_presentation_root: str | Path,
     file_nums: Sequence[str] = DEFAULT_DENDRITE_FILE_NUMS,
-    mesh_type: str = PAPER_HILBERT_DECAY_CONFIGURATION.mesh_type,
-    curvature_type: str = PAPER_HILBERT_DECAY_CONFIGURATION.curvature_type,
+    mesh_type: str = PAPER_HILBERT_COUNT_CONFIGURATION.mesh_type,
+    curvature_type: str = PAPER_HILBERT_COUNT_CONFIGURATION.curvature_type,
     curvature_filtration: str = (
-        PAPER_HILBERT_DECAY_CONFIGURATION.curvature_filtration
+        PAPER_HILBERT_COUNT_CONFIGURATION.curvature_filtration
     ),
-    principal_radius: int = PAPER_HILBERT_DECAY_CONFIGURATION.principal_radius,
+    principal_radius: int = PAPER_HILBERT_COUNT_CONFIGURATION.principal_radius,
     edge_percentile: float = 95.0,
     edge_length_factor: float = 1.05,
-    min_distance: float | None = PAPER_HILBERT_DECAY_CONFIGURATION.min_dist,
-    max_distance: float = PAPER_HILBERT_DECAY_CONFIGURATION.max_dist,
+    min_distance: float | None = PAPER_HILBERT_COUNT_CONFIGURATION.min_dist,
+    max_distance: float = PAPER_HILBERT_COUNT_CONFIGURATION.max_dist,
     lower_curvature_percentile: float = (
-        PAPER_HILBERT_DECAY_CONFIGURATION.lower_percentile
+        PAPER_HILBERT_COUNT_CONFIGURATION.lower_percentile
     ),
     upper_curvature_percentile: float = (
-        PAPER_HILBERT_DECAY_CONFIGURATION.upper_percentile
+        PAPER_HILBERT_COUNT_CONFIGURATION.upper_percentile
     ),
     edge_length_percentiles_dir: str | Path = DEFAULT_EDGE_LENGTH_PERCENTILES_DIR,
     curvature_percentiles_dir: str | Path = DEFAULT_CURVATURE_PERCENTILES_DIR,
     hilbert_resolution: tuple[int, int] = DEFAULT_HILBERT_RESOLUTION,
     slice_radius: float = 0.4,
     slice_curvature: float = 20.0,
-    decay_max_threshold: int = 40,
-    count_representation: Literal["decay", "probability_distribution"] = "decay",
+    survival_max_threshold: int = 40,
+    count_representation: Literal[
+        "survival_function",
+        "probability_distribution",
+    ] = "survival_function",
     hilbert_spine_estimate_percentage: float | None = None,
     view: tuple[float, float] = (18.0, -72.0),
     views: Mapping[str, tuple[float, float]] | None = None,
@@ -509,7 +516,7 @@ def generate_multi_dendrite_publication_plot(
     show: bool = False,
     close: bool = True,
 ) -> dict[str, object]:
-    """Plot bifiltration slices with Hilbert decay or count distributions."""
+    """Plot bifiltration slices with Hilbert-count survival or mass functions."""
     selected_file_nums = _validated_file_nums(file_nums)
     hilbert_resolution = _validated_hilbert_resolution(hilbert_resolution)
     edge_length_percentiles_dir = Path(edge_length_percentiles_dir)
@@ -551,12 +558,12 @@ def generate_multi_dendrite_publication_plot(
     )
     distance_range = _validated_range(distance_range, name="distance_range")
     curvature_range = _validated_range(curvature_range, name="curvature_range")
-    decay_max_threshold = int(decay_max_threshold)
-    if decay_max_threshold < 1:
-        raise ValueError("decay_max_threshold must be a positive integer.")
-    if count_representation not in {"decay", "probability_distribution"}:
+    survival_max_threshold = int(survival_max_threshold)
+    if survival_max_threshold < 1:
+        raise ValueError("survival_max_threshold must be a positive integer.")
+    if count_representation not in {"survival_function", "probability_distribution"}:
         raise ValueError(
-            "count_representation must be 'decay' or 'probability_distribution'."
+            "count_representation must be 'survival_function' or 'probability_distribution'."
         )
     if (
         hilbert_spine_estimate_percentage is not None
@@ -613,8 +620,8 @@ def generate_multi_dendrite_publication_plot(
         for sample in loaded
     ]
     displayed_count_max = (
-        decay_max_threshold
-        if count_representation == "decay"
+        survival_max_threshold
+        if count_representation == "survival_function"
         else max(
             max(distribution.size - 1 for distribution in count_distributions),
             max(
@@ -652,22 +659,22 @@ def generate_multi_dendrite_publication_plot(
         )
 
         mesh_axes = []
-        decay_axes = []
+        count_axes = []
         results = []
-        decay_reference_axis = None
+        count_reference_axis = None
 
         for row, (file_num, loaded_sample, count_distribution) in enumerate(
             zip(selected_file_nums, loaded, count_distributions, strict=True)
         ):
             mesh_ax = figure.add_subplot(grid[row, 0], projection="3d")
-            if decay_reference_axis is None:
-                decay_ax = figure.add_subplot(grid[row, 1])
-                decay_reference_axis = decay_ax
+            if count_reference_axis is None:
+                count_ax = figure.add_subplot(grid[row, 1])
+                count_reference_axis = count_ax
             else:
-                decay_ax = figure.add_subplot(
+                count_ax = figure.add_subplot(
                     grid[row, 1],
-                    sharex=decay_reference_axis,
-                    sharey=decay_reference_axis,
+                    sharex=count_reference_axis,
+                    sharey=count_reference_axis,
                 )
 
             sample_view = _resolved_view(file_num, view, views)
@@ -690,21 +697,24 @@ def generate_multi_dendrite_publication_plot(
                 box_zoom=mesh_base_zoom,
             )
 
-            if count_representation == "decay":
-                thresholds = np.arange(1, decay_max_threshold + 1, dtype=int)
-                decay = hilbert_decay(loaded_sample.hilbert_matrix, thresholds)
-                decay_ax.plot(
+            if count_representation == "survival_function":
+                thresholds = np.arange(1, survival_max_threshold + 1, dtype=int)
+                survival = count_survival_function(
+                    loaded_sample.hilbert_matrix,
                     thresholds,
-                    decay,
-                    color=HILBERT_DECAY_LINE_COLOR,
+                )
+                count_ax.plot(
+                    thresholds,
+                    survival,
+                    color=HILBERT_SURVIVAL_LINE_COLOR,
                     linewidth=1.3,
                     zorder=5,
                 )
-                decay_ax.scatter(
+                count_ax.scatter(
                     thresholds,
-                    decay,
+                    survival,
                     s=2.5,
-                    color=HILBERT_DECAY_MARKER_COLOR,
+                    color=HILBERT_SURVIVAL_MARKER_COLOR,
                     edgecolors="none",
                     zorder=6,
                 )
@@ -712,7 +722,7 @@ def generate_multi_dendrite_publication_plot(
                 displayed_counts = np.arange(
                     min(count_distribution.size, displayed_count_max + 1)
                 )
-                decay_ax.bar(
+                count_ax.bar(
                     displayed_counts,
                     count_distribution[displayed_counts],
                     width=0.8,
@@ -725,7 +735,7 @@ def generate_multi_dendrite_publication_plot(
             human_spine_counts = tuple(
                 int(count) for count in loaded_sample.tds.spine_counts
             )
-            _plot_human_annotation_region(decay_ax, human_spine_counts)
+            _plot_human_annotation_region(count_ax, human_spine_counts)
 
             hilbert_spine_estimate = None
             if hilbert_spine_estimate_percentage is not None:
@@ -733,7 +743,7 @@ def generate_multi_dendrite_publication_plot(
                     loaded_sample.hilbert_matrix,
                     hilbert_spine_estimate_percentage,
                 )
-                decay_ax.axvline(
+                count_ax.axvline(
                     hilbert_spine_estimate,
                     color="0.1",
                     linestyle=":",
@@ -741,23 +751,23 @@ def generate_multi_dendrite_publication_plot(
                     zorder=1,
                 )
 
-            if count_representation == "decay":
-                _style_decay_axis(
-                    decay_ax,
-                    max_threshold=decay_max_threshold,
+            if count_representation == "survival_function":
+                _style_survival_axis(
+                    count_ax,
+                    max_threshold=survival_max_threshold,
                     show_xlabel=row == len(selected_file_nums) - 1,
                     show_ylabel=row == len(selected_file_nums) // 2,
                 )
             else:
                 _style_probability_axis(
-                    decay_ax,
+                    count_ax,
                     max_count=displayed_count_max,
                     max_probability=displayed_max_probability,
                     show_xlabel=row == len(selected_file_nums) - 1,
                     show_ylabel=row == 1,
                 )
             mesh_axes.append(mesh_ax)
-            decay_axes.append(decay_ax)
+            count_axes.append(count_ax)
             results.append(
                 {
                     "file_num": file_num,
@@ -798,7 +808,7 @@ def generate_multi_dendrite_publication_plot(
 
         title_y = 0.965
         mesh_position = mesh_axes[0].get_position()
-        decay_position = decay_axes[0].get_position()
+        count_position = count_axes[0].get_position()
         figure.text(
             (mesh_position.x0 + mesh_position.x1) / 2,
             title_y,
@@ -809,11 +819,11 @@ def generate_multi_dendrite_publication_plot(
             fontweight="semibold",
         )
         figure.text(
-            (decay_position.x0 + decay_position.x1) / 2,
+            (count_position.x0 + count_position.x1) / 2,
             title_y,
             (
-                "Hilbert decay"
-                if count_representation == "decay"
+                "Hilbert-count survival function"
+                if count_representation == "survival_function"
                 else "Hilbert count distribution"
             ),
             ha="center",
@@ -822,7 +832,7 @@ def generate_multi_dendrite_publication_plot(
             fontweight="semibold",
         )
         figure.canvas.draw()
-        xlabel_bounds = decay_axes[-1].xaxis.label.get_window_extent(
+        xlabel_bounds = count_axes[-1].xaxis.label.get_window_extent(
             renderer=figure.canvas.get_renderer()
         )
         xlabel_center_y = figure.transFigure.inverted().transform(
@@ -851,10 +861,10 @@ def generate_multi_dendrite_publication_plot(
             fontsize=filtration_annotation_fontsize,
             color="0.12",
         )
-        for row, decay_ax in enumerate(decay_axes):
+        for row, count_ax in enumerate(count_axes):
             figure.text(
                 0.018,
-                decay_ax.get_position().y1,
+                count_ax.get_position().y1,
                 f"({chr(ord('a') + row)})",
                 ha="left",
                 va="top",
@@ -866,15 +876,15 @@ def generate_multi_dendrite_publication_plot(
             Line2D(
                 [0],
                 [0],
-                color=HILBERT_DECAY_LINE_COLOR,
+                color=HILBERT_SURVIVAL_LINE_COLOR,
                 linewidth=0.9,
                 marker="o",
                 markersize=2.0,
-                markerfacecolor=HILBERT_DECAY_MARKER_COLOR,
+                markerfacecolor=HILBERT_SURVIVAL_MARKER_COLOR,
                 markeredgewidth=0,
-                label="Hilbert decay",
+                label="Hilbert-count survival function",
             )
-            if count_representation == "decay"
+            if count_representation == "survival_function"
             else Patch(
                 facecolor=HILBERT_DISTRIBUTION_COLOR,
                 edgecolor=HILBERT_DISTRIBUTION_EDGE_COLOR,
@@ -904,7 +914,7 @@ def generate_multi_dendrite_publication_plot(
                     label="Hilbert-derived estimate",
                 )
             )
-        decay_axes[0].legend(
+        count_axes[0].legend(
             handles=legend_handles,
             loc="upper right",
             fontsize=5.75,
@@ -923,8 +933,8 @@ def generate_multi_dendrite_publication_plot(
     filename_stem = "_".join(
         (
             (
-                "multi-dendrite-hilbert-decay"
-                if count_representation == "decay"
+                "multi-dendrite-hilbert-count-survival"
+                if count_representation == "survival_function"
                 else "multi-dendrite-hilbert-count-distribution"
             ),
             f"samples-{'-'.join(selected_file_nums)}",
@@ -936,8 +946,8 @@ def generate_multi_dendrite_publication_plot(
             f"degree-{HILBERT_DEGREE}",
             f"hilbert-resolution-{hilbert_resolution[0]}x{hilbert_resolution[1]}",
             (
-                f"decay-max-{decay_max_threshold}"
-                if count_representation == "decay"
+                f"survival-max-{survival_max_threshold}"
+                if count_representation == "survival_function"
                 else f"count-max-{displayed_count_max}"
             ),
             f"estimate-pct-{estimate_token}",
@@ -950,8 +960,8 @@ def generate_multi_dendrite_publication_plot(
     filtration_specification = loaded[0].filtration.filtration_specification
     provenance = {
         "figure": (
-            "multi_dendrite_hilbert_decay"
-            if count_representation == "decay"
+            "multi_dendrite_hilbert_count_survival"
+            if count_representation == "survival_function"
             else "multi_dendrite_hilbert_count_distribution"
         ),
         "count_representation": count_representation,
@@ -978,7 +988,7 @@ def generate_multi_dendrite_publication_plot(
         "slice_radius": slice_radius,
         "slice_curvature": slice_curvature,
         "hilbert_degree": HILBERT_DEGREE,
-        "decay_max_threshold": decay_max_threshold,
+        "survival_max_threshold": survival_max_threshold,
         "displayed_count_max": displayed_count_max,
         "probability_measure": "uniform_over_hilbert_matrix_grid_entries",
         "hilbert_count_probability_distributions": {
@@ -1056,7 +1066,7 @@ def main() -> None:
     minimal_presentation_root = DS_MINIMAL_PRESENTATIONS_ROOT
     publication_save_dir = analysis_dir / "publication"
     file_nums = ("d014", "d009", "d000")
-    configuration = PAPER_HILBERT_DECAY_CONFIGURATION
+    configuration = PAPER_HILBERT_COUNT_CONFIGURATION
     mesh_type = configuration.mesh_type
     curvature_type = configuration.curvature_type
     curvature_filtration = configuration.curvature_filtration
@@ -1070,7 +1080,7 @@ def main() -> None:
     hilbert_resolution = configuration.hilbert_resolution
     slice_radius = 0.4
     slice_curvature = 20.0
-    decay_max_threshold = 83
+    survival_max_threshold = 83
     count_representation = "probability_distribution"
     hilbert_spine_estimate_percentage = None
     view = (18.0, -72.0)
@@ -1095,7 +1105,7 @@ def main() -> None:
         hilbert_resolution=hilbert_resolution,
         slice_radius=slice_radius,
         slice_curvature=slice_curvature,
-        decay_max_threshold=decay_max_threshold,
+        survival_max_threshold=survival_max_threshold,
         count_representation=count_representation,
         hilbert_spine_estimate_percentage=hilbert_spine_estimate_percentage,
         view=view,

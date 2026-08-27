@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from constants.data_file_information import DSFiles
-from constants.ds.hilbert_decay_config import PRINCIPAL_RADII_BY_MESH
+from constants.ds.hilbert_count_config import PRINCIPAL_RADII_BY_MESH
 from constants.ds.paths import DS_CURVATURE_PERCENTILES_DIR
 from constants.specifications import Routine
 from preprocess.curvature_percentiles import TDSCurvaturePercentiles

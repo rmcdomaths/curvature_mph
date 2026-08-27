@@ -23,18 +23,18 @@ ROOT = Path(__file__).resolve().parents[1]
 if not __package__ and str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from constants.ds.hilbert_decay_config import (
-    PAPER_HILBERT_DECAY_CONFIGURATION,
+from constants.ds.hilbert_count_config import (
+    PAPER_HILBERT_COUNT_CONFIGURATION,
 )
 from constants.ds.paths import (
-    DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR,
-    DS_HILBERT_DECAY_SWEEP_ROOT,
+    DS_HILBERT_COUNT_SURVIVAL_SWEEP_ANALYSIS_DIR,
+    DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT,
 )
 
 
 SWEEP_NAME = "sweep3"
-INPUT_DIR = DS_HILBERT_DECAY_SWEEP_ROOT / SWEEP_NAME
-OUTPUT_DIR = DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR / SWEEP_NAME
+INPUT_DIR = DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT / SWEEP_NAME
+OUTPUT_DIR = DS_HILBERT_COUNT_SURVIVAL_SWEEP_ANALYSIS_DIR / SWEEP_NAME
 TABLE_DIR = OUTPUT_DIR / "tables"
 FIGURE_DIR = OUTPUT_DIR / "figures"
 TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -117,7 +117,7 @@ levels = {
 mesh_types = levels["mesh_type"]
 curvature_types = levels["curvature_type"]
 distance_filtrations = levels["distance_filtration"]
-reference_configuration = PAPER_HILBERT_DECAY_CONFIGURATION
+reference_configuration = PAPER_HILBERT_COUNT_CONFIGURATION
 reference_values = {
     parameter: getattr(reference_configuration, parameter)
     for parameter in PARAMETERS
@@ -140,8 +140,8 @@ reference_mask = np.logical_and.reduce(
 )
 if reference_mask.sum() != 1:
     raise ValueError(
-        "The paper Hilbert-decay configuration must match exactly one generated "
-        "configuration."
+        "The paper Hilbert-count configuration must match exactly one "
+        "generated configuration."
     )
 reference_row = configuration_means.loc[reference_mask].iloc[0]
 

@@ -11,9 +11,9 @@ DS_CURVATURE_PERCENTILES_DIR = DS_PRECOMPUTED_ROOT / "curvature_percentiles"
 DS_EDGE_LENGTH_PERCENTILES_DIR = DS_PRECOMPUTED_ROOT / "edge_length_percentiles"
 DS_MINIMAL_PRESENTATIONS_ROOT = DS_PRECOMPUTED_ROOT / "minimal_presentations"
 
-DS_HILBERT_DECAY_SWEEP_ROOT = (
-    DS_OUTPUT_ROOT / "hyperparameter_sweeps" / "hilbert_decay"
+DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT = (
+    DS_OUTPUT_ROOT / "hyperparameter_sweeps" / "hilbert_count_survival"
 )
-DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR = (
-    DS_OUTPUT_ROOT / "analyses" / "hilbert_decay_hyperparameter_sweep"
+DS_HILBERT_COUNT_SURVIVAL_SWEEP_ANALYSIS_DIR = (
+    DS_OUTPUT_ROOT / "analyses" / "hilbert_count_survival_hyperparameter_sweep"
 )

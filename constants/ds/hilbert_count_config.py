@@ -1,4 +1,4 @@
-"""Configuration for the dendritic-spine Hilbert-decay analysis."""
+"""Configuration for the dendritic-spine Hilbert-count analysis."""
 
 from dataclasses import dataclass
 from math import isfinite
@@ -11,8 +11,8 @@ PRINCIPAL_RADII_BY_MESH = {
 }
 
 @dataclass
-class DSHilbertDecayConfiguration:
-    """Scientific hyperparameters for one degree-0 Hilbert-decay configuration."""
+class DSHilbertCountConfiguration:
+    """Scientific hyperparameters for one degree-0 Hilbert-count configuration."""
 
     distance_filtration: Literal["euclidean", "geodesic"]
     mesh_type: Literal["original", "smooth", "smooth_resized"]
@@ -31,7 +31,7 @@ class DSHilbertDecayConfiguration:
 
 
 # Provisional reference; replace these values after the sensitivity analysis.
-PAPER_HILBERT_DECAY_CONFIGURATION = DSHilbertDecayConfiguration(
+PAPER_HILBERT_COUNT_CONFIGURATION = DSHilbertCountConfiguration(
     distance_filtration="geodesic",
     mesh_type="smooth_resized",
     curvature_type="gaussian_prod",

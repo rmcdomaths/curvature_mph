@@ -1,4 +1,4 @@
-"""Run a Hilbert-decay hyperparameter sweep against human spine counts."""
+"""Run a Hilbert-count survival sweep against human spine counts."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ import numpy as np
 import pandas as pd
 
 from constants.data_file_information import DSFiles
-from constants.ds.hilbert_decay_config import PRINCIPAL_RADII_BY_MESH
+from constants.ds.hilbert_count_config import PRINCIPAL_RADII_BY_MESH
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
-    DS_HILBERT_DECAY_SWEEP_ROOT,
+    DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT,
     DS_MINIMAL_PRESENTATIONS_ROOT,
 )
 from constants.specifications import (
@@ -33,7 +33,7 @@ from scripts.ds.precompute_minimal_presentations import (
     MESH_TYPES,
     minimal_presentation_directory,
 )
-from scripts.ds.hilbert_decay import hilbert_decay_metrics
+from scripts.ds.hilbert_count import hilbert_count_survival_metrics
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
 from tda.vectorizations import TVectorize
@@ -62,7 +62,7 @@ RANGE_SELECTION_HYPERPARAMETERS = (
 )
 
 
-def compute_and_save_hilbert_decay_hyperparameter_sweep(
+def compute_and_save_hilbert_count_survival_hyperparameter_sweep(
     *,
     data_dir: str | Path,
     minimal_presentation_root: str | Path,
@@ -73,7 +73,7 @@ def compute_and_save_hilbert_decay_hyperparameter_sweep(
     hilbert_resolution: tuple[int, int] = (100, 100),
     overwrite: bool = False,
 ) -> dict[str, object]:
-    """Compute per-dendrite metrics for a Hilbert-decay hyperparameter sweep."""
+    """Compute metrics for a Hilbert-count survival hyperparameter sweep."""
     data_dir = Path(data_dir).expanduser()
     minimal_presentation_root = Path(minimal_presentation_root).expanduser()
     output_dir = Path(output_dir).expanduser()
@@ -220,7 +220,7 @@ def compute_and_save_hilbert_decay_hyperparameter_sweep(
                                 strict=True,
                             )
                         },
-                        **hilbert_decay_metrics(hilbert_matrix, counts),
+                        **hilbert_count_survival_metrics(hilbert_matrix, counts),
                     }
                 )
                 processed_count += 1
@@ -353,10 +353,10 @@ if __name__ == "__main__":
                                     }
                                 )
 
-    result = compute_and_save_hilbert_decay_hyperparameter_sweep(
+    result = compute_and_save_hilbert_count_survival_hyperparameter_sweep(
         data_dir=data_dir,
         minimal_presentation_root=minimal_presentation_root,
-        output_dir=DS_HILBERT_DECAY_SWEEP_ROOT / sweep_name,
+        output_dir=DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT / sweep_name,
         file_nums=DSFiles.LARGE_FILE_NUMS,
         hyperparameter_configurations=hyperparameter_configurations,
         sweep_name=sweep_name,

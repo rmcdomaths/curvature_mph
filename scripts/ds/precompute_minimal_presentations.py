@@ -17,7 +17,7 @@ from constants.specifications import (
     TMPHSpecification,
 )
 from constants.data_file_information import DSFiles
-from constants.ds.hilbert_decay_config import PRINCIPAL_RADII_BY_MESH
+from constants.ds.hilbert_count_config import PRINCIPAL_RADII_BY_MESH
 from constants.ds.paths import DS_MINIMAL_PRESENTATIONS_ROOT
 from preprocess.bio_data import TDS
 from tda.filtrations import TFiltration
