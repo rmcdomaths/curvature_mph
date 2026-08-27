@@ -268,10 +268,10 @@ def compute_and_save_hilbert_decay_hyperparameter_sweep(
 if __name__ == "__main__":
     from preprocess.curvature_percentiles import TCurvaturePercentiles
 
-    sweep_name = "sweep1"
+    sweep_name = "sweep3"
     data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
     minimal_presentation_root = DS_MINIMAL_PRESENTATIONS_ROOT
-    min_dist_values = [0.2, 0.25, 0.3, 0.35]
+    min_dist_values = [0.2,0.25, 0.3, 0.35]
     max_dist_values = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2]
     distance_ranges = [
         (float(min_dist), float(max_dist))

@@ -5,8 +5,8 @@ from math import isfinite
 from typing import Literal
 
 PRINCIPAL_RADII_BY_MESH = {
-    "original": range(12, 23),
-    "smooth": range(12, 23),
+    "original": range(12, 28),
+    "smooth": range(12, 28),
     "smooth_resized": range(2, 9),
 }
 
@@ -39,5 +39,5 @@ PAPER_HILBERT_DECAY_CONFIGURATION = DSHilbertDecayConfiguration(
     min_dist=0.25,
     max_dist=0.9,
     lower_percentile=85.0,
-    upper_percentile=98.0,
+    upper_percentile=99.0,
 )

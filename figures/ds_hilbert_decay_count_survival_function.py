@@ -261,7 +261,7 @@ def _plot_human_count_survival_function(
         plot_thresholds,
         0,
         plot_survival,
-        step="post",
+        step="pre",
         facecolor=HUMAN_SURVIVAL_COLOR,
         edgecolor="none",
         alpha=0.12,
@@ -270,13 +270,36 @@ def _plot_human_count_survival_function(
     ax.step(
         plot_thresholds,
         plot_survival,
-        where="post",
+        where="pre",
         color=HUMAN_SURVIVAL_COLOR,
         linewidth=1.15,
         solid_capstyle="butt",
         solid_joinstyle="miter",
         antialiased=True,
         zorder=5,
+    )
+
+
+def _mark_human_annotation_counts(
+    ax,
+    human_spine_counts: Sequence[int],
+) -> None:
+    """Mark each unique observed human count along the top of the panel."""
+    counts = tuple(int(count) for count in human_spine_counts)
+    if not counts:
+        return
+    unique_counts = tuple(sorted(set(counts)))
+
+    ax.scatter(
+        unique_counts,
+        np.ones(len(unique_counts)),
+        transform=ax.get_xaxis_transform(),
+        marker="v",
+        s=8,
+        color=HUMAN_SURVIVAL_COLOR,
+        linewidths=0,
+        clip_on=False,
+        zorder=8,
     )
 
 
@@ -617,7 +640,10 @@ def generate_multi_dendrite_publication_plot(
                 box_zoom=mesh_base_zoom,
             )
 
-            thresholds = np.arange(1, decay_max_threshold + 1, dtype=int)
+            # Including zero and drawing left-continuous steps represents
+            # P(count >= x) between integer thresholds: a count c contributes
+            # through x=c and drops immediately for x>c.
+            thresholds = np.arange(0, decay_max_threshold + 1, dtype=int)
             decay = hilbert_decay(loaded_sample.hilbert_matrix, thresholds)
             plot_thresholds, plot_decay = _through_first_zero(thresholds, decay)
 
@@ -629,11 +655,12 @@ def generate_multi_dendrite_publication_plot(
                 human_spine_counts,
                 thresholds,
             )
+            _mark_human_annotation_counts(decay_ax, human_spine_counts)
 
             decay_ax.step(
                 plot_thresholds,
                 plot_decay,
-                where="post",
+                where="pre",
                 color=HILBERT_SURVIVAL_COLOR,
                 linewidth=1.5,
                 solid_capstyle="butt",
@@ -778,7 +805,7 @@ def generate_multi_dendrite_publication_plot(
                 [0],
                 color=HILBERT_SURVIVAL_COLOR,
                 linewidth=1.5,
-                drawstyle="steps-post",
+                drawstyle="steps-pre",
                 label=r"Hilbert counts, $H(k)$",
             ),
             Line2D(
@@ -786,7 +813,7 @@ def generate_multi_dendrite_publication_plot(
                 [0],
                 color=HUMAN_SURVIVAL_COLOR,
                 linewidth=1.15,
-                drawstyle="steps-post",
+                drawstyle="steps-pre",
                 label=r"Human counts, $A(k)$",
             ),
         ]

@@ -13,7 +13,6 @@ from constants.ds.paths import DS_CURVATURE_PERCENTILES_DIR
 from constants.specifications import Routine
 from preprocess.curvature_percentiles import TDSCurvaturePercentiles
 
-
 if __name__ == "__main__":
     data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
     output_dir = DS_CURVATURE_PERCENTILES_DIR

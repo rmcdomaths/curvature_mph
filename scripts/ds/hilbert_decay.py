@@ -22,6 +22,29 @@ def hilbert_decay(
     )
 
 
+def hilbert_count_probability_distribution(
+    hilbert_matrix: np.ndarray,
+) -> np.ndarray:
+    """Return the empirical mass function of the nonnegative Hilbert counts.
+
+    Entry ``k`` of the returned array is the fraction of parameter-grid points
+    whose Hilbert value is exactly ``k``. Thus, the array sums to one and its
+    survival function is the Hilbert decay curve.
+    """
+    matrix = np.asarray(hilbert_matrix)
+    if matrix.size == 0:
+        raise ValueError("hilbert matrix is empty")
+    if (
+        not np.all(np.isfinite(matrix))
+        or np.any(matrix < 0)
+        or not np.all(matrix == np.floor(matrix))
+    ):
+        raise ValueError("hilbert matrix must contain nonnegative integer counts")
+
+    counts = matrix.astype(int, copy=False).ravel()
+    return np.bincount(counts).astype(float) / counts.size
+
+
 def hilbert_decay_metrics(
     hilbert_matrix: np.ndarray,
     human_spine_counts: Sequence[int],

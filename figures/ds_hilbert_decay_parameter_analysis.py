@@ -32,7 +32,7 @@ from constants.ds.paths import (
 )
 
 
-SWEEP_NAME = "default"
+SWEEP_NAME = "sweep3"
 INPUT_DIR = DS_HILBERT_DECAY_SWEEP_ROOT / SWEEP_NAME
 OUTPUT_DIR = DS_HILBERT_DECAY_SWEEP_ANALYSIS_DIR / SWEEP_NAME
 TABLE_DIR = OUTPUT_DIR / "tables"
@@ -1412,199 +1412,119 @@ summary_labels = {
     "all_settings": f"All {range_candidate_count} settings",
     "best_10": "Best 10 settings",
 }
-mesh_markers = {
-    "original": "o",
-    "smooth": "s",
-    "smooth_resized": "^",
-}
 
-with plt.rc_context(STYLE):
-    figure, axes = plt.subplots(
-        len(PAPER_METRICS),
-        2,
-        figsize=(7.1, 4.7),
-        constrained_layout=True,
-        squeeze=False,
-    )
-    offsets = {"all_settings": -0.16, "best_10": 0.16}
-    for row, (metric, metric_label) in enumerate(PAPER_METRICS.items()):
-        metric_data = method_profile_contrasts.loc[
-            method_profile_contrasts["metric"] == metric
-        ]
 
-        distance_axis = axes[row, 0]
-        distance_data = metric_data.loc[
-            metric_data["contrast_parameter"] == "distance_filtration"
-        ]
-        for x, mesh in enumerate(mesh_types):
-            for summary in ("all_settings", "best_10"):
-                values = distance_data.loc[
-                    (distance_data["mesh_type"] == mesh)
-                    & (distance_data["summary"] == summary)
-                ]
-                position = x + offsets[summary]
-                jitter = np.linspace(-0.045, 0.045, len(values))
-                distance_axis.scatter(
-                    np.full(len(values), position) + jitter,
-                    values["delta_selected_minus_comparison"],
-                    s=14,
-                    marker=mesh_markers.get(mesh, "o"),
-                    facecolor=summary_colors[summary],
-                    edgecolor="white",
-                    linewidth=0.35,
-                    alpha=0.82,
-                )
-                median = values["delta_selected_minus_comparison"].median()
-                distance_axis.plot(
-                    [position - 0.09, position + 0.09],
-                    [median, median],
-                    color="black",
-                    linewidth=1.2,
-                )
-        distance_axis.axhline(0, color="0.35", linewidth=0.7)
-        distance_axis.set_xticks(
-            range(len(mesh_types)),
-            [mesh.replace("_", " ") for mesh in mesh_types],
+def plot_mesh_principal_radius_profiles(
+    metric: str,
+    metric_label: str,
+    *,
+    distances: tuple[str, ...],
+) -> plt.Figure:
+    """Plot radius sensitivity for one metric and one or more distances."""
+    profiles = core_profiles.loc[
+        core_profiles["distance_filtration"].isin(distances)
+        & (core_profiles["curvature_type"] == reference_configuration.curvature_type)
+        & (
+            core_profiles["curvature_filtration"]
+            == reference_configuration.curvature_filtration
         )
-        distance_axis.set_ylabel(f"Selected − comparator {metric_label}")
-        if row == 0:
-            distance_axis.set_title(
-                f"{reference_configuration.distance_filtration.capitalize()} vs "
-                f"{comparison_distance.capitalize()}\n"
-                f"{reference_configuration.curvature_type.replace('_', ' ')}"
-            )
-
-        curvature_axis = axes[row, 1]
-        curvature_data = metric_data.loc[
-            metric_data["contrast_parameter"] == "curvature_type"
-        ]
-        for x, curvature in enumerate(other_curvatures):
-            contrast = f"{reference_configuration.curvature_type}_vs_{curvature}"
-            for summary in ("all_settings", "best_10"):
-                values = curvature_data.loc[
-                    (curvature_data["contrast"] == contrast)
-                    & (curvature_data["summary"] == summary)
-                ]
-                position = x + offsets[summary]
-                for mesh, mesh_data in values.groupby("mesh_type"):
-                    jitter = np.linspace(-0.045, 0.045, len(mesh_data))
-                    curvature_axis.scatter(
-                        np.full(len(mesh_data), position) + jitter,
-                        mesh_data["delta_selected_minus_comparison"],
-                        s=14,
-                        marker=mesh_markers.get(mesh, "o"),
-                        facecolor=summary_colors[summary],
-                        edgecolor="white",
-                        linewidth=0.35,
-                        alpha=0.82,
-                    )
-                median = values["delta_selected_minus_comparison"].median()
-                curvature_axis.plot(
-                    [position - 0.09, position + 0.09],
-                    [median, median],
-                    color="black",
-                    linewidth=1.2,
-                )
-        curvature_axis.axhline(0, color="0.35", linewidth=0.7)
-        curvature_axis.set_xticks(
-            range(len(other_curvatures)),
-            [value.replace("_", " ") for value in other_curvatures],
-        )
-        curvature_axis.set_ylabel(f"Selected − comparator {metric_label}")
-        if row == 0:
-            curvature_axis.set_title(
-                f"{reference_configuration.curvature_type.replace('_', ' ')} "
-                "vs other curvature\n"
-                f"{reference_configuration.distance_filtration}"
-            )
-    legend_handles = [
-        Line2D(
-            [0],
-            [0],
-            marker="o",
-            linestyle="none",
-            markerfacecolor=color,
-            markeredgecolor="none",
-            label=summary_labels[summary],
-        )
-        for summary, color in summary_colors.items()
     ]
-    legend_handles.extend(
-        Line2D(
-            [0],
-            [0],
-            marker=mesh_markers.get(mesh, "o"),
-            linestyle="none",
-            markerfacecolor="white",
-            markeredgecolor="0.25",
-            label=mesh.replace("_", " "),
+    with plt.rc_context(STYLE):
+        figure, axes = plt.subplots(
+            len(distances),
+            len(mesh_types),
+            figsize=(7.1, 2.5 * len(distances)),
+            constrained_layout=True,
+            squeeze=False,
+            sharey="row",
         )
-        for mesh in mesh_types
-    )
-    figure.legend(
-        handles=legend_handles,
-        loc="outside lower center",
-        ncol=len(legend_handles),
-        frameon=False,
-        fontsize=6,
-    )
-figure_paths += save(figure, "method_family_profiles")
-
-with plt.rc_context(STYLE):
-    figure, axes = plt.subplots(
-        len(PAPER_METRICS),
-        len(mesh_types),
-        figsize=(7.1, 4.5),
-        constrained_layout=True,
-        squeeze=False,
-        sharey="row",
-    )
-    figure.suptitle(
-        "Mesh and principal-radius sensitivity: "
-        f"{reference_configuration.distance_filtration.replace('_', ' ')} "
-        f"{reference_configuration.curvature_type.replace('_', ' ')}"
-    )
-    for row, (metric, metric_label) in enumerate(PAPER_METRICS.items()):
-        for axis, mesh in zip(axes[row], mesh_types, strict=True):
-            values = mesh_radius_profiles.loc[
-                mesh_radius_profiles["mesh_type"] == mesh
-            ].sort_values("principal_radius")
-            for summary, linestyle, marker in (
-                ("all_settings", "-", "o"),
-                ("best_10", "--", "s"),
-            ):
-                axis.plot(
-                    values["principal_radius"],
-                    values[f"{summary}_{metric}"],
-                    color=summary_colors[summary],
-                    linestyle=linestyle,
-                    marker=marker,
-                    markersize=3.5,
-                    label=summary_labels[summary],
-                )
-            if mesh == reference_configuration.mesh_type:
-                selected = values.loc[
-                    values["principal_radius"]
-                    == reference_configuration.principal_radius
-                ]
-                for summary, marker in (("all_settings", "o"), ("best_10", "s")):
-                    axis.scatter(
-                        selected["principal_radius"],
-                        selected[f"{summary}_{metric}"],
-                        s=42,
+        figure.suptitle(
+            "Mesh and principal-radius sensitivity: "
+            f"{reference_configuration.curvature_type.replace('_', ' ')} · "
+            f"{metric_label}"
+        )
+        for row, distance in enumerate(distances):
+            for column, mesh in enumerate(mesh_types):
+                axis = axes[row, column]
+                values = profiles.loc[
+                    (profiles["distance_filtration"] == distance)
+                    & (profiles["mesh_type"] == mesh)
+                ].sort_values("principal_radius")
+                for summary, linestyle, marker in (
+                    ("all_settings", "-", "o"),
+                    ("best_10", "--", "s"),
+                ):
+                    axis.plot(
+                        values["principal_radius"],
+                        values[f"{summary}_{metric}"],
+                        color=summary_colors[summary],
+                        linestyle=linestyle,
                         marker=marker,
-                        facecolor="none",
-                        edgecolor="#d97706",
-                        linewidth=1.1,
-                        zorder=4,
+                        markersize=3.5,
+                        label=summary_labels[summary],
                     )
-            axis.set_xlabel("Principal radius")
-            axis.set_xticks(values["principal_radius"])
-            if row == 0:
-                axis.set_title(mesh.replace("_", " "))
-        axes[row, 0].set_ylabel(f"Mean {metric_label}")
-    axes[0, 0].legend(frameon=False, fontsize=6)
-figure_paths += save(figure, "mesh_principal_radius_profiles")
+                if (
+                    distance == reference_configuration.distance_filtration
+                    and mesh == reference_configuration.mesh_type
+                ):
+                    selected = values.loc[
+                        values["principal_radius"]
+                        == reference_configuration.principal_radius
+                    ]
+                    for summary, marker in (
+                        ("all_settings", "o"),
+                        ("best_10", "s"),
+                    ):
+                        axis.scatter(
+                            selected["principal_radius"],
+                            selected[f"{summary}_{metric}"],
+                            s=42,
+                            marker=marker,
+                            facecolor="none",
+                            edgecolor="#d97706",
+                            linewidth=1.1,
+                            zorder=4,
+                        )
+                axis.set_xlabel("Principal radius")
+                axis.set_xticks(values["principal_radius"])
+                if row == 0:
+                    axis.set_title(mesh.replace("_", " "))
+            axes[row, 0].set_ylabel(
+                f"{distance.capitalize()}\nMean {metric_label}"
+            )
+        axes[0, 0].legend(frameon=False, fontsize=6)
+    return figure
+
+
+metric_filename_labels = {
+    "squared_l2_distance": "squared_l2",
+    "l1_distance": "l1",
+}
+reference_distance = (reference_configuration.distance_filtration,)
+distance_comparison_order = ("geodesic", "euclidean")
+if set(distance_comparison_order) != set(distance_filtrations):
+    raise ValueError(
+        "Principal-radius distance comparison requires geodesic and euclidean "
+        "filtrations."
+    )
+for metric, metric_label in PAPER_METRICS.items():
+    filename_label = metric_filename_labels[metric]
+    figure_paths += save(
+        plot_mesh_principal_radius_profiles(
+            metric,
+            metric_label,
+            distances=reference_distance,
+        ),
+        f"mesh_principal_radius_profiles_{filename_label}",
+    )
+    figure_paths += save(
+        plot_mesh_principal_radius_profiles(
+            metric,
+            metric_label,
+            distances=distance_comparison_order,
+        ),
+        f"mesh_principal_radius_profiles_by_distance_{filename_label}",
+    )
 
 
 def distance_surface(curvature: str, distance: str, metric: str) -> pd.DataFrame:
@@ -1762,25 +1682,28 @@ curvature_surfaces = {
     for metric, _, _ in curvature_metric_specs
 }
 
-with plt.rc_context(STYLE):
-    figure, axes = plt.subplots(
-        len(curvature_summary_order),
-        len(curvature_metric_specs),
-        figsize=(7.1, 3.8),
-        constrained_layout=True,
-        squeeze=False,
+def plot_curvature_percentile_surfaces(
+    metric: str,
+    metric_label: str,
+    color_max: float,
+) -> plt.Figure:
+    """Plot curvature-percentile sensitivity for one discrepancy metric."""
+    metric_min = min(
+        np.nanmin(curvature_surfaces[summary, metric].to_numpy())
+        for summary, _ in curvature_summary_order
     )
-    metric_images = {}
-    for row, (summary, summary_label) in enumerate(curvature_summary_order):
-        for column, (metric, metric_label, color_max) in enumerate(
-            curvature_metric_specs
-        ):
-            axis = axes[row, column]
+    with plt.rc_context(STYLE):
+        figure, axes = plt.subplots(
+            1,
+            len(curvature_summary_order),
+            figsize=(7.1, 2.7),
+            constrained_layout=True,
+            squeeze=False,
+            sharey=True,
+        )
+        for column, (summary, summary_label) in enumerate(curvature_summary_order):
+            axis = axes[0, column]
             values = curvature_surfaces[summary, metric]
-            metric_min = min(
-                np.nanmin(curvature_surfaces[item, metric].to_numpy())
-                for item, _ in curvature_summary_order
-            )
             image = axis.imshow(
                 values.to_numpy(),
                 cmap="viridis_r",
@@ -1788,7 +1711,6 @@ with plt.rc_context(STYLE):
                 vmax=color_max,
                 aspect="auto",
             )
-            metric_images[metric] = image
             axis.set_title(f"{summary_label} · {metric_label}", fontsize=7)
             axis.set_xticks(
                 range(values.shape[1]),
@@ -1798,9 +1720,7 @@ with plt.rc_context(STYLE):
                 range(values.shape[0]),
                 [f"{value:g}" for value in values.index],
             )
-            axis.tick_params(labelbottom=row == len(curvature_summary_order) - 1)
-            if row == len(curvature_summary_order) - 1:
-                axis.set_xlabel("Upper curvature percentile (%)")
+            axis.set_xlabel("Upper curvature percentile (%)")
             if column == 0:
                 axis.set_ylabel("Lower curvature percentile (%)")
             for y, x in np.ndindex(values.shape):
@@ -1828,16 +1748,13 @@ with plt.rc_context(STYLE):
                     linewidth=1.3,
                 )
             )
-    for column, (metric, metric_label, color_max) in enumerate(
-        curvature_metric_specs
-    ):
         metric_max = max(
-            np.nanmax(curvature_surfaces[item, metric].to_numpy())
-            for item, _ in curvature_summary_order
+            np.nanmax(curvature_surfaces[summary, metric].to_numpy())
+            for summary, _ in curvature_summary_order
         )
         figure.colorbar(
-            metric_images[metric],
-            ax=axes[:, column],
+            image,
+            ax=axes[0, :],
             label=metric_label,
             shrink=0.85,
             extend="max" if metric_max > color_max else "neither",
@@ -1850,7 +1767,14 @@ with plt.rc_context(STYLE):
         va="top",
         fontsize=6,
     )
-figure_paths += save(figure, "curvature_percentile_surfaces")
+    return figure
+
+
+for metric, metric_label, color_max in curvature_metric_specs:
+    figure_paths += save(
+        plot_curvature_percentile_surfaces(metric, metric_label, color_max),
+        f"curvature_percentile_surfaces_{metric_filename_labels[metric]}",
+    )
 
 
 # %% Save analysis metadata

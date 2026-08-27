@@ -28,7 +28,6 @@ CURVATURE_FILTRATIONS = ("sublevel", "superlevel")
 DISTANCE_FILTRATIONS = ("euclidean", "geodesic")
 MESH_TYPES = ("original", "smooth", "smooth_resized")
 
-
 def minimal_presentation_directory(
     output_root: str | Path,
     distance_filtration: str,
