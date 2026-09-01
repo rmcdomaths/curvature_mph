@@ -264,7 +264,8 @@ class TDS(TBioData):
                  mesh_type: Literal["original", "smooth", "smooth_resized", "flat"] = "smooth_resized",
                  principal_radius=None,
                  load_obj=True,
-                 load_spine_counts: bool = True):
+                 load_spine_counts: bool = True,
+                 exclude_spine_counts: bool=True):
 
         self.data_dir = data_dir
 
@@ -293,9 +294,9 @@ class TDS(TBioData):
             self.compute_curvatures() 
 
         if load_spine_counts:
-            self.read_spine_counts()
+            self.read_spine_counts(exclude_spine_counts=exclude_spine_counts)
 
-    def read_spine_counts(self):
+    def read_spine_counts(self, exclude_spine_counts):
         spine_counts = []
         for i in [1, 2, 3, 4]:
             path = Path(self.data_dir) /  f"spine_head_analysis.trial_{i}.csv"
@@ -304,9 +305,11 @@ class TDS(TBioData):
             # Extract object IDs
             obj_ids = df['sy'].str[:4]
 
-            # Count measurements where exclude == False
-            counts = df.loc[df['exclude'] == False].groupby(obj_ids).size()
-
+            if exclude_spine_counts:
+                # Count measurements where exclude == False
+                counts = df.loc[df['exclude'] == False].groupby(obj_ids).size()
+            else:
+                counts = df.groupby(obj_ids).size()
             # Append count for this object ID (0 if missing)
             spine_counts.append(int(counts.get(self.file_num, 0)))
         
