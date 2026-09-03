@@ -24,8 +24,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib import colors as mcolors
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from mpl_toolkits.mplot3d import proj3d
 from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 
 # Direct execution adds only this subdirectory to sys.path.
@@ -49,6 +51,8 @@ FILE_NUM = "d009"
 ANNOTATED_COMPONENT_COLOR = "#277da1"
 NO_MARKER_COMPONENT_COLOR = "#e76f51"
 ANNOTATION_MARKER_COLOR = "#f4c430"
+PERSPECTIVE_FOCAL_LENGTH = 1.25
+SURFACE_LIGHT_DIRECTION = (-0.35, -0.55, 0.75)
 
 
 @dataclass(frozen=True)
@@ -288,6 +292,7 @@ def _localize_slice(
 def _style_mesh_axis(ax, vertices: np.ndarray, view: tuple[float, float]) -> None:
     set_3d_axes_equal(ax, vertices)
     ax.view_init(elev=float(view[0]), azim=float(view[1]))
+    ax.set_proj_type("persp", focal_length=PERSPECTIVE_FOCAL_LENGTH)
     try:
         ax.set_box_aspect((1, 1, 1), zoom=1.18)
     except TypeError:
@@ -381,8 +386,94 @@ def _add_component_legend(ax) -> None:
     )
 
 
-def _plot_annotations(ax, annotations: pd.DataFrame, *, marker_size: float) -> None:
-    values = annotations.loc[annotations["included_trial_count"] > 0]
+def _projected_occlusion_mask(
+    ax,
+    *,
+    mesh,
+    coordinates: np.ndarray,
+    depth_tolerance_fraction: float = 0.05,
+) -> np.ndarray:
+    """Identify markers hidden by a meaningfully nearer mesh surface.
+
+    The calculation uses the same perspective projection as the rendered axis.
+    A small relative depth tolerance prevents a marker lying on its own surface
+    triangle from being classified as occluded because of numerical noise.
+    """
+    coordinates = np.asarray(coordinates, dtype=float)
+    if len(coordinates) == 0:
+        return np.zeros(0, dtype=bool)
+
+    vertices = np.asarray(mesh.vertices, dtype=float)
+    faces = np.asarray(mesh.faces, dtype=int)
+    projection = ax.get_proj()
+    projected_vertices = np.column_stack(
+        proj3d.proj_transform(
+            vertices[:, 0],
+            vertices[:, 1],
+            vertices[:, 2],
+            projection,
+        )
+    )
+    projected_markers = np.column_stack(
+        proj3d.proj_transform(
+            coordinates[:, 0],
+            coordinates[:, 1],
+            coordinates[:, 2],
+            projection,
+        )
+    )
+    triangles = projected_vertices[faces]
+    projected_depth_span = float(np.ptp(projected_vertices[:, 2]))
+    depth_tolerance = depth_tolerance_fraction * projected_depth_span
+
+    x1, y1 = triangles[:, 0, 0], triangles[:, 0, 1]
+    x2, y2 = triangles[:, 1, 0], triangles[:, 1, 1]
+    x3, y3 = triangles[:, 2, 0], triangles[:, 2, 1]
+    denominator = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
+    valid = np.abs(denominator) > np.finfo(float).eps
+    safe_denominator = np.where(valid, denominator, 1.0)
+
+    occluded = np.zeros(len(projected_markers), dtype=bool)
+    for marker_index, (marker_x, marker_y, marker_z) in enumerate(
+        projected_markers
+    ):
+        first_weight = (
+            (y2 - y3) * (marker_x - x3)
+            + (x3 - x2) * (marker_y - y3)
+        ) / safe_denominator
+        second_weight = (
+            (y3 - y1) * (marker_x - x3)
+            + (x1 - x3) * (marker_y - y3)
+        ) / safe_denominator
+        third_weight = 1.0 - first_weight - second_weight
+        inside = (
+            valid
+            & (first_weight >= 0.0)
+            & (second_weight >= 0.0)
+            & (third_weight >= 0.0)
+        )
+        if not np.any(inside):
+            continue
+        surface_depth = (
+            first_weight * triangles[:, 0, 2]
+            + second_weight * triangles[:, 1, 2]
+            + third_weight * triangles[:, 2, 2]
+        )
+        occluded[marker_index] = bool(
+            np.any(surface_depth[inside] < marker_z - depth_tolerance)
+        )
+    return occluded
+
+
+def _plot_annotations(
+    ax,
+    annotations: pd.DataFrame,
+    *,
+    marker_size: float,
+    occluded: bool,
+    zorder: float,
+) -> None:
+    values = annotations.loc[annotations["occluded"].eq(occluded)]
     if values.empty:
         return
     ax.scatter(
@@ -391,12 +482,56 @@ def _plot_annotations(ax, annotations: pd.DataFrame, *, marker_size: float) -> N
         values["z"],
         s=marker_size,
         marker="*",
-        c=ANNOTATION_MARKER_COLOR,
-        edgecolors="#202020",
-        linewidths=0.45,
+        c="#f9e69a" if occluded else ANNOTATION_MARKER_COLOR,
+        edgecolors="#6f6b5c" if occluded else "#202020",
+        linewidths=0.42 if occluded else 0.58,
+        alpha=0.48 if occluded else 1.0,
         depthshade=False,
-        zorder=10,
+        zorder=zorder,
     )
+
+
+def _plot_occluded_annotation_outlines(
+    ax,
+    annotations: pd.DataFrame,
+    *,
+    marker_size: float,
+    zorder: float,
+) -> None:
+    """Keep rear locations legible with a distinct translucent treatment."""
+    values = annotations.loc[annotations["occluded"]]
+    if values.empty:
+        return
+    ax.scatter(
+        values["x"],
+        values["y"],
+        values["z"],
+        s=marker_size,
+        marker="*",
+        facecolors="#ffe16a",
+        edgecolors="#5f5014",
+        linewidths=0.78,
+        alpha=0.9,
+        depthshade=False,
+        zorder=zorder,
+    )
+
+
+def _annotations_with_occlusion(
+    ax,
+    *,
+    mesh,
+    annotations: pd.DataFrame,
+) -> pd.DataFrame:
+    """Return included annotations with view-dependent occlusion flags."""
+    values = annotations.loc[annotations["included_trial_count"] > 0].copy()
+    coordinates = values[["x", "y", "z"]].to_numpy(dtype=float)
+    values["occluded"] = _projected_occlusion_mask(
+        ax,
+        mesh=mesh,
+        coordinates=coordinates,
+    )
+    return values
 
 
 def _plot_annotation_mesh(
@@ -408,31 +543,77 @@ def _plot_annotation_mesh(
 ) -> None:
     if hasattr(ax, "computed_zorder"):
         ax.computed_zorder = False
+    vertices = np.asarray(mesh.vertices, dtype=float)
+    _style_mesh_axis(ax, vertices, view)
+    plotted_annotations = _annotations_with_occlusion(
+        ax,
+        mesh=mesh,
+        annotations=annotations,
+    )
+    _plot_annotations(
+        ax,
+        plotted_annotations,
+        marker_size=23.0,
+        occluded=True,
+        zorder=0,
+    )
     _, _, collection = plot_mesh_surface(
         mesh,
         ax=ax,
-        color="#b9c2c9",
-        alpha=0.76,
+        color="#aebbc4",
+        alpha=0.86,
         add_lighting=True,
-        ambient=0.62,
-        diffuse=0.38,
+        light_direction=SURFACE_LIGHT_DIRECTION,
+        ambient=0.5,
+        diffuse=0.5,
         view=view,
         show_axes=False,
     )
-    collection.set_zorder(0)
+    collection.set_zorder(1)
     collection.set_rasterized(True)
     _plot_annotations(
         ax,
-        annotations.loc[annotations["included_trial_count"] > 0],
-        marker_size=22.0,
+        plotted_annotations,
+        marker_size=23.0,
+        occluded=False,
+        zorder=2,
     )
-    _style_mesh_axis(ax, np.asarray(mesh.vertices), view)
+    _plot_occluded_annotation_outlines(
+        ax,
+        plotted_annotations,
+        marker_size=23.0,
+        zorder=3,
+    )
 
 
 def _component_color(component_id: int, annotated_component_ids: set[int]) -> str:
     if component_id in annotated_component_ids:
         return ANNOTATED_COMPONENT_COLOR
     return NO_MARKER_COMPONENT_COLOR
+
+
+def _shaded_component_facecolors(
+    vertices: np.ndarray,
+    triangles: np.ndarray,
+    base_colors: list[str],
+) -> np.ndarray:
+    """Apply restrained directional lighting while retaining component colors."""
+    triangle_vertices = vertices[triangles]
+    normals = np.cross(
+        triangle_vertices[:, 1] - triangle_vertices[:, 0],
+        triangle_vertices[:, 2] - triangle_vertices[:, 0],
+    )
+    lengths = np.linalg.norm(normals, axis=1)
+    valid = lengths > 0.0
+    normals[valid] /= lengths[valid, None]
+    light = np.asarray(SURFACE_LIGHT_DIRECTION, dtype=float)
+    light /= np.linalg.norm(light)
+    intensity = 0.64 + 0.36 * np.clip(normals @ light, 0.0, 1.0)
+    facecolors = np.asarray(
+        [mcolors.to_rgba(color, alpha=0.84) for color in base_colors]
+    )
+    facecolors[:, :3] *= intensity[:, None]
+    return facecolors
 
 
 def _plot_component_slice(
@@ -446,19 +627,35 @@ def _plot_component_slice(
 ) -> None:
     if hasattr(ax, "computed_zorder"):
         ax.computed_zorder = False
+    vertices = np.asarray(bifiltration.V, dtype=float)
+    _style_mesh_axis(ax, vertices, view)
+    plotted_annotations = _annotations_with_occlusion(
+        ax,
+        mesh=mesh,
+        annotations=annotations,
+    )
+    _plot_annotations(
+        ax,
+        plotted_annotations,
+        marker_size=20.0,
+        occluded=True,
+        zorder=0,
+    )
     _, _, context_collection = plot_mesh_surface(
         mesh,
         ax=ax,
-        color="#d9dfe4",
-        alpha=0.17,
-        add_lighting=False,
+        color="#cbd4db",
+        alpha=0.22,
+        add_lighting=True,
+        light_direction=SURFACE_LIGHT_DIRECTION,
+        ambient=0.72,
+        diffuse=0.28,
         view=view,
         show_axes=False,
     )
-    context_collection.set_zorder(0)
+    context_collection.set_zorder(1)
     context_collection.set_rasterized(True)
 
-    vertices = np.asarray(bifiltration.V, dtype=float)
     edges = np.asarray(bifiltration.E, dtype=int)
     triangles = np.asarray(bifiltration.T, dtype=int)
     labels = localized_slice.vertex_component
@@ -466,15 +663,18 @@ def _plot_component_slice(
 
     selected_triangles = triangles[localized_slice.triangle_mask]
     if len(selected_triangles):
-        facecolors = [
+        base_facecolors = [
             _component_color(int(component), annotated_component_ids)
             for component in labels[selected_triangles[:, 0]]
         ]
         collection = Poly3DCollection(
             vertices[selected_triangles],
-            facecolors=facecolors,
+            facecolors=_shaded_component_facecolors(
+                vertices,
+                selected_triangles,
+                base_facecolors,
+            ),
             edgecolors="none",
-            alpha=0.76,
         )
         collection.set_zorder(2)
         collection.set_rasterized(True)
@@ -489,8 +689,8 @@ def _plot_component_slice(
         collection = Line3DCollection(
             vertices[selected_edges],
             colors=edgecolors,
-            linewidths=0.22,
-            alpha=0.9,
+            linewidths=0.14,
+            alpha=0.28,
         )
         collection.set_zorder(3)
         collection.set_rasterized(True)
@@ -509,17 +709,24 @@ def _plot_component_slice(
             s=0.16,
             c=vertex_colors,
             edgecolors="none",
-            alpha=0.85,
-            depthshade=False,
+            alpha=0.35,
+            depthshade=True,
             zorder=4,
         )
 
     _plot_annotations(
         ax,
-        annotations.loc[annotations["included_trial_count"] > 0],
-        marker_size=18.0,
+        plotted_annotations,
+        marker_size=20.0,
+        occluded=False,
+        zorder=5,
     )
-    _style_mesh_axis(ax, vertices, view)
+    _plot_occluded_annotation_outlines(
+        ax,
+        plotted_annotations,
+        marker_size=20.0,
+        zorder=6,
+    )
 
 
 def _slice_metadata(localized_slice: LocalizedSlice) -> dict[str, object]:
@@ -549,7 +756,7 @@ def generate_d009_overcounting_plot(
     annotation_preserving_grade: tuple[float, float] = (0.5, 26.0),
     count_matched_grade: tuple[float, float] = (0.5, 80.0),
     annotation_match_distance: float = 0.12,
-    mesh_view: tuple[float, float] = (18.0, -72.0),
+    mesh_view: tuple[float, float] = (18.0, -66.0),
     publication_save_dir: str | Path | None = None,
     figure_size: tuple[float, float] = (9.0, 3.55),
     dpi: int = 600,
@@ -744,6 +951,14 @@ def generate_d009_overcounting_plot(
         "data_dir": str(data_dir),
         "mesh_path": str(tds.obj_file),
         "mesh_view": list(mesh_view),
+        "mesh_projection": {
+            "type": "perspective",
+            "focal_length": PERSPECTIVE_FOCAL_LENGTH,
+            "rear_marker_treatment": (
+                "Projection-occluded markers are softly de-emphasized and drawn "
+                "beneath the mesh and filtration-component surfaces."
+            ),
+        },
         "filtration_configuration": asdict(configuration),
         "slice_grades": {
             localized_slice.label: _slice_metadata(localized_slice)
