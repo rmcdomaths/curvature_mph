@@ -59,7 +59,6 @@ from tda.filtrations import TFiltration
 from tda.mph import TMPH
 from tda.vectorizations import TVectorize
 
-
 DEFAULT_DENDRITE_FILE_NUMS = ("d001", "d009", "d014")
 DISTANCE_FILTRATION = PAPER_HILBERT_COUNT_CONFIGURATION.distance_filtration
 HILBERT_DEGREE = 0
@@ -240,13 +239,13 @@ def _style_survival_axis(
     ax.tick_params(axis="x", labelbottom=show_xlabel)
     if show_xlabel:
         ax.set_xlabel(
-            r"Component-count threshold, $k$",
+            r"Component-count threshold $\xi$",
             fontsize=7.25,
             labelpad=2.5,
         )
     if show_ylabel:
         ax.set_ylabel(
-            r"Fraction with $\geq k$ components",
+            r"Fraction with $\geq \xi$ components",
             fontsize=7.25,
             labelpad=2.5,
         )
@@ -376,6 +375,7 @@ def _load_dendrite_hilbert_data(
     distance_range: tuple[float, float],
     curvature_range: tuple[float, float],
     hilbert_resolution: tuple[int, int],
+    exclude_flagged_spine_annotations: bool,
 ) -> DendriteHilbertData:
     """Load degree-0 persistence and compute its Hilbert matrix in memory."""
     minimal_presentation_dir = minimal_presentation_directory(
@@ -406,6 +406,7 @@ def _load_dendrite_hilbert_data(
         save_dir=minimal_presentation_dir,
         mesh_type=mesh_type,
         principal_radius=principal_radius,
+        exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
     )
     filtration = TFiltration(
         t_bio_data=tds,
@@ -487,6 +488,9 @@ def generate_multi_dendrite_publication_plot(
     edge_length_percentiles_dir: str | Path = DEFAULT_EDGE_LENGTH_PERCENTILES_DIR,
     curvature_percentiles_dir: str | Path = DEFAULT_CURVATURE_PERCENTILES_DIR,
     hilbert_resolution: tuple[int, int] = DEFAULT_HILBERT_RESOLUTION,
+    exclude_flagged_spine_annotations: bool = (
+        PAPER_HILBERT_COUNT_CONFIGURATION.exclude_flagged_spine_annotations
+    ),
     slice_radius: float = 0.4,
     slice_curvature: float = 20.0,
     survival_max_threshold: int = 40,
@@ -612,6 +616,7 @@ def generate_multi_dendrite_publication_plot(
                 distance_range=distance_range,
                 curvature_range=curvature_range,
                 hilbert_resolution=hilbert_resolution,
+                exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
             )
         )
 
@@ -882,7 +887,7 @@ def generate_multi_dendrite_publication_plot(
                 markersize=2.0,
                 markerfacecolor=HILBERT_SURVIVAL_MARKER_COLOR,
                 markeredgewidth=0,
-                label="Hilbert-count survival function",
+                label="Hilbert-count survival",
             )
             if count_representation == "survival_function"
             else Patch(
@@ -943,14 +948,16 @@ def generate_multi_dendrite_publication_plot(
             f"principal-radius-{_filename_value(principal_radius)}",
             f"slice-r-{_filename_value(slice_radius)}",
             f"c-{_filename_value(slice_curvature)}",
-            f"degree-{HILBERT_DEGREE}",
-            f"hilbert-resolution-{hilbert_resolution[0]}x{hilbert_resolution[1]}",
             (
                 f"survival-max-{survival_max_threshold}"
                 if count_representation == "survival_function"
                 else f"count-max-{displayed_count_max}"
             ),
             f"estimate-pct-{estimate_token}",
+            (
+                "exclude-flagged-spine-annotations-"
+                f"{exclude_flagged_spine_annotations}"
+            ),
         )
     )
 
@@ -985,6 +992,12 @@ def generate_multi_dendrite_publication_plot(
         "distance_range": list(distance_range),
         "curvature_range": list(curvature_range),
         "hilbert_resolution": list(hilbert_resolution),
+        "exclude_flagged_spine_annotations": exclude_flagged_spine_annotations,
+        "human_annotation_policy": (
+            "exclude rows marked exclude"
+            if exclude_flagged_spine_annotations
+            else "include rows marked exclude"
+        ),
         "slice_radius": slice_radius,
         "slice_curvature": slice_curvature,
         "hilbert_degree": HILBERT_DEGREE,
@@ -1078,12 +1091,21 @@ def main() -> None:
     lower_curvature_percentile = configuration.lower_percentile
     upper_curvature_percentile = configuration.upper_percentile
     hilbert_resolution = configuration.hilbert_resolution
-    slice_radius = 0.4
-    slice_curvature = 20.0
-    survival_max_threshold = 83
-    count_representation = "probability_distribution"
+    exclude_flagged_spine_annotations = (
+        configuration.exclude_flagged_spine_annotations
+    )
+    slice_radius = 0.35
+    slice_curvature = 25.0
+    survival_max_threshold = 90
+    count_representation = "survival_function"#"probability_distribution"
     hilbert_spine_estimate_percentage = None
     view = (18.0, -72.0)
+    if mesh_type in {"original", "smooth"}:
+        vertex_size, vertex_alpha = 0.2, 0.5
+        edge_width, edge_alpha = 0.1, 0.5
+    else:
+        vertex_size, vertex_alpha = 0.6, 0.7
+        edge_width, edge_alpha = 0.22, 0.75
 
     result = generate_multi_dendrite_publication_plot(
         data_dir=data_dir,
@@ -1103,12 +1125,17 @@ def main() -> None:
         edge_length_percentiles_dir=DS_EDGE_LENGTH_PERCENTILES_DIR,
         curvature_percentiles_dir=DS_CURVATURE_PERCENTILES_DIR,
         hilbert_resolution=hilbert_resolution,
+        exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
         slice_radius=slice_radius,
         slice_curvature=slice_curvature,
         survival_max_threshold=survival_max_threshold,
         count_representation=count_representation,
         hilbert_spine_estimate_percentage=hilbert_spine_estimate_percentage,
         view=view,
+        vertex_size=vertex_size,
+        vertex_alpha=vertex_alpha,
+        edge_width=edge_width,
+        edge_alpha=edge_alpha,
     )
     print(f"Saved PNG: {result['png_path']}")
     print(f"Saved PDF: {result['pdf_path']}")
