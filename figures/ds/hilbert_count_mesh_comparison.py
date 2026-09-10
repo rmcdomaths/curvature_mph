@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 import matplotlib
@@ -16,38 +14,29 @@ import matplotlib.pyplot as plt
 import multipers as mp
 import numpy as np
 from matplotlib.lines import Line2D
-from matplotlib.ticker import MaxNLocator
 
-# Direct execution adds only this subdirectory to sys.path. Add the repository
-# root so local packages are imported as they are during module execution.
-if not __package__:
-    repository_root = Path(__file__).resolve().parents[1]
-    if str(repository_root) not in sys.path:
-        sys.path.insert(0, str(repository_root))
 
 from constants.data_file_information import DSFiles
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
-from constants.specifications import validated_range, validated_resolution
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
+    DS_PUBLICATION_FIGURES_DIR,
 )
-from constants.specifications import (
-    PresetFiltrationSpecifications,
-    Routine,
-    THilbertMatrixSpecification,
-    TMPHSpecification,
+from figures.ds.style import COMPARISON_STYLE, HUMAN_ANNOTATION_COLOR
+from figures.ds.survival_panels import (
+    plot_human_annotation_region,
+    style_comparison_axis,
 )
-from figures.ds_publication_colors import HUMAN_ANNOTATION_COLOR
-from preprocess.bio_data import TDS
-from preprocess.curvature_percentiles import TCurvaturePercentiles
 from scripts.ds.hilbert_count import count_survival_function
-from scripts.ds.precompute_minimal_presentations import (
-    minimal_presentation_directory,
+from scripts.ds.hilbert_count_data import (
+    DendriteHilbertData,
+    HILBERT_DEGREE,
+    curvature_range_for_mesh,
+    load_hilbert_data,
+    validated_file_nums,
 )
-from tda.filtrations import TFiltration
-from tda.mph import TMPH
-from tda.vectorizations import TVectorize
+
 
 MESH_TYPES = ("original", "smooth", "smooth_resized")
 DEFAULT_DENDRITE_FILE_NUMS = DSFiles.LARGE_FILE_NUMS
@@ -66,28 +55,7 @@ MESH_LABEL = {
     "smooth": "Smooth",
     "smooth_resized": "Smooth resized",
 }
-HUMAN_ANNOTATION_FILL = "#f6dfc3"
 HILBERT_DEGREE = 0
-
-
-@dataclass(frozen=True)
-class MeshHilbertData:
-    """One mesh-specific Hilbert matrix and its scientific provenance."""
-
-    hilbert_matrix: np.ndarray
-    human_spine_counts: tuple[int, ...]
-    minimal_presentation_path: Path
-    curvature_range: tuple[float, float]
-    curvature_percentiles_path: Path
-
-
-def _validated_file_nums(file_nums: Sequence[str]) -> tuple[str, ...]:
-    selected = tuple(str(file_num) for file_num in file_nums)
-    if not selected:
-        raise ValueError("file_nums must contain at least one dendrite ID.")
-    if len(set(selected)) != len(selected):
-        raise ValueError("file_nums must contain distinct dendrite IDs.")
-    return selected
 
 
 def _validated_principal_radii(
@@ -106,221 +74,6 @@ def _validated_principal_radii(
             raise ValueError(f"Principal radius for {mesh_type!r} must be positive.")
         validated[mesh_type] = int(radius)
     return validated
-
-
-def _curvature_range_for_mesh(
-    *,
-    mesh_type: str,
-    principal_radius: int,
-    curvature_type: str,
-    curvature_percentiles: tuple[float, float],
-    curvature_percentiles_dir: Path,
-) -> tuple[tuple[float, float], Path]:
-    artifact = TCurvaturePercentiles(
-        save_dir=curvature_percentiles_dir,
-        file_prefix=f"{mesh_type}_curvature_percentiles",
-        principal_radius=principal_radius,
-        routine=Routine(
-            do_compute=False,
-            do_save=False,
-            do_load=True,
-            do_plot=False,
-        ),
-    )
-    curvature_range = tuple(
-        artifact.curvature_value_at_percentile(
-            curvature_type=curvature_type,
-            percentile=percentile,
-        )
-        for percentile in curvature_percentiles
-    )
-    artifact_path = curvature_percentiles_dir / (
-        f"{mesh_type}_curvature_percentiles_radius-{principal_radius}.csv"
-    )
-    return validated_range(curvature_range, name="curvature_range"), artifact_path
-
-
-def _load_mesh_hilbert_data(
-    *,
-    file_num: str,
-    data_dir: Path,
-    minimal_presentation_root: Path,
-    mesh_type: str,
-    distance_filtration: str,
-    curvature_type: str,
-    curvature_filtration: str,
-    principal_radius: int,
-    distance_range: tuple[float, float],
-    curvature_range: tuple[float, float],
-    curvature_percentiles_path: Path,
-    hilbert_resolution: tuple[int, int],
-    exclude_flagged_spine_annotations: bool,
-) -> MeshHilbertData:
-    """Load an unquantized degree-0 presentation and vectorize it in memory."""
-    minimal_presentation_dir = minimal_presentation_directory(
-        minimal_presentation_root,
-        distance_filtration=distance_filtration,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-        mesh_type=mesh_type,
-        principal_radius=principal_radius,
-    )
-    minimal_presentation_path = (
-        minimal_presentation_dir / f"{file_num}_minpres.pkl"
-    )
-    if not minimal_presentation_path.is_file():
-        raise FileNotFoundError(
-            "Degree-0 minimal presentation not found: "
-            f"{minimal_presentation_path}"
-        )
-
-    filtration_specification = PresetFiltrationSpecifications(
-        distance_filtration=distance_filtration,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-    ).get(data_type="DS")
-    tds = TDS(
-        file_num=file_num,
-        data_dir=data_dir,
-        save_dir=minimal_presentation_dir,
-        mesh_type=mesh_type,
-        exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
-        principal_radius=principal_radius,
-    )
-    filtration = TFiltration(
-        t_bio_data=tds,
-        filtration_specification=filtration_specification,
-    )
-    mph = TMPH(
-        t_filtration=filtration,
-        mph_specification=TMPHSpecification(
-            degrees=[HILBERT_DEGREE],
-            compute_targets="minpres",
-            quantize=False,
-        ),
-        routine=Routine(
-            do_compute=False,
-            do_save=False,
-            do_load=True,
-            do_plot=False,
-        ),
-    )
-    if not isinstance(mph.computed_minpres, Mapping) or (
-        HILBERT_DEGREE not in mph.computed_minpres
-    ):
-        raise ValueError(
-            f"Minimal presentation {minimal_presentation_path} does not contain "
-            f"homological degree {HILBERT_DEGREE}."
-        )
-
-    vectorization = TVectorize(
-        t_mph=mph,
-        vectorization_specification=THilbertMatrixSpecification(
-            degrees=[HILBERT_DEGREE],
-            distance_range=distance_range,
-            curvature_range=curvature_range,
-            resolution=hilbert_resolution,
-        ),
-        routine=Routine(
-            do_compute=True,
-            do_save=False,
-            do_load=False,
-            do_plot=False,
-        ),
-    )
-    hilbert_matrix = np.asarray(vectorization.computed[HILBERT_DEGREE])
-    if hilbert_matrix.shape != hilbert_resolution:
-        raise ValueError(
-            f"Hilbert matrix has shape {hilbert_matrix.shape}; "
-            f"expected {hilbert_resolution}."
-        )
-
-    return MeshHilbertData(
-        hilbert_matrix=hilbert_matrix,
-        human_spine_counts=tuple(int(count) for count in tds.spine_counts),
-        minimal_presentation_path=minimal_presentation_path,
-        curvature_range=curvature_range,
-        curvature_percentiles_path=curvature_percentiles_path,
-    )
-
-
-def _plot_human_annotation_region(
-    ax,
-    human_spine_counts: Sequence[int],
-) -> None:
-    """Show the observed human-count range and every individual annotation."""
-    counts = tuple(int(count) for count in human_spine_counts)
-    if not counts:
-        return
-    if min(counts) < max(counts):
-        ax.axvspan(
-            min(counts),
-            max(counts),
-            facecolor=HUMAN_ANNOTATION_FILL,
-            edgecolor="none",
-            zorder=0.5,
-        )
-    for count in counts:
-        ax.axvline(
-            count,
-            color=HUMAN_ANNOTATION_COLOR,
-            linestyle="--",
-            linewidth=0.5,
-            alpha=0.95,
-            zorder=3,
-        )
-
-    ax.scatter(
-        counts,
-        np.ones(len(counts)),
-        transform=ax.get_xaxis_transform(),
-        marker="v",
-        s=8,
-        color=HUMAN_ANNOTATION_COLOR,
-        linewidths=0,
-        clip_on=False,
-        zorder=4,
-    )
-
-
-def _style_axis(
-    ax,
-    *,
-    max_threshold: int,
-    show_xlabel: bool,
-    show_ylabel: bool,
-) -> None:
-    ax.set_xlim(0, max_threshold)
-    ax.set_ylim(0, 1.02)
-    ax.set_yticks((0.0, 0.5, 1.0))
-    ax.xaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
-    ax.grid(axis="y", color="0.85", linewidth=0.35, zorder=0)
-    ax.tick_params(
-        axis="both",
-        which="major",
-        labelsize=6.5,
-        length=2.5,
-        width=0.55,
-        pad=1.5,
-    )
-    ax.tick_params(axis="x", labelbottom=show_xlabel)
-    if show_xlabel:
-        ax.set_xlabel(
-            r"Component-count threshold $\xi$",
-            fontsize=7.25,
-            labelpad=2.5,
-        )
-    if show_ylabel:
-        ax.set_ylabel(
-            r"Fraction with $\geq \xi$ components",
-            fontsize=7.25,
-            labelpad=2.5,
-        )
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    for spine_name in ("bottom", "left"):
-        ax.spines[spine_name].set_color("0.25")
-        ax.spines[spine_name].set_linewidth(0.55)
 
 
 def generate_mesh_type_survival_comparison(
@@ -363,14 +116,8 @@ def generate_mesh_type_survival_comparison(
     close: bool = True,
 ) -> dict[str, object]:
     """Compare mesh-specific survival curves across the full dendrite cohort."""
-    selected_file_nums = _validated_file_nums(file_nums)
+    selected_file_nums = validated_file_nums(file_nums)
     principal_radii = _validated_principal_radii(principal_radius_by_mesh)
-    distance_range = validated_range(distance_range, name="distance_range")
-    curvature_percentiles = validated_range(
-        curvature_percentiles,
-        name="curvature_percentiles",
-    )
-    hilbert_resolution = validated_resolution(hilbert_resolution)
     if isinstance(columns, bool) or not float(columns).is_integer() or columns < 1:
         raise ValueError("columns must be a positive integer.")
     columns = int(columns)
@@ -385,12 +132,12 @@ def generate_mesh_type_survival_comparison(
     minimal_presentation_root = Path(minimal_presentation_root)
     curvature_percentiles_dir = Path(curvature_percentiles_dir)
     if publication_save_dir is None:
-        publication_save_dir = Path(__file__).resolve().parent / "publication"
+        publication_save_dir = DS_PUBLICATION_FIGURES_DIR
     publication_save_dir = Path(publication_save_dir)
 
     curvature_data = {}
     for mesh_type in MESH_TYPES:
-        curvature_data[mesh_type] = _curvature_range_for_mesh(
+        curvature_data[mesh_type] = curvature_range_for_mesh(
             mesh_type=mesh_type,
             principal_radius=principal_radii[mesh_type],
             curvature_type=curvature_type,
@@ -398,12 +145,12 @@ def generate_mesh_type_survival_comparison(
             curvature_percentiles_dir=curvature_percentiles_dir,
         )
 
-    loaded: dict[str, dict[str, MeshHilbertData]] = {}
+    loaded: dict[str, dict[str, DendriteHilbertData]] = {}
     for file_num in selected_file_nums:
         loaded[file_num] = {}
         for mesh_type in MESH_TYPES:
             curvature_range, curvature_percentiles_path = curvature_data[mesh_type]
-            loaded[file_num][mesh_type] = _load_mesh_hilbert_data(
+            loaded[file_num][mesh_type] = load_hilbert_data(
                 file_num=file_num,
                 data_dir=data_dir,
                 minimal_presentation_root=minimal_presentation_root,
@@ -459,14 +206,7 @@ def generate_mesh_type_survival_comparison(
         for file_num in selected_file_nums
     }
 
-    style = {
-        "font.family": "sans-serif",
-        "font.size": 7.0,
-        "axes.linewidth": 0.55,
-        "lines.linewidth": 1.3,
-        "mathtext.fontset": "dejavusans",
-        "savefig.facecolor": "white",
-    }
+    style = COMPARISON_STYLE
     with plt.rc_context(style):
         rows = int(np.ceil(len(selected_file_nums) / columns))
         figure, axes = plt.subplots(
@@ -480,7 +220,7 @@ def generate_mesh_type_survival_comparison(
         flat_axes = axes.ravel()
         for ax, file_num in zip(flat_axes, selected_file_nums, strict=False):
             human_spine_counts = loaded[file_num][MESH_TYPES[0]].human_spine_counts
-            _plot_human_annotation_region(ax, human_spine_counts)
+            plot_human_annotation_region(ax, human_spine_counts)
             for mesh_type in MESH_TYPES:
                 ax.plot(
                     thresholds,
@@ -490,7 +230,7 @@ def generate_mesh_type_survival_comparison(
                     label=MESH_LABEL[mesh_type],
                     zorder=4,
                 )
-            _style_axis(
+            style_comparison_axis(
                 ax,
                 max_threshold=survival_max_threshold,
                 show_xlabel=False,

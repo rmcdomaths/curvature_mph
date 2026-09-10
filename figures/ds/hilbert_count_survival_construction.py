@@ -1,7 +1,6 @@
 """Illustrate d000's geodesic count distribution and its survival construction.
 
-Run as a module or directly with
-``python figures/ds_hilbert_count_survival_construction.py`` and set
+Run with ``python -m figures.ds.hilbert_count_survival_construction`` and set
 DENDRITIC_SPINE_DATA_DIR to the local data directory.
 """
 
@@ -9,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from dataclasses import asdict
 from pathlib import Path
 
@@ -21,16 +19,12 @@ import multipers as mp
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 
-# Direct file execution puts figures/, rather than the repository root, on the
-# import path. Match module execution without depending on the working directory.
-if __name__ == "__main__" and not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
-from constants.ds.paths import DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT
-from figures.ds_hilbert_count_mesh_comparison import (
-    _curvature_range_for_mesh,
-    _load_mesh_hilbert_data,
+from constants.ds.paths import (
+    DS_CURVATURE_PERCENTILES_DIR,
+    DS_MINIMAL_PRESENTATIONS_ROOT,
+    DS_PUBLICATION_FIGURES_DIR,
 )
 from plot.plot_meshes import plot_mesh_surface
 from preprocess.bio_data import TDS
@@ -38,6 +32,7 @@ from scripts.ds.hilbert_count import (
     count_survival_function,
     hilbert_count_probability_distribution,
 )
+from scripts.ds.hilbert_count_data import curvature_range_for_mesh, load_hilbert_data
 
 
 def generate_d000_survival_construction(
@@ -60,17 +55,17 @@ def generate_d000_survival_construction(
     output_dir = (
         Path(publication_save_dir)
         if publication_save_dir is not None
-        else Path(__file__).resolve().parent / "publication"
+        else DS_PUBLICATION_FIGURES_DIR
     )
     curvature_percentiles = (config.lower_percentile, config.upper_percentile)
-    curvature_range, artifact_path = _curvature_range_for_mesh(
+    curvature_range, artifact_path = curvature_range_for_mesh(
         mesh_type=config.mesh_type,
         principal_radius=config.principal_radius,
         curvature_type=config.curvature_type,
         curvature_percentiles=curvature_percentiles,
         curvature_percentiles_dir=DS_CURVATURE_PERCENTILES_DIR,
     )
-    sample = _load_mesh_hilbert_data(
+    sample = load_hilbert_data(
         file_num="d000",
         data_dir=data_dir,
         minimal_presentation_root=DS_MINIMAL_PRESENTATIONS_ROOT,

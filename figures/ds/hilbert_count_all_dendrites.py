@@ -4,206 +4,38 @@ from __future__ import annotations
 
 import json
 import os
-import sys
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 from pathlib import Path
 
 import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import multipers as mp
 import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
-# Direct execution adds only this subdirectory to sys.path. Add the repository
-# root so imports behave the same as when this file is run as a module.
-if not __package__:
-    repository_root = Path(__file__).resolve().parents[1]
-    if str(repository_root) not in sys.path:
-        sys.path.insert(0, str(repository_root))
 
 from constants.data_file_information import DSFiles
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
-from constants.specifications import validated_range, validated_resolution
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
+    DS_PUBLICATION_FIGURES_DIR,
 )
-from constants.specifications import (
-    PresetFiltrationSpecifications,
-    Routine,
-    THilbertMatrixSpecification,
-    TMPHSpecification,
-)
-from figures.ds_publication_colors import HUMAN_ANNOTATION_COLOR
-from preprocess.bio_data import TDS
-from preprocess.curvature_percentiles import TCurvaturePercentiles
+from figures.ds.style import HUMAN_ANNOTATION_COLOR
 from scripts.ds.hilbert_count import count_survival_function
-from scripts.ds.precompute_minimal_presentations import (
-    minimal_presentation_directory,
+from scripts.ds.hilbert_count_data import (
+    curvature_range_for_mesh,
+    load_hilbert_data,
+    validated_file_nums,
 )
-from tda.filtrations import TFiltration
-from tda.mph import TMPH
-from tda.vectorizations import TVectorize
 
 
 HILBERT_DEGREE = 0
 HILBERT_SURVIVAL_COLOR = "#173a5e"
 HUMAN_SURVIVAL_COLOR = HUMAN_ANNOTATION_COLOR
-
-
-@dataclass(frozen=True)
-class DendriteCountSurvivalData:
-    """Count-survival curves and provenance for one dendrite."""
-
-    file_num: str
-    human_spine_counts: tuple[int, ...]
-    hilbert_matrix: np.ndarray
-    minimal_presentation_path: Path
-
-
-def _validated_file_nums(file_nums: Sequence[str]) -> tuple[str, ...]:
-    selected = tuple(str(file_num) for file_num in file_nums)
-    if not selected:
-        raise ValueError("file_nums must contain at least one dendrite ID.")
-    if len(selected) != len(set(selected)):
-        raise ValueError("file_nums must contain distinct dendrite IDs.")
-    return selected
-
-
-def _curvature_range(
-    *,
-    curvature_percentiles_dir: Path,
-    mesh_type: str,
-    principal_radius: int,
-    curvature_type: str,
-    curvature_percentiles: tuple[float, float],
-) -> tuple[tuple[float, float], Path]:
-    artifact = TCurvaturePercentiles(
-        save_dir=curvature_percentiles_dir,
-        file_prefix=f"{mesh_type}_curvature_percentiles",
-        principal_radius=principal_radius,
-        routine=Routine(
-            do_compute=False,
-            do_save=False,
-            do_load=True,
-            do_plot=False,
-        ),
-    )
-    selected_range = tuple(
-        artifact.curvature_value_at_percentile(
-            curvature_type=curvature_type,
-            percentile=percentile,
-        )
-        for percentile in curvature_percentiles
-    )
-    artifact_path = curvature_percentiles_dir / (
-        f"{mesh_type}_curvature_percentiles_radius-{principal_radius}.csv"
-    )
-    return validated_range(selected_range, name="curvature_range"), artifact_path
-
-
-def _load_dendrite_data(
-    *,
-    file_num: str,
-    data_dir: Path,
-    minimal_presentation_root: Path,
-    mesh_type: str,
-    distance_filtration: str,
-    curvature_type: str,
-    curvature_filtration: str,
-    principal_radius: int,
-    distance_range: tuple[float, float],
-    curvature_range: tuple[float, float],
-    hilbert_resolution: tuple[int, int],
-    exclude_flagged_spine_annotations: bool,
-) -> DendriteCountSurvivalData:
-    """Load degree-0 persistence and vectorize without rebuilding a mesh."""
-    presentation_dir = minimal_presentation_directory(
-        minimal_presentation_root,
-        distance_filtration=distance_filtration,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-        mesh_type=mesh_type,
-        principal_radius=principal_radius,
-    )
-    presentation_path = presentation_dir / f"{file_num}_minpres.pkl"
-    if not presentation_path.is_file():
-        raise FileNotFoundError(
-            f"Degree-0 minimal presentation not found: {presentation_path}"
-        )
-
-    filtration_specification = PresetFiltrationSpecifications(
-        distance_filtration=distance_filtration,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-    ).get(data_type="DS")
-    tds = TDS(
-        file_num=file_num,
-        data_dir=data_dir,
-        save_dir=presentation_dir,
-        mesh_type=mesh_type,
-        principal_radius=principal_radius,
-        load_obj=False,
-        load_spine_counts=True,
-        exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
-    )
-    filtration = TFiltration(
-        t_bio_data=tds,
-        filtration_specification=filtration_specification,
-        generate_filtration=False,
-    )
-    mph = TMPH(
-        t_filtration=filtration,
-        mph_specification=TMPHSpecification(
-            degrees=[HILBERT_DEGREE],
-            compute_targets="minpres",
-            quantize=False,
-        ),
-        routine=Routine(
-            do_compute=False,
-            do_save=False,
-            do_load=True,
-            do_plot=False,
-        ),
-    )
-    if not isinstance(mph.computed_minpres, Mapping) or (
-        HILBERT_DEGREE not in mph.computed_minpres
-    ):
-        raise ValueError(
-            f"Minimal presentation {presentation_path} does not contain "
-            f"homological degree {HILBERT_DEGREE}."
-        )
-
-    vectorization = TVectorize(
-        t_mph=mph,
-        vectorization_specification=THilbertMatrixSpecification(
-            degrees=[HILBERT_DEGREE],
-            distance_range=distance_range,
-            curvature_range=curvature_range,
-            resolution=hilbert_resolution,
-        ),
-        routine=Routine(
-            do_compute=True,
-            do_save=False,
-            do_load=False,
-            do_plot=False,
-        ),
-    )
-    hilbert_matrix = np.asarray(vectorization.computed[HILBERT_DEGREE])
-    if hilbert_matrix.shape != hilbert_resolution:
-        raise ValueError(
-            f"Computed Hilbert matrix has shape {hilbert_matrix.shape}; "
-            f"expected {hilbert_resolution}."
-        )
-
-    return DendriteCountSurvivalData(
-        file_num=file_num,
-        human_spine_counts=tuple(int(count) for count in tds.spine_counts),
-        hilbert_matrix=hilbert_matrix,
-        minimal_presentation_path=presentation_path,
-    )
 
 
 def _through_first_zero(
@@ -291,21 +123,15 @@ def generate_all_dendrite_hilbert_count_appendix(
     show: bool = False,
     close: bool = True,
 ) -> dict[str, object]:
-    """Create full-cohort appendix small multiples with common axis scales."""
-    selected_file_nums = _validated_file_nums(file_nums)
+    """Create supporting full-cohort small multiples with common axis scales."""
+    selected_file_nums = validated_file_nums(file_nums)
     if distance_range is None:
         distance_range = PAPER_HILBERT_COUNT_CONFIGURATION.distance_range()
-    distance_range = validated_range(distance_range, name="distance_range")
     if curvature_percentiles is None:
         curvature_percentiles = (
             PAPER_HILBERT_COUNT_CONFIGURATION.lower_percentile,
             PAPER_HILBERT_COUNT_CONFIGURATION.upper_percentile,
         )
-    curvature_percentiles = validated_range(
-        curvature_percentiles,
-        name="curvature_percentiles",
-    )
-    hilbert_resolution = validated_resolution(hilbert_resolution)
     if isinstance(columns, bool) or not float(columns).is_integer() or columns < 1:
         raise ValueError("columns must be a positive integer.")
     columns = int(columns)
@@ -316,10 +142,10 @@ def generate_all_dendrite_hilbert_count_appendix(
     minimal_presentation_root = Path(minimal_presentation_root)
     curvature_percentiles_dir = Path(curvature_percentiles_dir)
     if publication_save_dir is None:
-        publication_save_dir = Path(__file__).resolve().parent / "publication"
+        publication_save_dir = DS_PUBLICATION_FIGURES_DIR
     publication_save_dir = Path(publication_save_dir)
 
-    selected_curvature_range, curvature_percentiles_path = _curvature_range(
+    selected_curvature_range, curvature_percentiles_path = curvature_range_for_mesh(
         curvature_percentiles_dir=curvature_percentiles_dir,
         mesh_type=mesh_type,
         principal_radius=principal_radius,
@@ -327,7 +153,8 @@ def generate_all_dendrite_hilbert_count_appendix(
         curvature_percentiles=curvature_percentiles,
     )
     samples = [
-        _load_dendrite_data(
+        load_hilbert_data(
+            load_mesh=False,
             file_num=file_num,
             data_dir=data_dir,
             minimal_presentation_root=minimal_presentation_root,
@@ -565,7 +392,7 @@ def generate_all_dendrite_hilbert_count_appendix(
 
 
 def main() -> None:
-    """Generate the full-cohort appendix figure from local data."""
+    """Generate the supporting full-cohort figure from local data."""
     try:
         data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]).expanduser()
     except KeyError as error:

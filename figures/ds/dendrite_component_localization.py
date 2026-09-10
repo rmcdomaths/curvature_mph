@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -23,11 +22,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-# Direct execution adds only this subdirectory to sys.path.
-if not __package__:
-    repository_root = Path(__file__).resolve().parents[1]
-    if str(repository_root) not in sys.path:
-        sys.path.insert(0, str(repository_root))
 
 from constants.data_file_information import DSFiles
 from constants.ds.hilbert_count_config import (
@@ -35,7 +29,7 @@ from constants.ds.hilbert_count_config import (
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
 from constants.ds.paths import DS_DENDRITE_COMPONENT_LOCALIZATION_DIR
-from figures.ds_component_localization_panels import (
+from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
     AnnotationDisplay,
     add_annotation_legend,

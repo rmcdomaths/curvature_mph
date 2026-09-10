@@ -15,7 +15,7 @@ from mpl_toolkits.mplot3d import proj3d
 from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 
 from constants.bifiltration_types import SimplicialBifiltration
-from figures.ds_publication_colors import (
+from figures.ds.style import (
     EXTRA_COMPONENT_COLOR,
     HUMAN_ANNOTATION_COLOR,
     MATCHED_COMPONENT_COLOR,

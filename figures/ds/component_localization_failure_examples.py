@@ -3,20 +3,15 @@
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
-# Direct execution adds only this subdirectory to sys.path.
-if not __package__:
-    repository_root = Path(__file__).resolve().parents[1]
-    if str(repository_root) not in sys.path:
-        sys.path.insert(0, str(repository_root))
 
 from constants.ds.hilbert_count_config import (
     DSHilbertCountConfiguration,
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
-from figures.ds_component_localization_gallery import (
+from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR
+from figures.ds.component_localization_gallery import (
     ComponentLocalizationExample,
     generate_component_localization_gallery,
 )
@@ -48,13 +43,13 @@ def generate_component_localization_failure_examples(
 ) -> dict[str, object]:
     """Generate the six-segment component-localization publication figure."""
     if publication_save_dir is None:
-        publication_save_dir = Path(__file__).resolve().parent / "publication"
+        publication_save_dir = DS_PUBLICATION_FIGURES_DIR
     return generate_component_localization_gallery(
         data_dir=data_dir,
         examples=EXAMPLES,
         configuration=configuration,
         annotation_match_distance=ANNOTATION_MATCH_DISTANCE,
-        annotation_display="missed",
+        annotation_display="all",
         columns=3,
         panel_size=(2.8, 3.0),
         save_dir=publication_save_dir,

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,35 +15,19 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import multipers as mp
 import numpy as np
-from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.ticker import MaxNLocator
-from mpl_toolkits.mplot3d import proj3d
 
-# Direct execution adds only this subdirectory to sys.path. Add the repository
-# root so the local packages can be imported in the same way as module execution.
-if not __package__:
-    repository_root = Path(__file__).resolve().parents[1]
-    if str(repository_root) not in sys.path:
-        sys.path.insert(0, str(repository_root))
 
-from constants.ds.hilbert_count_config import (
-    PAPER_HILBERT_COUNT_CONFIGURATION,
-)
-from constants.specifications import validated_range, validated_resolution
+from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_EDGE_LENGTH_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
+    DS_PUBLICATION_FIGURES_DIR,
 )
-from constants.specifications import (
-    PresetFiltrationSpecifications,
-    Routine,
-    THilbertMatrixSpecification,
-    TMPHSpecification,
-)
-from figures.ds_component_localization_panels import (
+from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
     ANNOTATION_MARKER_COLOR,
     NO_MARKER_COMPONENT_COLOR,
@@ -52,29 +35,27 @@ from figures.ds_component_localization_panels import (
     component_legend_handles,
     plot_component_slice,
 )
-from figures.ds_publication_colors import HUMAN_ANNOTATION_COLOR
+from figures.ds.style import HUMAN_ANNOTATION_COLOR
+from figures.ds.survival_panels import plot_human_annotation_region
+from plot.plot_meshes import fit_3d_axis_to_vertices, replace_3d_panels_with_rasters
 from preprocess.bio_data import TDS
-from preprocess.curvature_percentiles import TCurvaturePercentiles
-from scripts.ds.hilbert_count import (
-    count_survival_function,
-    estimate_spine_count_from_hilbert_matrix,
-    hilbert_count_probability_distribution,
-)
 from scripts.ds.component_localization import (
     DendriteAnnotations,
     load_dendrite_annotations,
     localize_slice,
     slice_metadata,
 )
-from scripts.ds.precompute_minimal_presentations import (
-    minimal_presentation_directory,
+from scripts.ds.hilbert_count import (
+    count_survival_function,
+    estimate_spine_count_from_hilbert_matrix,
+    hilbert_count_probability_distribution,
 )
+from scripts.ds.hilbert_count_data import curvature_range_for_mesh, load_hilbert_data
 from scripts.ds.precompute_edge_length_percentiles import (
     determine_distance_range_from_edge_length_percentiles,
 )
 from tda.filtrations import TFiltration
-from tda.mph import TMPH
-from tda.vectorizations import TVectorize
+
 
 DEFAULT_DENDRITE_FILE_NUMS = ("d001", "d009", "d014")
 DISTANCE_FILTRATION = PAPER_HILBERT_COUNT_CONFIGURATION.distance_filtration
@@ -88,7 +69,6 @@ HILBERT_SURVIVAL_LINE_COLOR = "#6f879d"
 HILBERT_SURVIVAL_MARKER_COLOR = "#173a5e"
 HILBERT_DISTRIBUTION_COLOR = "#6f879d"
 HILBERT_DISTRIBUTION_EDGE_COLOR = "#173a5e"
-HUMAN_ANNOTATION_FILL = "#f6dfc3"
 
 
 @dataclass(frozen=True)
@@ -120,117 +100,6 @@ def _resolved_view(
     if len(selected_view) != 2:
         raise ValueError("Each view must contain (elevation, azimuth).")
     return float(selected_view[0]), float(selected_view[1])
-
-
-def _fit_3d_axis_to_vertices(
-    ax,
-    vertices: np.ndarray,
-    *,
-    initial_zoom: float,
-    target_fraction: float,
-    maximum_zoom: float,
-) -> float:
-    """Fit a fixed-view 3D mesh within its panel without distorting it."""
-    vertices = np.asarray(vertices, dtype=float)
-    if vertices.ndim != 2 or vertices.shape[1] != 3 or len(vertices) == 0:
-        raise ValueError("vertices must have shape (n, 3) with n > 0.")
-    if not np.all(np.isfinite(vertices)):
-        raise ValueError("vertices must contain only finite coordinates.")
-
-    initial_zoom = float(initial_zoom)
-    target_fraction = float(target_fraction)
-    maximum_zoom = float(maximum_zoom)
-    if not np.isfinite(initial_zoom) or initial_zoom <= 0:
-        raise ValueError("initial_zoom must be a positive finite value.")
-    if not np.isfinite(target_fraction) or not 0 < target_fraction <= 1:
-        raise ValueError("target_fraction must be in (0, 1].")
-    if not np.isfinite(maximum_zoom) or maximum_zoom < initial_zoom:
-        raise ValueError("maximum_zoom must be finite and at least initial_zoom.")
-
-    figure = ax.get_figure()
-    zoom = initial_zoom
-    for _ in range(2):
-        figure.canvas.draw()
-        projected_x, projected_y, _ = proj3d.proj_transform(
-            vertices[:, 0],
-            vertices[:, 1],
-            vertices[:, 2],
-            ax.get_proj(),
-        )
-        projected_xy = ax.transData.transform(
-            np.column_stack((projected_x, projected_y))
-        )
-        projected_span = np.ptp(projected_xy, axis=0)
-        axis_bounds = ax.get_window_extent()
-        axis_span = np.asarray((axis_bounds.width, axis_bounds.height), dtype=float)
-        if np.any(projected_span <= 0) or np.any(axis_span <= 0):
-            raise ValueError(
-                "The projected mesh and 3D panel must span two dimensions."
-            )
-
-        scale = float(np.min(target_fraction * axis_span / projected_span))
-        fitted_zoom = min(maximum_zoom, zoom * scale)
-        if np.isclose(fitted_zoom, zoom, rtol=1e-3, atol=1e-3):
-            break
-        try:
-            ax.set_box_aspect((1, 1, 1), zoom=fitted_zoom)
-        except TypeError:
-            # Older Matplotlib versions retain the initial view.
-            return initial_zoom
-        zoom = fitted_zoom
-
-    return float(zoom)
-
-
-def _replace_3d_panels_with_rasters(
-    figure,
-    mesh_axes: Sequence,
-    *,
-    dpi: int,
-) -> list:
-    """Replace 3D axes with high-resolution images, retaining vector 2D panels."""
-    dpi = int(dpi)
-    if dpi < 1:
-        raise ValueError("dpi must be a positive integer.")
-
-    original_canvas = figure.canvas
-    figure.set_dpi(dpi)
-    raster_canvas = FigureCanvasAgg(figure)
-    raster_canvas.draw()
-    # The panels have an opaque white background. Store RGB rather than RGBA
-    # so PDF readers do not need to interpret an unnecessary soft mask.
-    rendered_figure = np.asarray(raster_canvas.buffer_rgba())[..., :3]
-    canvas_height, canvas_width = rendered_figure.shape[:2]
-
-    panel_images = []
-    panel_positions = []
-    for mesh_ax in mesh_axes:
-        bounds = mesh_ax.get_window_extent()
-        x0 = max(0, int(np.floor(bounds.x0)))
-        x1 = min(canvas_width, int(np.ceil(bounds.x1)))
-        y0 = max(0, canvas_height - int(np.ceil(bounds.y1)))
-        y1 = min(canvas_height, canvas_height - int(np.floor(bounds.y0)))
-        if x1 <= x0 or y1 <= y0:
-            raise ValueError("A component-localization panel has an empty extent.")
-        panel_images.append(rendered_figure[y0:y1, x0:x1].copy())
-        panel_positions.append(mesh_ax.get_position().frozen())
-
-    for mesh_ax in mesh_axes:
-        mesh_ax.remove()
-
-    raster_axes = []
-    for panel_image, panel_position in zip(
-        panel_images,
-        panel_positions,
-        strict=True,
-    ):
-        raster_ax = figure.add_axes(panel_position)
-        raster_ax.imshow(panel_image, interpolation="nearest", aspect="auto")
-        raster_ax.set_axis_off()
-        raster_axes.append(raster_ax)
-
-    figure.set_canvas(original_canvas)
-    return raster_axes
 
 
 def _style_survival_axis(
@@ -307,46 +176,6 @@ def _style_probability_axis(
         ax.spines[spine_name].set_linewidth(0.55)
 
 
-def _plot_human_annotation_region(ax, human_spine_counts: Sequence[int]) -> None:
-    """Show the observed human-count range and every individual annotation."""
-    counts = tuple(int(count) for count in human_spine_counts)
-    if not counts:
-        return
-
-    minimum_count = min(counts)
-    maximum_count = max(counts)
-    if minimum_count < maximum_count:
-        ax.axvspan(
-            minimum_count,
-            maximum_count,
-            facecolor=HUMAN_ANNOTATION_FILL,
-            edgecolor="none",
-            zorder=0.5,
-        )
-
-    for count in counts:
-        ax.axvline(
-            count,
-            color=HUMAN_ANNOTATION_COLOR,
-            linestyle="--",
-            linewidth=0.5,
-            alpha=0.95,
-            zorder=3,
-        )
-
-    ax.scatter(
-        counts,
-        np.ones(len(counts)),
-        transform=ax.get_xaxis_transform(),
-        marker="v",
-        s=8,
-        color=HUMAN_ANNOTATION_COLOR,
-        linewidths=0,
-        clip_on=False,
-        zorder=4,
-    )
-
-
 def _filename_value(value: float) -> str:
     return f"{float(value):g}".replace("-", "m").replace(".", "p")
 
@@ -365,91 +194,28 @@ def _load_dendrite_hilbert_data(
     hilbert_resolution: tuple[int, int],
     exclude_flagged_spine_annotations: bool,
 ) -> DendriteHilbertData:
-    """Load degree-0 persistence and compute its Hilbert matrix in memory."""
-    minimal_presentation_dir = minimal_presentation_directory(
-        minimal_presentation_root,
+    """Load the Hilbert matrix and annotation locations for one summary row."""
+    sample = load_hilbert_data(
+        retain_geometry=True,
         distance_filtration=DISTANCE_FILTRATION,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-        mesh_type=mesh_type,
-        principal_radius=principal_radius,
-    )
-    minimal_presentation_path = (
-        minimal_presentation_dir / f"{file_num}_minpres.pkl"
-    )
-    if not minimal_presentation_path.is_file():
-        raise FileNotFoundError(
-            "Degree-0 minimal presentation not found: "
-            f"{minimal_presentation_path}"
-        )
-
-    filtration_specification = PresetFiltrationSpecifications(
-        distance_filtration=DISTANCE_FILTRATION,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-    ).get(data_type="DS")
-    tds = TDS(
         file_num=file_num,
         data_dir=data_dir,
-        save_dir=minimal_presentation_dir,
+        minimal_presentation_root=minimal_presentation_root,
         mesh_type=mesh_type,
+        curvature_type=curvature_type,
+        curvature_filtration=curvature_filtration,
         principal_radius=principal_radius,
+        distance_range=distance_range,
+        curvature_range=curvature_range,
+        hilbert_resolution=hilbert_resolution,
         exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
     )
-    filtration = TFiltration(
-        t_bio_data=tds,
-        filtration_specification=filtration_specification,
-    )
-    mph = TMPH(
-        t_filtration=filtration,
-        mph_specification=TMPHSpecification(
-            degrees=[HILBERT_DEGREE],
-            compute_targets="minpres",
-            quantize=False,
-        ),
-        routine=Routine(
-            do_compute=False,
-            do_save=False,
-            do_load=True,
-            do_plot=False,
-        ),
-    )
-    if not isinstance(mph.computed_minpres, Mapping) or (
-        HILBERT_DEGREE not in mph.computed_minpres
-    ):
-        raise ValueError(
-            f"Minimal presentation {minimal_presentation_path} does not contain "
-            f"homological degree {HILBERT_DEGREE}."
-        )
-
-    vectorize = TVectorize(
-        t_mph=mph,
-        vectorization_specification=THilbertMatrixSpecification(
-            degrees=[HILBERT_DEGREE],
-            distance_range=distance_range,
-            curvature_range=curvature_range,
-            resolution=hilbert_resolution,
-        ),
-        routine=Routine(
-            do_compute=True,
-            do_save=False,
-            do_load=False,
-            do_plot=False,
-        ),
-    )
-    hilbert_matrix = np.asarray(vectorize.computed[HILBERT_DEGREE])
-    if hilbert_matrix.shape != hilbert_resolution:
-        raise ValueError(
-            "Computed Hilbert matrix has shape "
-            f"{hilbert_matrix.shape}; expected {hilbert_resolution}."
-        )
-
     return DendriteHilbertData(
         annotations=load_dendrite_annotations(data_dir, file_num),
-        filtration=filtration,
-        minimal_presentation_path=minimal_presentation_path,
-        tds=tds,
-        hilbert_matrix=hilbert_matrix,
+        filtration=sample.filtration,
+        minimal_presentation_path=sample.minimal_presentation_path,
+        tds=sample.tds,
+        hilbert_matrix=sample.hilbert_matrix,
     )
 
 
@@ -505,7 +271,6 @@ def generate_multi_dendrite_publication_plot(
 ) -> dict[str, object]:
     """Plot localized components with Hilbert-count survival or mass functions."""
     selected_file_nums = _validated_file_nums(file_nums)
-    hilbert_resolution = validated_resolution(hilbert_resolution)
     edge_length_percentiles_dir = Path(edge_length_percentiles_dir)
     curvature_percentiles_dir = Path(curvature_percentiles_dir)
     if min_distance is None:
@@ -522,29 +287,13 @@ def generate_multi_dendrite_publication_plot(
         raise ValueError(
             "curvature_filtration must be either 'superlevel' or 'sublevel'."
         )
-    t_curvature_percentiles = TCurvaturePercentiles(
-        save_dir=curvature_percentiles_dir,
-        file_prefix=f"{mesh_type}_curvature_percentiles",
+    curvature_range, _ = curvature_range_for_mesh(
+        curvature_percentiles_dir=curvature_percentiles_dir,
+        mesh_type=mesh_type,
         principal_radius=principal_radius,
-        routine=Routine(
-            do_compute=False,
-            do_save=False,
-            do_load=True,
-            do_plot=False,
-        ),
+        curvature_type=curvature_type,
+        curvature_percentiles=(lower_curvature_percentile, upper_curvature_percentile),
     )
-    curvature_range = (
-        t_curvature_percentiles.curvature_value_at_percentile(
-            curvature_type=curvature_type,
-            percentile=lower_curvature_percentile,
-        ),
-        t_curvature_percentiles.curvature_value_at_percentile(
-            curvature_type=curvature_type,
-            percentile=upper_curvature_percentile,
-        ),
-    )
-    distance_range = validated_range(distance_range, name="distance_range")
-    curvature_range = validated_range(curvature_range, name="curvature_range")
     survival_max_threshold = int(survival_max_threshold)
     if survival_max_threshold < 1:
         raise ValueError("survival_max_threshold must be a positive integer.")
@@ -585,7 +334,7 @@ def generate_multi_dendrite_publication_plot(
         raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
     minimal_presentation_root = Path(minimal_presentation_root)
     if publication_save_dir is None:
-        publication_save_dir = Path(__file__).resolve().parent / "publication"
+        publication_save_dir = DS_PUBLICATION_FIGURES_DIR
     publication_save_dir = Path(publication_save_dir)
 
     loaded: list[DendriteHilbertData] = []
@@ -752,7 +501,7 @@ def generate_multi_dendrite_publication_plot(
             human_spine_counts = tuple(
                 int(count) for count in loaded_sample.tds.spine_counts
             )
-            _plot_human_annotation_region(count_ax, human_spine_counts)
+            plot_human_annotation_region(count_ax, human_spine_counts)
 
             hilbert_spine_estimate = None
             if hilbert_spine_estimate_percentage is not None:
@@ -816,7 +565,7 @@ def generate_multi_dendrite_publication_plot(
                 results,
                 strict=True,
             ):
-                result["mesh_box_zoom"] = _fit_3d_axis_to_vertices(
+                result["mesh_box_zoom"] = fit_3d_axis_to_vertices(
                     mesh_ax,
                     np.asarray(loaded_sample.tds.mesh.vertices, dtype=float),
                     initial_zoom=mesh_base_zoom,
@@ -826,7 +575,7 @@ def generate_multi_dendrite_publication_plot(
             figure.canvas.draw()
 
         if rasterize_localization_panels:
-            mesh_axes = _replace_3d_panels_with_rasters(
+            mesh_axes = replace_3d_panels_with_rasters(
                 figure,
                 mesh_axes,
                 dpi=dpi,
@@ -1137,63 +886,45 @@ def generate_multi_dendrite_publication_plot(
     }
 
 
-def main() -> None:
-    """Generate the publication figure using the hyperparameters below."""
-    analysis_dir = Path(__file__).resolve().parent
-    #data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
-    data_dir = Path("/Users/renkin/Documents/data/dendritic_spine_data/Neuropil-selected")
-    minimal_presentation_root = DS_MINIMAL_PRESENTATIONS_ROOT
-    publication_save_dir = analysis_dir / "publication"
-    file_nums = ("d014", "d009", "d000")
+def generate_paper_figure(
+    *,
+    data_dir: str | Path,
+    publication_save_dir: str | Path = DS_PUBLICATION_FIGURES_DIR,
+) -> dict[str, object]:
+    """Render the main-paper figure with the retained manuscript settings."""
     configuration = PAPER_HILBERT_COUNT_CONFIGURATION
-    mesh_type = configuration.mesh_type
-    curvature_type = configuration.curvature_type
-    curvature_filtration = configuration.curvature_filtration
-    principal_radius = configuration.principal_radius
-    edge_percentile = 95.0
-    edge_length_factor = 1.05
-    min_distance = configuration.min_dist
-    max_distance = configuration.max_dist
-    lower_curvature_percentile = configuration.lower_percentile
-    upper_curvature_percentile = configuration.upper_percentile
-    hilbert_resolution = configuration.hilbert_resolution
-    exclude_flagged_spine_annotations = (
-        configuration.exclude_flagged_spine_annotations
-    )
-    slice_radius = 0.5
-    slice_curvature = 30.0
-    annotation_match_distance = 0.12
-    survival_max_threshold = 90
-    count_representation = "survival_function"#"probability_distribution"
-    hilbert_spine_estimate_percentage = None
-    view = (18.0, -66.0)
-    result = generate_multi_dendrite_publication_plot(
+    return generate_multi_dendrite_publication_plot(
         data_dir=data_dir,
-        minimal_presentation_root=minimal_presentation_root,
+        minimal_presentation_root=DS_MINIMAL_PRESENTATIONS_ROOT,
         publication_save_dir=publication_save_dir,
-        file_nums=file_nums,
-        mesh_type=mesh_type,
-        curvature_type=curvature_type,
-        curvature_filtration=curvature_filtration,
-        principal_radius=principal_radius,
-        edge_percentile=edge_percentile,
-        edge_length_factor=edge_length_factor,
-        min_distance=min_distance,
-        max_distance=max_distance,
-        lower_curvature_percentile=lower_curvature_percentile,
-        upper_curvature_percentile=upper_curvature_percentile,
+        file_nums=("d014", "d009", "d000"),
+        mesh_type=configuration.mesh_type,
+        curvature_type=configuration.curvature_type,
+        curvature_filtration=configuration.curvature_filtration,
+        principal_radius=configuration.principal_radius,
+        edge_percentile=95.0,
+        edge_length_factor=1.05,
+        min_distance=configuration.min_dist,
+        max_distance=configuration.max_dist,
+        lower_curvature_percentile=configuration.lower_percentile,
+        upper_curvature_percentile=configuration.upper_percentile,
         edge_length_percentiles_dir=DS_EDGE_LENGTH_PERCENTILES_DIR,
         curvature_percentiles_dir=DS_CURVATURE_PERCENTILES_DIR,
-        hilbert_resolution=hilbert_resolution,
-        exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
-        slice_radius=slice_radius,
-        slice_curvature=slice_curvature,
-        annotation_match_distance=annotation_match_distance,
-        survival_max_threshold=survival_max_threshold,
-        count_representation=count_representation,
-        hilbert_spine_estimate_percentage=hilbert_spine_estimate_percentage,
-        view=view,
+        hilbert_resolution=configuration.hilbert_resolution,
+        exclude_flagged_spine_annotations=configuration.exclude_flagged_spine_annotations,
+        slice_radius=0.5,
+        slice_curvature=30.0,
+        annotation_match_distance=0.12,
+        survival_max_threshold=90,
+        count_representation="survival_function",
+        hilbert_spine_estimate_percentage=None,
+        view=(18.0, -66.0),
     )
+
+
+def main() -> None:
+    """Generate the main-paper figure from the configured local data directory."""
+    result = generate_paper_figure(data_dir=Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]))
     print(f"Saved PNG: {result['png_path']}")
     print(f"Saved PDF: {result['pdf_path']}")
     print(f"Saved provenance: {result['metadata_path']}")

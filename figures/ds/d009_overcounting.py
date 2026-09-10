@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from dataclasses import asdict
 from pathlib import Path
 
@@ -25,17 +24,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-# Direct execution adds only this subdirectory to sys.path.
-if not __package__:
-    repository_root = Path(__file__).resolve().parents[1]
-    if str(repository_root) not in sys.path:
-        sys.path.insert(0, str(repository_root))
 
 from constants.ds.hilbert_count_config import (
     DSHilbertCountConfiguration,
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
-from figures.ds_component_localization_panels import (
+from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR
+from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
     AnnotationDisplay,
     PERSPECTIVE_FOCAL_LENGTH,
@@ -64,7 +59,7 @@ def generate_d009_overcounting_plot(
     annotation_preserving_grade: tuple[float, float] = (0.5, 26.0),
     count_matched_grade: tuple[float, float] = (0.5, 80.0),
     annotation_match_distance: float = 0.12,
-    annotation_display: AnnotationDisplay = "missed",
+    annotation_display: AnnotationDisplay = "all",
     mesh_view: tuple[float, float] = (18.0, -66.0),
     publication_save_dir: str | Path | None = None,
     figure_size: tuple[float, float] = (9.0, 3.55),
@@ -78,7 +73,7 @@ def generate_d009_overcounting_plot(
     if not data_dir.is_dir():
         raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
     if publication_save_dir is None:
-        publication_save_dir = Path(__file__).resolve().parent / "publication"
+        publication_save_dir = DS_PUBLICATION_FIGURES_DIR
     publication_save_dir = Path(publication_save_dir)
     annotation_match_distance = float(annotation_match_distance)
     if not np.isfinite(annotation_match_distance) or annotation_match_distance <= 0:
