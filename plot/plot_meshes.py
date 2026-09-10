@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 import numpy as np
 import trimesh
 from matplotlib import cm, colors
+from mpl_toolkits.mplot3d import proj3d
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 
@@ -251,3 +257,114 @@ def _shade_facecolors(
     shaded = facecolors.copy()
     shaded[:, :3] *= shade[:, None]
     return shaded
+
+
+def fit_3d_axis_to_vertices(
+    ax: Axes,
+    vertices: np.ndarray,
+    *,
+    initial_zoom: float,
+    target_fraction: float,
+    maximum_zoom: float,
+) -> float:
+    """Fit a fixed-view 3D mesh within its panel without distorting it."""
+    vertices = np.asarray(vertices, dtype=float)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or len(vertices) == 0:
+        raise ValueError("vertices must have shape (n, 3) with n > 0.")
+    if not np.all(np.isfinite(vertices)):
+        raise ValueError("vertices must contain only finite coordinates.")
+
+    initial_zoom = float(initial_zoom)
+    target_fraction = float(target_fraction)
+    maximum_zoom = float(maximum_zoom)
+    if not np.isfinite(initial_zoom) or initial_zoom <= 0:
+        raise ValueError("initial_zoom must be a positive finite value.")
+    if not np.isfinite(target_fraction) or not 0 < target_fraction <= 1:
+        raise ValueError("target_fraction must be in (0, 1].")
+    if not np.isfinite(maximum_zoom) or maximum_zoom < initial_zoom:
+        raise ValueError("maximum_zoom must be finite and at least initial_zoom.")
+
+    figure = ax.get_figure()
+    zoom = initial_zoom
+    for _ in range(2):
+        figure.canvas.draw()
+        projected_x, projected_y, _ = proj3d.proj_transform(
+            vertices[:, 0],
+            vertices[:, 1],
+            vertices[:, 2],
+            ax.get_proj(),
+        )
+        projected_xy = ax.transData.transform(
+            np.column_stack((projected_x, projected_y))
+        )
+        projected_span = np.ptp(projected_xy, axis=0)
+        axis_bounds = ax.get_window_extent()
+        axis_span = np.asarray((axis_bounds.width, axis_bounds.height), dtype=float)
+        if np.any(projected_span <= 0) or np.any(axis_span <= 0):
+            raise ValueError(
+                "The projected mesh and 3D panel must span two dimensions."
+            )
+
+        scale = float(np.min(target_fraction * axis_span / projected_span))
+        fitted_zoom = min(maximum_zoom, zoom * scale)
+        if np.isclose(fitted_zoom, zoom, rtol=1e-3, atol=1e-3):
+            break
+        try:
+            ax.set_box_aspect((1, 1, 1), zoom=fitted_zoom)
+        except TypeError:
+            # Older Matplotlib versions retain the initial view.
+            return initial_zoom
+        zoom = fitted_zoom
+
+    return float(zoom)
+
+
+def replace_3d_panels_with_rasters(
+    figure: Figure,
+    mesh_axes: Sequence[Axes],
+    *,
+    dpi: int,
+) -> list[Axes]:
+    """Replace 3D axes with high-resolution images, retaining vector 2D panels."""
+    dpi = int(dpi)
+    if dpi < 1:
+        raise ValueError("dpi must be a positive integer.")
+
+    original_canvas = figure.canvas
+    figure.set_dpi(dpi)
+    raster_canvas = FigureCanvasAgg(figure)
+    raster_canvas.draw()
+    # The panels have an opaque white background. Store RGB rather than RGBA
+    # so PDF readers do not need to interpret an unnecessary soft mask.
+    rendered_figure = np.asarray(raster_canvas.buffer_rgba())[..., :3]
+    canvas_height, canvas_width = rendered_figure.shape[:2]
+
+    panel_images = []
+    panel_positions = []
+    for mesh_ax in mesh_axes:
+        bounds = mesh_ax.get_window_extent()
+        x0 = max(0, int(np.floor(bounds.x0)))
+        x1 = min(canvas_width, int(np.ceil(bounds.x1)))
+        y0 = max(0, canvas_height - int(np.ceil(bounds.y1)))
+        y1 = min(canvas_height, canvas_height - int(np.floor(bounds.y0)))
+        if x1 <= x0 or y1 <= y0:
+            raise ValueError("A component-localization panel has an empty extent.")
+        panel_images.append(rendered_figure[y0:y1, x0:x1].copy())
+        panel_positions.append(mesh_ax.get_position().frozen())
+
+    for mesh_ax in mesh_axes:
+        mesh_ax.remove()
+
+    raster_axes = []
+    for panel_image, panel_position in zip(
+        panel_images,
+        panel_positions,
+        strict=True,
+    ):
+        raster_ax = figure.add_axes(panel_position)
+        raster_ax.imshow(panel_image, interpolation="nearest", aspect="auto")
+        raster_ax.set_axis_off()
+        raster_axes.append(raster_ax)
+
+    figure.set_canvas(original_canvas)
+    return raster_axes

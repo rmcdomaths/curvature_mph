@@ -920,8 +920,8 @@ def plot_mesh_bifiltration_static(
     triangle_color: str = "#E4572E",
     triangle_opacity: float = 0.45,
     cmap: str = "inferno",
-    vmin: float = None,
-    vmax: float = None,
+    vmin: float | None = None,
+    vmax: float | None = None,
 ):
     """
     Draw a single static (c, r) snapshot of a bifiltration onto a matplotlib 3D axis.
