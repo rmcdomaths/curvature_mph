@@ -26,3 +26,6 @@ DS_DENDRITE_COMPONENT_LOCALIZATION_DIR = (
 DS_DENDRITE_COMPONENT_LOCALIZATION_GALLERY_DIR = (
     DS_DENDRITE_COMPONENT_LOCALIZATION_DIR / "gallery"
 )
+
+# Preserve the existing publication output location when recipes move.
+DS_PUBLICATION_FIGURES_DIR = REPOSITORY_ROOT / "figures" / "publication"
