@@ -14,7 +14,10 @@ import numpy as np
 import pandas as pd
 
 from constants.data_file_information import DSFiles
-from constants.ds.hilbert_count_config import PRINCIPAL_RADII_BY_MESH
+from constants.ds.hilbert_count_config import (
+    PAPER_HILBERT_COUNT_CONFIGURATION,
+    PRINCIPAL_RADII_BY_MESH,
+)
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT,
@@ -37,7 +40,6 @@ from scripts.ds.hilbert_count import hilbert_count_survival_metrics
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
 from tda.vectorizations import TVectorize
-
 
 HILBERT_DEGREE = 0
 ANNOTATION_TRIALS = (1, 2, 3, 4)
@@ -71,6 +73,9 @@ def compute_and_save_hilbert_count_survival_hyperparameter_sweep(
     hyperparameter_configurations: Sequence[Mapping[str, object]],
     sweep_name: str | None = None,
     hilbert_resolution: tuple[int, int] = (100, 100),
+    exclude_flagged_spine_annotations: bool = (
+        PAPER_HILBERT_COUNT_CONFIGURATION.exclude_flagged_spine_annotations
+    ),
     overwrite: bool = False,
 ) -> dict[str, object]:
     """Compute metrics for a Hilbert-count survival hyperparameter sweep."""
@@ -89,7 +94,6 @@ def compute_and_save_hilbert_count_survival_hyperparameter_sweep(
         )
     if not isinstance(overwrite, bool):
         raise ValueError("overwrite must be True or False")
-
     metrics_path = output_dir / "per_dendrite_metrics.csv"
     metadata_path = output_dir / "metadata.json"
     if not overwrite:
@@ -161,6 +165,7 @@ def compute_and_save_hilbert_count_survival_hyperparameter_sweep(
                 ],
                 load_obj=False,
                 load_spine_counts=load_spine_counts,
+                exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
             )
             if load_spine_counts:
                 human_spine_counts[file_num] = tds.spine_counts
@@ -242,6 +247,14 @@ def compute_and_save_hilbert_count_survival_hyperparameter_sweep(
             str(data_dir / f"spine_head_analysis.trial_{trial}.csv")
             for trial in ANNOTATION_TRIALS
         ],
+        "exclude_flagged_spine_annotations": (
+            exclude_flagged_spine_annotations
+        ),
+        "human_annotation_policy": (
+            "exclude rows marked exclude"
+            if exclude_flagged_spine_annotations
+            else "include rows marked exclude"
+        ),
         "hyperparameter_configurations": list(hyperparameter_configurations),
         "hilbert_degree": HILBERT_DEGREE,
         "hilbert_resolution": list(hilbert_resolution),
@@ -268,11 +281,11 @@ def compute_and_save_hilbert_count_survival_hyperparameter_sweep(
 if __name__ == "__main__":
     from preprocess.curvature_percentiles import TCurvaturePercentiles
 
-    sweep_name = "sweep3"
+    sweep_name = "sweep"
     data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
     minimal_presentation_root = DS_MINIMAL_PRESENTATIONS_ROOT
-    min_dist_values = [0.2,0.25, 0.3, 0.35]
-    max_dist_values = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2]
+    min_dist_values = [0.3, 0.35,0.4]
+    max_dist_values = [0.6, 0.7, 0.8, 0.9]
     distance_ranges = [
         (float(min_dist), float(max_dist))
         for min_dist in min_dist_values
@@ -280,7 +293,7 @@ if __name__ == "__main__":
         if min_dist < max_dist
     ]
     lower_percentiles = [82.5, 85, 87.5]
-    upper_percentiles = [97, 97.5, 98, 98.5, 99, 99.5]
+    upper_percentiles = [93,94,95,96,97, 97.5, 98, 98.5, 99]
     hyperparameter_configurations = []
     overwrite = True
 
@@ -360,6 +373,9 @@ if __name__ == "__main__":
         file_nums=DSFiles.LARGE_FILE_NUMS,
         hyperparameter_configurations=hyperparameter_configurations,
         sweep_name=sweep_name,
+        exclude_flagged_spine_annotations=(
+            PAPER_HILBERT_COUNT_CONFIGURATION.exclude_flagged_spine_annotations
+        ),
         overwrite=overwrite,
     )
     print(f"Saved hyperparameter-sweep metrics: {result['metrics_path']}")
