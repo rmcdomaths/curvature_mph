@@ -1,4 +1,4 @@
-"""Compare dendrite bifiltrations with Hilbert count summaries."""
+"""Compare localized dendrite components with Hilbert count summaries."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Literal
 
 import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import multipers as mp
 import numpy as np
@@ -30,6 +32,7 @@ if not __package__:
 from constants.ds.hilbert_count_config import (
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
+from constants.specifications import validated_range, validated_resolution
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_EDGE_LENGTH_PERCENTILES_DIR,
@@ -41,13 +44,27 @@ from constants.specifications import (
     THilbertMatrixSpecification,
     TMPHSpecification,
 )
-from plot.plot_filtrations import plot_mesh_bifiltration_slice
+from figures.ds_component_localization_panels import (
+    ANNOTATED_COMPONENT_COLOR,
+    ANNOTATION_MARKER_COLOR,
+    NO_MARKER_COMPONENT_COLOR,
+    add_count_summary,
+    component_legend_handles,
+    plot_component_slice,
+)
+from figures.ds_publication_colors import HUMAN_ANNOTATION_COLOR
 from preprocess.bio_data import TDS
 from preprocess.curvature_percentiles import TCurvaturePercentiles
 from scripts.ds.hilbert_count import (
     count_survival_function,
     estimate_spine_count_from_hilbert_matrix,
     hilbert_count_probability_distribution,
+)
+from scripts.ds.component_localization import (
+    DendriteAnnotations,
+    load_dendrite_annotations,
+    localize_slice,
+    slice_metadata,
 )
 from scripts.ds.precompute_minimal_presentations import (
     minimal_presentation_directory,
@@ -71,14 +88,14 @@ HILBERT_SURVIVAL_LINE_COLOR = "#6f879d"
 HILBERT_SURVIVAL_MARKER_COLOR = "#173a5e"
 HILBERT_DISTRIBUTION_COLOR = "#6f879d"
 HILBERT_DISTRIBUTION_EDGE_COLOR = "#173a5e"
-HUMAN_ANNOTATION_COLOR = "#d97706"
 HUMAN_ANNOTATION_FILL = "#f6dfc3"
 
 
 @dataclass(frozen=True)
 class DendriteHilbertData:
-    """Data needed for one bifiltration and Hilbert-count summary row."""
+    """Data needed for one component-localization and Hilbert-count row."""
 
+    annotations: DendriteAnnotations
     filtration: TFiltration
     minimal_presentation_path: Path
     tds: TDS
@@ -194,7 +211,7 @@ def _replace_3d_panels_with_rasters(
         y0 = max(0, canvas_height - int(np.ceil(bounds.y1)))
         y1 = min(canvas_height, canvas_height - int(np.floor(bounds.y0)))
         if x1 <= x0 or y1 <= y0:
-            raise ValueError("A bifiltration panel has an empty raster extent.")
+            raise ValueError("A component-localization panel has an empty extent.")
         panel_images.append(rendered_figure[y0:y1, x0:x1].copy())
         panel_positions.append(mesh_ax.get_position().frozen())
 
@@ -334,35 +351,6 @@ def _filename_value(value: float) -> str:
     return f"{float(value):g}".replace("-", "m").replace(".", "p")
 
 
-def _validated_range(
-    values: tuple[float, float],
-    *,
-    name: str,
-) -> tuple[float, float]:
-    if len(values) != 2:
-        raise ValueError(f"{name} must contain exactly two values.")
-    lower, upper = (float(value) for value in values)
-    if not np.isfinite(lower) or not np.isfinite(upper) or upper <= lower:
-        raise ValueError(f"{name} must contain finite values with lower < upper.")
-    return lower, upper
-
-
-def _validated_hilbert_resolution(
-    resolution: tuple[int, int],
-) -> tuple[int, int]:
-    if len(resolution) != 2:
-        raise ValueError("hilbert_resolution must contain exactly two values.")
-    validated = []
-    for value in resolution:
-        if isinstance(value, bool) or not float(value).is_integer():
-            raise ValueError("hilbert_resolution values must be positive integers.")
-        integer_value = int(value)
-        if integer_value <= 0:
-            raise ValueError("hilbert_resolution values must be positive integers.")
-        validated.append(integer_value)
-    return validated[0], validated[1]
-
-
 def _load_dendrite_hilbert_data(
     *,
     file_num: str,
@@ -457,6 +445,7 @@ def _load_dendrite_hilbert_data(
         )
 
     return DendriteHilbertData(
+        annotations=load_dendrite_annotations(data_dir, file_num),
         filtration=filtration,
         minimal_presentation_path=minimal_presentation_path,
         tds=tds,
@@ -493,6 +482,7 @@ def generate_multi_dendrite_publication_plot(
     ),
     slice_radius: float = 0.4,
     slice_curvature: float = 20.0,
+    annotation_match_distance: float = 0.12,
     survival_max_threshold: int = 40,
     count_representation: Literal[
         "survival_function",
@@ -501,28 +491,21 @@ def generate_multi_dendrite_publication_plot(
     hilbert_spine_estimate_percentage: float | None = None,
     view: tuple[float, float] = (18.0, -72.0),
     views: Mapping[str, tuple[float, float]] | None = None,
-    vertex_size: float = 0.6,
-    vertex_marker: str = "o",
-    rasterize_bifiltration_panels: bool = True,
-    context_alpha: float = 0.3,
-    vertex_alpha: float = 0.7,
-    edge_alpha: float = 0.75,
-    edge_width: float = 0.22,
-    triangle_alpha: float = 0.36,
+    rasterize_localization_panels: bool = True,
     mesh_base_zoom: float = 1.2,
     auto_fit_mesh_panels: bool = True,
     mesh_fit_target_fraction: float = 0.95,
     mesh_fit_maximum_zoom: float = 1.65,
-    figure_size: tuple[float, float] = (3.35, 4.9),
+    figure_size: tuple[float, float] = (3.375, 4.9),
     publication_save_dir: str | Path | None = None,
     dpi: int = 600,
     save: bool = True,
     show: bool = False,
     close: bool = True,
 ) -> dict[str, object]:
-    """Plot bifiltration slices with Hilbert-count survival or mass functions."""
+    """Plot localized components with Hilbert-count survival or mass functions."""
     selected_file_nums = _validated_file_nums(file_nums)
-    hilbert_resolution = _validated_hilbert_resolution(hilbert_resolution)
+    hilbert_resolution = validated_resolution(hilbert_resolution)
     edge_length_percentiles_dir = Path(edge_length_percentiles_dir)
     curvature_percentiles_dir = Path(curvature_percentiles_dir)
     if min_distance is None:
@@ -560,11 +543,14 @@ def generate_multi_dendrite_publication_plot(
             percentile=upper_curvature_percentile,
         ),
     )
-    distance_range = _validated_range(distance_range, name="distance_range")
-    curvature_range = _validated_range(curvature_range, name="curvature_range")
+    distance_range = validated_range(distance_range, name="distance_range")
+    curvature_range = validated_range(curvature_range, name="curvature_range")
     survival_max_threshold = int(survival_max_threshold)
     if survival_max_threshold < 1:
         raise ValueError("survival_max_threshold must be a positive integer.")
+    annotation_match_distance = float(annotation_match_distance)
+    if not np.isfinite(annotation_match_distance) or annotation_match_distance <= 0:
+        raise ValueError("annotation_match_distance must be positive and finite.")
     if count_representation not in {"survival_function", "probability_distribution"}:
         raise ValueError(
             "count_representation must be 'survival_function' or 'probability_distribution'."
@@ -658,7 +644,7 @@ def generate_multi_dendrite_publication_plot(
             left=0.015,
             right=0.985,
             bottom=0.075,
-            top=0.955,
+            top=0.91,
             hspace=0.10,
             wspace=0.24,
         )
@@ -671,7 +657,15 @@ def generate_multi_dendrite_publication_plot(
         for row, (file_num, loaded_sample, count_distribution) in enumerate(
             zip(selected_file_nums, loaded, count_distributions, strict=True)
         ):
-            mesh_ax = figure.add_subplot(grid[row, 0], projection="3d")
+            localization_grid = grid[row, 0].subgridspec(
+                2,
+                1,
+                height_ratios=(0.82, 0.18),
+                hspace=0,
+            )
+            mesh_ax = figure.add_subplot(localization_grid[0], projection="3d")
+            summary_ax = figure.add_subplot(localization_grid[1])
+            summary_ax.set_axis_off()
             if count_reference_axis is None:
                 count_ax = figure.add_subplot(grid[row, 1])
                 count_reference_axis = count_ax
@@ -683,23 +677,41 @@ def generate_multi_dendrite_publication_plot(
                 )
 
             sample_view = _resolved_view(file_num, view, views)
-            _, _, slice_counts = plot_mesh_bifiltration_slice(
+            annotations = loaded_sample.annotations.table
+            localized_slice = localize_slice(
+                label="Publication summary slice",
                 bifiltration=loaded_sample.filtration.filtration,
-                mesh=loaded_sample.tds.mesh,
-                radius_threshold=slice_radius,
+                distance_threshold=slice_radius,
                 curvature_threshold=slice_curvature,
                 curvature_filtration=curvature_filtration,
-                ax=mesh_ax,
+                annotations=annotations,
+                annotation_match_distance=annotation_match_distance,
+            )
+            plot_component_slice(
+                mesh_ax,
+                mesh=loaded_sample.tds.mesh,
+                bifiltration=loaded_sample.filtration.filtration,
+                localized_slice=localized_slice,
+                annotations=annotations,
                 view=sample_view,
-                vertex_size=vertex_size,
-                vertex_marker=vertex_marker,
-                context_alpha=context_alpha,
-                vertex_alpha=vertex_alpha,
-                edge_alpha=edge_alpha,
-                edge_width=edge_width,
-                triangle_alpha=triangle_alpha,
-                title="",
                 box_zoom=mesh_base_zoom,
+                annotation_display="missed",
+            )
+            annotation_count = len(localized_slice.annotation_matches)
+            add_count_summary(
+                summary_ax,
+                (
+                    f"{localized_slice.component_count} components · "
+                    f"{annotation_count} annotations\n"
+                    f"{localized_slice.matched_component_count} matched · "
+                    f"{localized_slice.unmarked_component_count} extra · "
+                    f"{annotation_count - localized_slice.localized_psd_count} missed"
+                ),
+                facecolor="#f1f8fb",
+                edgecolor=ANNOTATED_COMPONENT_COLOR,
+                fontsize=4.7,
+                y=0.5,
+                verticalalignment="center",
             )
 
             if count_representation == "survival_function":
@@ -781,7 +793,16 @@ def generate_multi_dendrite_publication_plot(
                     "human_spine_counts": list(human_spine_counts),
                     "hilbert_count_probabilities": count_distribution.tolist(),
                     "hilbert_spine_estimate": hilbert_spine_estimate,
-                    "slice_counts": slice_counts,
+                    "component_localization": slice_metadata(localized_slice),
+                    "annotation_files": [
+                        str(path) for path in loaded_sample.annotations.paths
+                    ],
+                    "annotation_trial_counts": list(
+                        loaded_sample.annotations.trial_counts
+                    ),
+                    "discarded_non_synapse_ids_by_trial": (
+                        loaded_sample.annotations.discarded_ids_by_trial
+                    ),
                     "minimal_presentation_path": (
                         loaded_sample.minimal_presentation_path
                     ),
@@ -804,7 +825,7 @@ def generate_multi_dendrite_publication_plot(
                 )
             figure.canvas.draw()
 
-        if rasterize_bifiltration_panels:
+        if rasterize_localization_panels:
             mesh_axes = _replace_3d_panels_with_rasters(
                 figure,
                 mesh_axes,
@@ -823,6 +844,30 @@ def generate_multi_dendrite_publication_plot(
             fontsize=7.25,
             fontweight="semibold",
         )
+        component_legend = figure.legend(
+            handles=component_legend_handles("missed"),
+            labels=("matched\ncomponent", "extra\ncomponent", "missed\nannotation"),
+            loc="upper center",
+            bbox_to_anchor=(
+                (mesh_position.x0 + mesh_position.x1) / 2,
+                0.953,
+            ),
+            ncol=3,
+            frameon=True,
+            fancybox=True,
+            framealpha=0.96,
+            facecolor="white",
+            edgecolor="#d6dce1",
+            fontsize=4.25,
+            handlelength=0.85,
+            handletextpad=0.25,
+            columnspacing=0.55,
+            borderpad=0.28,
+            labelspacing=0.2,
+            borderaxespad=0,
+            markerscale=0.82,
+        )
+        component_legend.set_zorder(30)
         figure.text(
             (count_position.x0 + count_position.x1) / 2,
             title_y,
@@ -1000,6 +1045,30 @@ def generate_multi_dendrite_publication_plot(
         ),
         "slice_radius": slice_radius,
         "slice_curvature": slice_curvature,
+        "component_localization": {
+            "annotation_match_distance": annotation_match_distance,
+            "annotation_policy": (
+                "Median nonzero PSD active-zone coordinate per synapse ID; "
+                "match locations included in at least one of four trials and "
+                "display only annotations missed at the plotted slice."
+            ),
+            "annotation_id_filter": "identifier contains '_sy'",
+            "samples": {
+                result["file_num"]: {
+                    "localization": result["component_localization"],
+                    "annotation_files": result["annotation_files"],
+                    "annotation_trial_counts": result["annotation_trial_counts"],
+                    "discarded_non_synapse_ids_by_trial": (
+                        result["discarded_non_synapse_ids_by_trial"]
+                    ),
+                }
+                for result in results
+            },
+            "component_with_annotation_color": ANNOTATED_COMPONENT_COLOR,
+            "component_without_annotation_color": NO_MARKER_COMPONENT_COLOR,
+            "annotation_marker_color": ANNOTATION_MARKER_COLOR,
+            "annotation_display": "missed",
+        },
         "hilbert_degree": HILBERT_DEGREE,
         "survival_max_threshold": survival_max_threshold,
         "displayed_count_max": displayed_count_max,
@@ -1037,10 +1106,7 @@ def generate_multi_dendrite_publication_plot(
             },
         },
         "figure_size_inches": list(figure_size),
-        "vertex_size": vertex_size,
-        "vertex_marker": vertex_marker,
-        "vertex_alpha": vertex_alpha,
-        "rasterize_bifiltration_panels": rasterize_bifiltration_panels,
+        "rasterize_localization_panels": rasterize_localization_panels,
         "output_dpi": dpi,
         "matplotlib_version": matplotlib.__version__,
         "multipers_version": mp.__version__,
@@ -1094,19 +1160,13 @@ def main() -> None:
     exclude_flagged_spine_annotations = (
         configuration.exclude_flagged_spine_annotations
     )
-    slice_radius = 0.35
-    slice_curvature = 25.0
+    slice_radius = 0.5
+    slice_curvature = 30.0
+    annotation_match_distance = 0.12
     survival_max_threshold = 90
     count_representation = "survival_function"#"probability_distribution"
     hilbert_spine_estimate_percentage = None
-    view = (18.0, -72.0)
-    if mesh_type in {"original", "smooth"}:
-        vertex_size, vertex_alpha = 0.2, 0.5
-        edge_width, edge_alpha = 0.1, 0.5
-    else:
-        vertex_size, vertex_alpha = 0.6, 0.7
-        edge_width, edge_alpha = 0.22, 0.75
-
+    view = (18.0, -66.0)
     result = generate_multi_dendrite_publication_plot(
         data_dir=data_dir,
         minimal_presentation_root=minimal_presentation_root,
@@ -1128,14 +1188,11 @@ def main() -> None:
         exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
         slice_radius=slice_radius,
         slice_curvature=slice_curvature,
+        annotation_match_distance=annotation_match_distance,
         survival_max_threshold=survival_max_threshold,
         count_representation=count_representation,
         hilbert_spine_estimate_percentage=hilbert_spine_estimate_percentage,
         view=view,
-        vertex_size=vertex_size,
-        vertex_alpha=vertex_alpha,
-        edge_width=edge_width,
-        edge_alpha=edge_alpha,
     )
     print(f"Saved PNG: {result['png_path']}")
     print(f"Saved PDF: {result['pdf_path']}")

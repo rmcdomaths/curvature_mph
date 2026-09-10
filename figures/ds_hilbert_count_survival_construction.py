@@ -1,0 +1,215 @@
+"""Illustrate d000's geodesic count distribution and its survival construction.
+
+Run as a module or directly with
+``python figures/ds_hilbert_count_survival_construction.py`` and set
+DENDRITIC_SPINE_DATA_DIR to the local data directory.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import multipers as mp
+import numpy as np
+from matplotlib.ticker import MaxNLocator
+
+# Direct file execution puts figures/, rather than the repository root, on the
+# import path. Match module execution without depending on the working directory.
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
+from constants.ds.paths import DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT
+from figures.ds_hilbert_count_mesh_comparison import (
+    _curvature_range_for_mesh,
+    _load_mesh_hilbert_data,
+)
+from plot.plot_meshes import plot_mesh_surface
+from preprocess.bio_data import TDS
+from scripts.ds.hilbert_count import (
+    count_survival_function,
+    hilbert_count_probability_distribution,
+)
+
+
+def generate_d000_survival_construction(
+    *,
+    data_dir: str | Path,
+    publication_save_dir: str | Path | None = None,
+    illustration_threshold: int | None = None,
+    dpi: int = 600,
+) -> dict[str, Path]:
+    """Plot the empirical grid-count PMF and h_S(xi) = P(N >= xi).
+
+    All grid entries have equal weight. The highlighted threshold is illustrative,
+    not a spine-count estimate; by default it is the median grid count.
+    Scientific settings come from the current paper reference configuration.
+    """
+    config = PAPER_HILBERT_COUNT_CONFIGURATION
+    if config.distance_filtration != "geodesic":
+        raise ValueError("This figure requires a geodesic paper configuration.")
+    data_dir = Path(data_dir).expanduser()
+    output_dir = (
+        Path(publication_save_dir)
+        if publication_save_dir is not None
+        else Path(__file__).resolve().parent / "publication"
+    )
+    curvature_percentiles = (config.lower_percentile, config.upper_percentile)
+    curvature_range, artifact_path = _curvature_range_for_mesh(
+        mesh_type=config.mesh_type,
+        principal_radius=config.principal_radius,
+        curvature_type=config.curvature_type,
+        curvature_percentiles=curvature_percentiles,
+        curvature_percentiles_dir=DS_CURVATURE_PERCENTILES_DIR,
+    )
+    sample = _load_mesh_hilbert_data(
+        file_num="d000",
+        data_dir=data_dir,
+        minimal_presentation_root=DS_MINIMAL_PRESENTATIONS_ROOT,
+        mesh_type=config.mesh_type,
+        distance_filtration=config.distance_filtration,
+        curvature_type=config.curvature_type,
+        curvature_filtration=config.curvature_filtration,
+        principal_radius=config.principal_radius,
+        distance_range=config.distance_range(),
+        curvature_range=curvature_range,
+        curvature_percentiles_path=artifact_path,
+        hilbert_resolution=config.hilbert_resolution,
+        exclude_flagged_spine_annotations=config.exclude_flagged_spine_annotations,
+    )
+    probability = hilbert_count_probability_distribution(sample.hilbert_matrix)
+    # Include zero-count mass and one threshold beyond the support to show h_S = 0.
+    thresholds = np.arange(probability.size + 1)
+    survival = count_survival_function(sample.hilbert_matrix, thresholds)
+    np.testing.assert_allclose(
+        survival, np.r_[np.cumsum(probability[::-1])[::-1], 0.0], atol=1e-14
+    )
+    automatic_threshold = illustration_threshold is None
+    if automatic_threshold:
+        illustration_threshold = int(np.searchsorted(np.cumsum(probability), 0.5))
+    if (
+        isinstance(illustration_threshold, bool)
+        or not float(illustration_threshold).is_integer()
+        or not 0 <= illustration_threshold < probability.size
+    ):
+        raise ValueError("illustration_threshold must be an integer in the count support.")
+    k = int(illustration_threshold)
+    mesh_data = TDS(
+        file_num="d000", data_dir=data_dir, save_dir=None,
+        mesh_type=config.mesh_type, principal_radius=config.principal_radius,
+        load_obj=True, load_spine_counts=False,
+    )
+    mesh_view = (18.0, -72.0)
+    mesh_zoom = 1.296
+    figure_size = (7.4, 4.2)
+    curve_color, tail_color = "#173a5e", "#168b82"
+    with plt.rc_context({"font.size": 8, "axes.linewidth": 0.6}):
+        figure = plt.figure(figsize=figure_size)
+        grid = figure.add_gridspec(
+            2, 2, width_ratios=(0.95, 1.2), left=0.025, right=0.975,
+            bottom=0.12, top=0.88, wspace=0.28, hspace=0.5,
+        )
+        mesh_ax = figure.add_subplot(grid[:, 0], projection="3d")
+        pmf_ax = figure.add_subplot(grid[0, 1])
+        survival_ax = figure.add_subplot(grid[1, 1], sharex=pmf_ax)
+        _, _, collection = plot_mesh_surface(
+            mesh=mesh_data.mesh, ax=mesh_ax, color="#c8cdd2",
+            add_lighting=True, ambient=0.58, diffuse=0.42,
+            view=mesh_view, show_axes=False,
+        )
+        collection.set_rasterized(True)
+        # The enlarged projection extends beyond the square 3D axes patch.
+        collection.set_clip_on(False)
+        mesh_ax.set_box_aspect((1, 1, 1), zoom=mesh_zoom)
+        figure.text(
+            0.22, 0.90, "(a) Dendrite segment d000",
+            ha="center", fontsize=9,
+        )
+        counts = np.arange(probability.size)
+        pmf_ax.bar(
+            counts, probability, width=0.85,
+            color=np.where(counts >= k, tail_color, "#b9c6d2"),
+        )
+        pmf_ax.set_title("(b) Hilbert-count distribution", loc="left", fontsize=9)
+        pmf_ax.set_ylabel(r"Probability $P(N=\xi)$")
+        pmf_ax.set_xlabel(r"Component count $\xi$")
+        pmf_ax.set_ylim(0, float(probability.max()) * 1.4)
+        pmf_ax.text(
+            0.04, 0.95, rf"Highlighted: $\xi \geq {k}$",
+            transform=pmf_ax.transAxes, ha="left", va="top", color=tail_color,
+        )
+        survival_ax.plot(thresholds, survival, color=curve_color, linewidth=1.5)
+        survival_ax.scatter([k], [survival[k]], color=tail_color, s=22, zorder=5)
+        survival_ax.hlines(survival[k], 0, k, color=tail_color, linestyle=":", linewidth=1)
+        survival_ax.set_title("(c) Hilbert-count survival curve", loc="left", fontsize=9)
+        survival_ax.set_ylabel(r"Fraction $h_S(\xi)$")
+        survival_ax.set_xlabel(r"Component-count threshold $\xi$")
+        survival_ax.set_ylim(-0.025, 1.06)
+        survival_ax.text(
+            0.04, 0.10,
+            r"$h_S(\xi)=P(N\geq\xi)$" + "\n" + rf"$h_S({k})={survival[k]:.3f}$",
+            transform=survival_ax.transAxes, ha="left", va="bottom",
+            multialignment="left", linespacing=1.6, color=curve_color,
+        )
+        for ax in (pmf_ax, survival_ax):
+            ax.axvline(k, color=tail_color, linestyle=":", linewidth=1)
+            ax.set_xlim(-0.6, probability.size)
+            ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=7))
+            ax.spines[["top", "right"]].set_visible(False)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        stem = "ds-hilbert-count-survival-construction-d000"
+        paths = {suffix: output_dir / f"{stem}.{suffix}" for suffix in ("png", "pdf", "json")}
+        figure.savefig(paths["png"], dpi=dpi)
+        figure.savefig(paths["pdf"], dpi=dpi)
+        plt.close(figure)
+
+    metadata = {
+        "figure": "d000_geodesic_hilbert_count_survival_construction",
+        "file_num": "d000",
+        "configuration": asdict(config),
+        "data_dir": str(data_dir),
+        "mesh_path": str(mesh_data.obj_file),
+        "mesh_view": mesh_view, "mesh_zoom": mesh_zoom,
+        "curve_color": curve_color, "highlight_color": tail_color,
+        "hilbert_degree": 0,
+        "minimal_presentation_path": str(sample.minimal_presentation_path),
+        "minimal_presentation_quantized": False,
+        "curvature_percentile_artifact": str(artifact_path),
+        "curvature_range": curvature_range,
+        "probability_measure": "uniform_over_hilbert_matrix_grid_entries",
+        "grid_entry_count": int(sample.hilbert_matrix.size),
+        "probability_counts": counts.tolist(),
+        "probability_mass": probability.tolist(),
+        "thresholds": thresholds.tolist(),
+        "survival": survival.tolist(),
+        "survival_definition": "h_S(xi) = P(N >= xi) = sum(p(n) for n >= xi)",
+        "survival_rendering": "integer-threshold values connected by line segments",
+        "illustration_threshold": k,
+        "illustration_threshold_source": "median grid count" if automatic_threshold else "explicit",
+        "illustration_interpretation": "Tail-sum illustration, not a spine-count estimate",
+        "figure_size_inches": figure_size, "output_dpi": dpi,
+        "numpy_version": np.__version__, "matplotlib_version": matplotlib.__version__,
+        "multipers_version": mp.__version__,
+    }
+    paths["json"].write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    return paths
+
+
+def main() -> None:
+    """Generate the focused figure using the local data environment variable."""
+    for kind, path in generate_d000_survival_construction(
+        data_dir=os.environ["DENDRITIC_SPINE_DATA_DIR"],
+    ).items():
+        print(f"{kind.upper()}: {path}")
+
+
+if __name__ == "__main__":
+    main()

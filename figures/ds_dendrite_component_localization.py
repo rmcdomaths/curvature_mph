@@ -22,7 +22,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.lines import Line2D
 
 # Direct execution adds only this subdirectory to sys.path.
 if not __package__:
@@ -36,23 +35,22 @@ from constants.ds.hilbert_count_config import (
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
 from constants.ds.paths import DS_DENDRITE_COMPONENT_LOCALIZATION_DIR
-from constants.specifications import PresetFiltrationSpecifications
-from figures.ds_d009_overcounting import (
+from figures.ds_component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
-    ANNOTATION_MARKER_COLOR,
-    LocalizedSlice,
-    _add_component_legend,
-    _add_count_summary,
-    _boolean_exclude,
-    _localize_slice,
-    _plot_annotation_mesh,
-    _plot_component_slice,
-    _set_panel_heading,
-    _slice_metadata,
+    AnnotationDisplay,
+    add_annotation_legend,
+    add_component_legend,
+    add_count_summary,
+    plot_annotation_mesh,
+    plot_component_slice,
+    set_panel_heading,
 )
-from plot.plot_filtrations import bifiltration_masks
-from preprocess.bio_data import TDS
-from tda.filtrations import TFiltration
+from scripts.ds.component_localization import (
+    load_dendrite_annotations,
+    load_dendrite_filtration,
+    localize_slice,
+    slice_metadata,
+)
 
 
 DEFAULT_FILE_NUM = "d009"
@@ -85,169 +83,6 @@ def _selected_file_nums_from_environment() -> tuple[str, ...]:
     return _validated_file_nums(selection.split(","))
 
 
-def _load_dendrite_annotations(
-    *,
-    data_dir: Path,
-    file_num: str,
-) -> tuple[
-    pd.DataFrame,
-    tuple[int, ...],
-    tuple[Path, ...],
-    dict[str, list[str]],
-]:
-    """Combine four annotation trials, retaining explicit synapse IDs only."""
-    coordinate_columns = tuple(f"psd_az_loc_{axis}" for axis in "xyz")
-    trial_frames = []
-    annotation_paths = []
-    discarded_ids_by_trial: dict[str, list[str]] = {}
-    for trial in range(1, 5):
-        path = data_dir / f"spine_head_analysis.trial_{trial}.csv"
-        if not path.is_file():
-            raise FileNotFoundError(f"Annotation trial not found: {path}")
-        annotation_paths.append(path)
-        frame = pd.read_csv(path, usecols=["sy", *coordinate_columns, "exclude"])
-        frame = frame.loc[frame["sy"].astype(str).str[:4].eq(file_num)].copy()
-        synapse_id_mask = frame["sy"].astype(str).str.contains("_sy", regex=False)
-        discarded_ids_by_trial[str(trial)] = sorted(
-            frame.loc[~synapse_id_mask, "sy"].astype(str).tolist()
-        )
-        frame = frame.loc[synapse_id_mask].copy()
-        if frame.empty:
-            raise ValueError(f"No synapse annotations found for {file_num} in {path}.")
-        if frame["sy"].duplicated().any():
-            raise ValueError(f"Duplicate {file_num} synapse IDs in {path}.")
-        frame["trial"] = trial
-        frame["included"] = ~_boolean_exclude(frame["exclude"])
-        trial_frames.append(frame)
-
-    combined = pd.concat(trial_frames, ignore_index=True)
-    expected_trials = set(range(1, 5))
-    incomplete_ids = [
-        str(synapse_id)
-        for synapse_id, group in combined.groupby("sy")
-        if set(group["trial"]) != expected_trials
-    ]
-    if incomplete_ids:
-        raise ValueError(
-            f"Every {file_num} synapse ID must occur in all four trials; "
-            f"incomplete IDs: {incomplete_ids}"
-        )
-
-    rows = []
-    for synapse_id, group in combined.groupby("sy", sort=True):
-        coordinates = group[list(coordinate_columns)].to_numpy(dtype=float)
-        valid_coordinates = np.all(np.isfinite(coordinates), axis=1) & np.any(
-            coordinates != 0.0,
-            axis=1,
-        )
-        if not np.any(valid_coordinates):
-            raise ValueError(f"No finite PSD coordinates found for {synapse_id}.")
-        x, y, z = np.median(coordinates[valid_coordinates], axis=0)
-        rows.append(
-            {
-                "synapse_id": str(synapse_id),
-                "x": float(x),
-                "y": float(y),
-                "z": float(z),
-                "included_trial_count": int(group["included"].sum()),
-            }
-        )
-
-    annotations = pd.DataFrame(rows)
-    trial_counts = tuple(int(frame["included"].sum()) for frame in trial_frames)
-    return (
-        annotations,
-        trial_counts,
-        tuple(annotation_paths),
-        discarded_ids_by_trial,
-    )
-
-
-def _load_dendrite_filtration(
-    *,
-    data_dir: Path,
-    file_num: str,
-    configuration: DSHilbertCountConfiguration,
-) -> tuple[TDS, TFiltration]:
-    """Construct the configured geodesic-curvature bifiltration."""
-    if configuration.distance_filtration != "geodesic":
-        raise ValueError("This localized slice figure requires geodesic distance.")
-    tds = TDS(
-        file_num=file_num,
-        data_dir=data_dir,
-        save_dir=None,
-        mesh_type=configuration.mesh_type,
-        principal_radius=configuration.principal_radius,
-        load_spine_counts=False,
-    )
-    specification = PresetFiltrationSpecifications(
-        distance_filtration=configuration.distance_filtration,
-        curvature_type=configuration.curvature_type,
-        curvature_filtration=configuration.curvature_filtration,
-    ).get(data_type="DS")
-    return tds, TFiltration(t_bio_data=tds, filtration_specification=specification)
-
-
-def _localize_descriptive_slice(
-    *,
-    label: str,
-    bifiltration,
-    distance_threshold: float,
-    curvature_threshold: float,
-    curvature_filtration: str,
-    annotations: pd.DataFrame,
-    annotation_match_distance: float,
-) -> LocalizedSlice:
-    """Localize a slice, representing an empty fixed grade without failure."""
-    if curvature_filtration == "superlevel":
-        bifiltration_curvature = -float(curvature_threshold)
-    elif curvature_filtration == "sublevel":
-        bifiltration_curvature = float(curvature_threshold)
-    else:
-        raise ValueError("curvature_filtration must be superlevel or sublevel.")
-    vertex_mask, edge_mask, triangle_mask = bifiltration_masks(
-        bifiltration,
-        c=bifiltration_curvature,
-        r=float(distance_threshold),
-    )
-    if np.any(vertex_mask):
-        return _localize_slice(
-            label=label,
-            bifiltration=bifiltration,
-            distance_threshold=distance_threshold,
-            curvature_threshold=curvature_threshold,
-            curvature_filtration=curvature_filtration,
-            annotations=annotations,
-            annotation_match_distance=annotation_match_distance,
-        )
-
-    included_annotations = annotations.loc[
-        annotations["included_trial_count"] > 0
-    ]
-    annotation_matches = tuple(
-        {
-            "synapse_id": annotation.synapse_id,
-            "included_trial_count": int(annotation.included_trial_count),
-            "nearest_selected_vertex": None,
-            "nearest_selected_vertex_distance": None,
-            "component_id": None,
-            "matched": False,
-        }
-        for annotation in included_annotations.itertuples(index=False)
-    )
-    return LocalizedSlice(
-        label=label,
-        distance_threshold=float(distance_threshold),
-        curvature_threshold=float(curvature_threshold),
-        vertex_mask=vertex_mask,
-        edge_mask=edge_mask,
-        triangle_mask=triangle_mask,
-        vertex_component=np.full(len(bifiltration.V), -1, dtype=int),
-        annotated_component_ids=(),
-        annotation_matches=annotation_matches,
-    )
-
-
 def _component_annotation_line(component_count: int, annotation_count: int) -> str:
     relation = "=" if component_count == annotation_count else "·"
     return (
@@ -268,6 +103,7 @@ def generate_dendrite_component_localization_plot(
     lower_grade: tuple[float, float] = DEFAULT_LOWER_GRADE,
     higher_grade: tuple[float, float] = DEFAULT_HIGHER_GRADE,
     annotation_match_distance: float = 0.12,
+    annotation_display: AnnotationDisplay = "all",
     mesh_view: tuple[float, float] = DEFAULT_MESH_VIEW,
     save_dir: str | Path = DS_DENDRITE_COMPONENT_LOCALIZATION_DIR,
     figure_size: tuple[float, float] = (9.0, 3.55),
@@ -291,14 +127,10 @@ def generate_dendrite_component_localization_plot(
     if len(lower_grade) != 2 or len(higher_grade) != 2:
         raise ValueError("Each slice grade must contain (distance, curvature).")
 
-    (
-        annotations,
-        trial_counts,
-        annotation_paths,
-        discarded_ids_by_trial,
-    ) = _load_dendrite_annotations(data_dir=data_dir, file_num=file_num)
+    annotation_data = load_dendrite_annotations(data_dir, file_num)
+    annotations = annotation_data.table
     included_psd_count = int((annotations["included_trial_count"] > 0).sum())
-    tds, filtration = _load_dendrite_filtration(
+    tds, filtration = load_dendrite_filtration(
         data_dir=data_dir,
         file_num=file_num,
         configuration=configuration,
@@ -308,7 +140,7 @@ def generate_dendrite_component_localization_plot(
         ("Higher-curvature slice", *higher_grade),
     )
     localized_slices = tuple(
-        _localize_descriptive_slice(
+        localize_slice(
             label=label,
             bifiltration=filtration.filtration,
             distance_threshold=float(distance),
@@ -343,7 +175,7 @@ def generate_dendrite_component_localization_plot(
         lower_ax = figure.add_subplot(grid[1], projection="3d")
         higher_ax = figure.add_subplot(grid[2], projection="3d")
 
-        _plot_annotation_mesh(
+        plot_annotation_mesh(
             annotation_ax,
             mesh=tds.mesh,
             annotations=annotations,
@@ -354,21 +186,22 @@ def generate_dendrite_component_localization_plot(
             localized_slices,
             strict=True,
         ):
-            _plot_component_slice(
+            plot_component_slice(
                 ax,
                 mesh=tds.mesh,
                 bifiltration=filtration.filtration,
                 localized_slice=localized_slice,
                 annotations=annotations,
                 view=mesh_view,
+                annotation_display=annotation_display,
             )
 
-        _set_panel_heading(
+        set_panel_heading(
             annotation_ax,
             title="(a) Human annotations",
-            subtitle=f"{included_psd_count} annotated spine locations",
+            subtitle=f"{included_psd_count} annotated synapse locations",
         )
-        _set_panel_heading(
+        set_panel_heading(
             lower_ax,
             title="(b) Lower curvature threshold",
             subtitle=(
@@ -376,7 +209,7 @@ def generate_dendrite_component_localization_plot(
                 rf"$c \geq {lower_slice.curvature_threshold:g}$"
             ),
         )
-        _set_panel_heading(
+        set_panel_heading(
             higher_ax,
             title="(c) Higher curvature threshold",
             subtitle=(
@@ -384,7 +217,7 @@ def generate_dendrite_component_localization_plot(
                 rf"$c \geq {higher_slice.curvature_threshold:g}$"
             ),
         )
-        _add_count_summary(
+        add_count_summary(
             lower_ax,
             (
                 f"{lower_slice.component_count} connected components\n"
@@ -394,7 +227,7 @@ def generate_dendrite_component_localization_plot(
             facecolor="#f1f8fb",
             edgecolor=ANNOTATED_COMPONENT_COLOR,
         )
-        _add_count_summary(
+        add_count_summary(
             higher_ax,
             (
                 _component_annotation_line(
@@ -402,42 +235,17 @@ def generate_dendrite_component_localization_plot(
                     included_psd_count,
                 )
                 + "\n"
-                + f"{higher_slice.localized_psd_count} matching · "
-                + f"{included_psd_count - higher_slice.localized_psd_count} missed · "
-                + f"{higher_slice.unmarked_component_count} extra"
+                + f"{higher_slice.matched_component_count} matched · "
+                + f"{higher_slice.unmarked_component_count} extra · "
+                + f"{included_psd_count - higher_slice.localized_psd_count} missed"
             ),
             facecolor="#f1f8fb",
             edgecolor=ANNOTATED_COMPONENT_COLOR,
         )
 
-        annotation_ax.legend(
-            handles=[
-                Line2D(
-                    [0],
-                    [0],
-                    marker="*",
-                    linestyle="none",
-                    markerfacecolor=ANNOTATION_MARKER_COLOR,
-                    markeredgecolor="#202020",
-                    markersize=6.0,
-                    label="Annotated spine location",
-                ),
-            ],
-            loc="upper center",
-            bbox_to_anchor=(0.5, -0.035),
-            frameon=True,
-            fancybox=True,
-            framealpha=0.96,
-            facecolor="white",
-            edgecolor="#d6dce1",
-            fontsize=5.65,
-            handlelength=1.15,
-            handletextpad=0.4,
-            labelspacing=0.24,
-            borderpad=0.38,
-        )
-        _add_component_legend(lower_ax)
-        _add_component_legend(higher_ax)
+        add_annotation_legend(annotation_ax)
+        add_component_legend(lower_ax, annotation_display)
+        add_component_legend(higher_ax, annotation_display)
 
     filename_stem = (
         f"ds-{file_num}-component-localization_"
@@ -446,6 +254,8 @@ def generate_dendrite_component_localization_plot(
         f"{_grade_token(higher_slice.curvature_threshold)}_"
         f"mesh-{configuration.mesh_type}_radius-{configuration.principal_radius}"
     )
+    if annotation_display != "all":
+        filename_stem += f"_annotations-{annotation_display}"
     png_path = save_dir / f"{filename_stem}.png"
     pdf_path = save_dir / f"{filename_stem}.pdf"
     metadata_path = save_dir / f"{filename_stem}.json"
@@ -463,23 +273,27 @@ def generate_dendrite_component_localization_plot(
         "mesh_view": list(mesh_view),
         "filtration_configuration": asdict(configuration),
         "slice_grades": {
-            localized_slice.label: _slice_metadata(localized_slice)
+            localized_slice.label: slice_metadata(localized_slice)
             for localized_slice in localized_slices
         },
         "slice_grade_source": (
             "Shared explicit batch settings in natural coordinates; each pair is "
             "(distance threshold, curvature threshold)."
         ),
-        "annotation_files": [str(path) for path in annotation_paths],
-        "annotation_trial_counts": list(trial_counts),
+        "annotation_files": [str(path) for path in annotation_data.paths],
+        "annotation_trial_counts": list(annotation_data.trial_counts),
         "included_psd_location_count": included_psd_count,
         "annotation_id_filter": "identifier contains '_sy'",
-        "discarded_non_synapse_ids_by_trial": discarded_ids_by_trial,
+        "discarded_non_synapse_ids_by_trial": (
+            annotation_data.discarded_ids_by_trial
+        ),
         "annotation_marker_definition": "median nonzero PSD active-zone coordinate",
         "annotation_marker_style": (
-            "Every PSD location included in at least one trial is shown with the "
-            "same star marker; trial dependence is retained only in metadata."
+            "The reference panel shows every PSD location included in at least "
+            "one trial. Localization panels use annotation_display="
+            f"{annotation_display!r}; trial dependence is retained only in metadata."
         ),
+        "annotation_display": annotation_display,
         "annotation_summary": {
             "unique_synapse_ids": int(len(annotations)),
             "included_in_4_trials": int(
@@ -539,19 +353,13 @@ def generate_dendrite_component_localization_batch(
     selected_file_nums = _validated_file_nums(file_nums)
     save_dir = Path(save_dir)
     generated: dict[str, dict[str, str]] = {}
-    failures: dict[str, str] = {}
     for file_num in selected_file_nums:
-        try:
-            result = generate_dendrite_component_localization_plot(
-                data_dir=data_dir,
-                file_num=file_num,
-                save_dir=save_dir,
-                **plot_kwargs,
-            )
-        except Exception as error:
-            failures[file_num] = f"{type(error).__name__}: {error}"
-            print(f"Failed {file_num}: {failures[file_num]}", flush=True)
-            continue
+        result = generate_dendrite_component_localization_plot(
+            data_dir=data_dir,
+            file_num=file_num,
+            save_dir=save_dir,
+            **plot_kwargs,
+        )
         generated[file_num] = {
             "png": str(result["png_path"]),
             "pdf": str(result["pdf_path"]),
@@ -571,7 +379,7 @@ def generate_dendrite_component_localization_batch(
             "minimum_vertices": DSFiles.LARGE_MIN_VERTICES,
         },
         "generated": generated,
-        "failures": failures,
+        "failures": {},
     }
     save_dir.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
@@ -596,9 +404,6 @@ def main() -> None:
         file_nums=file_nums,
     )
     print(f"Saved batch manifest: {result['manifest_path']}")
-    failures = result["manifest"]["failures"]
-    if failures:
-        raise RuntimeError(f"Failed dendrites: {sorted(failures)}")
 
 
 if __name__ == "__main__":

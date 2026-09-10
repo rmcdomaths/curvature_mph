@@ -1576,7 +1576,7 @@ def plot_distance_range_surfaces(
                 values = surfaces[curvature, distance]
                 image = axis.imshow(
                     np.ma.masked_invalid(values.to_numpy()),
-                    cmap="viridis_r",
+                    cmap=plt.cm.RdYlGn_r,
                     vmin=score_min,
                     vmax=color_max,
                     aspect="auto",
@@ -1706,7 +1706,7 @@ def plot_curvature_percentile_surfaces(
             values = curvature_surfaces[summary, metric]
             image = axis.imshow(
                 values.to_numpy(),
-                cmap="viridis_r",
+                cmap=plt.cm.RdYlGn_r,
                 vmin=metric_min,
                 vmax=color_max,
                 aspect="auto",

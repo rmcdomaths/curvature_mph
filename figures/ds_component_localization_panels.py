@@ -1,0 +1,536 @@
+"""Shared panels for dendritic-spine component-localization figures."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+import matplotlib.colors as mcolors
+import numpy as np
+import pandas as pd
+import trimesh
+from matplotlib.axes import Axes
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+from mpl_toolkits.mplot3d import proj3d
+from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
+
+from constants.bifiltration_types import SimplicialBifiltration
+from figures.ds_publication_colors import (
+    EXTRA_COMPONENT_COLOR,
+    HUMAN_ANNOTATION_COLOR,
+    MATCHED_COMPONENT_COLOR,
+)
+from plot.plot_meshes import plot_mesh_surface, set_3d_axes_equal, style_3d_mesh_axis
+from scripts.ds.component_localization import LocalizedSlice
+
+
+ANNOTATED_COMPONENT_COLOR = MATCHED_COMPONENT_COLOR
+NO_MARKER_COMPONENT_COLOR = EXTRA_COMPONENT_COLOR
+ANNOTATION_MARKER_COLOR = HUMAN_ANNOTATION_COLOR
+PERSPECTIVE_FOCAL_LENGTH = 1.25
+SURFACE_LIGHT_DIRECTION = (-0.35, -0.55, 0.75)
+AnnotationDisplay = Literal["all", "missed", "none"]
+
+
+def set_panel_heading(ax: Axes, *, title: str, subtitle: str) -> None:
+    """Draw a short panel title with a smaller descriptive second line."""
+    ax.set_title(title, fontsize=7.8, fontweight="semibold", pad=14)
+    ax.text2D(
+        0.5,
+        1.01,
+        subtitle,
+        transform=ax.transAxes,
+        ha="center",
+        va="bottom",
+        fontsize=6.4,
+        color="#3d3d3d",
+    )
+
+
+def add_count_summary(
+    ax: Axes,
+    text: str,
+    *,
+    facecolor: str,
+    edgecolor: str,
+    fontsize: float = 6.2,
+    y: float = 0.015,
+    verticalalignment: str = "bottom",
+) -> None:
+    """Place the component and annotation counts inside the panel."""
+    ax.annotate(
+        text,
+        xy=(0.5, y),
+        xycoords="axes fraction",
+        ha="center",
+        va=verticalalignment,
+        fontsize=fontsize,
+        linespacing=1.25,
+        bbox={
+            "boxstyle": "round,pad=0.32",
+            "facecolor": facecolor,
+            "edgecolor": edgecolor,
+            "linewidth": 0.7,
+            "alpha": 0.97,
+        },
+        zorder=20,
+    )
+
+
+def add_annotation_legend(ax: Axes) -> None:
+    """Add the human-annotation marker legend."""
+    ax.legend(
+        handles=[
+            Line2D(
+                [0],
+                [0],
+                marker="*",
+                linestyle="none",
+                markerfacecolor=ANNOTATION_MARKER_COLOR,
+                markeredgecolor="#202020",
+                markersize=6.0,
+                label="Synapse annotation",
+            ),
+        ],
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.035),
+        frameon=True,
+        fancybox=True,
+        framealpha=0.96,
+        facecolor="white",
+        edgecolor="#d6dce1",
+        fontsize=5.65,
+        handlelength=1.15,
+        handletextpad=0.4,
+        labelspacing=0.24,
+        borderpad=0.38,
+    )
+
+
+def component_legend_handles(
+    annotation_display: AnnotationDisplay = "all",
+) -> tuple[Patch | Line2D, ...]:
+    """Return the shared component-localization legend artists."""
+    handles: tuple[Patch | Line2D, ...] = (
+        Patch(
+            facecolor=ANNOTATED_COMPONENT_COLOR,
+            label="Matched component",
+        ),
+        Patch(
+            facecolor=NO_MARKER_COMPONENT_COLOR,
+            label="Extra component",
+        ),
+    )
+    if annotation_display == "none":
+        return handles
+    annotation_label = (
+        "Missed synapse annotation"
+        if annotation_display == "missed"
+        else "Synapse annotation"
+    )
+    return handles + (
+        Line2D(
+            [0],
+            [0],
+            marker="*",
+            linestyle="none",
+            markerfacecolor=ANNOTATION_MARKER_COLOR,
+            markeredgecolor="#202020",
+            markersize=6.0,
+            label=annotation_label,
+        ),
+    )
+
+
+def add_component_legend(
+    ax: Axes,
+    annotation_display: AnnotationDisplay = "all",
+) -> None:
+    """Add the component and annotation legend."""
+    ax.legend(
+        handles=component_legend_handles(annotation_display),
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.035),
+        frameon=True,
+        fancybox=True,
+        framealpha=0.96,
+        facecolor="white",
+        edgecolor="#d6dce1",
+        fontsize=5.65,
+        handlelength=1.15,
+        handletextpad=0.4,
+        labelspacing=0.24,
+        borderpad=0.38,
+    )
+
+
+def _style_mesh_axis(
+    ax: Axes,
+    vertices: np.ndarray,
+    view: tuple[float, float],
+    box_zoom: float,
+) -> None:
+    set_3d_axes_equal(ax, vertices)
+    ax.view_init(elev=float(view[0]), azim=float(view[1]))
+    ax.set_proj_type("persp", focal_length=PERSPECTIVE_FOCAL_LENGTH)
+    try:
+        ax.set_box_aspect((1, 1, 1), zoom=box_zoom)
+    except TypeError:
+        ax.set_box_aspect((1, 1, 1))
+    style_3d_mesh_axis(ax, show_axes=False)
+
+
+def _projected_occlusion_mask(
+    ax: Axes,
+    *,
+    mesh: trimesh.Trimesh,
+    coordinates: np.ndarray,
+    depth_tolerance_fraction: float = 0.05,
+) -> np.ndarray:
+    """Identify markers hidden by a meaningfully nearer mesh surface."""
+    coordinates = np.asarray(coordinates, dtype=float)
+    if len(coordinates) == 0:
+        return np.zeros(0, dtype=bool)
+
+    vertices = np.asarray(mesh.vertices, dtype=float)
+    faces = np.asarray(mesh.faces, dtype=int)
+    projection = ax.get_proj()
+    projected_vertices = np.column_stack(
+        proj3d.proj_transform(
+            vertices[:, 0],
+            vertices[:, 1],
+            vertices[:, 2],
+            projection,
+        )
+    )
+    projected_markers = np.column_stack(
+        proj3d.proj_transform(
+            coordinates[:, 0],
+            coordinates[:, 1],
+            coordinates[:, 2],
+            projection,
+        )
+    )
+    triangles = projected_vertices[faces]
+    depth_tolerance = depth_tolerance_fraction * float(
+        np.ptp(projected_vertices[:, 2])
+    )
+
+    x1, y1 = triangles[:, 0, 0], triangles[:, 0, 1]
+    x2, y2 = triangles[:, 1, 0], triangles[:, 1, 1]
+    x3, y3 = triangles[:, 2, 0], triangles[:, 2, 1]
+    denominator = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
+    valid = np.abs(denominator) > np.finfo(float).eps
+    safe_denominator = np.where(valid, denominator, 1.0)
+
+    occluded = np.zeros(len(projected_markers), dtype=bool)
+    for index, (marker_x, marker_y, marker_z) in enumerate(projected_markers):
+        first_weight = (
+            (y2 - y3) * (marker_x - x3) + (x3 - x2) * (marker_y - y3)
+        ) / safe_denominator
+        second_weight = (
+            (y3 - y1) * (marker_x - x3) + (x1 - x3) * (marker_y - y3)
+        ) / safe_denominator
+        third_weight = 1.0 - first_weight - second_weight
+        inside = (
+            valid
+            & (first_weight >= 0.0)
+            & (second_weight >= 0.0)
+            & (third_weight >= 0.0)
+        )
+        surface_depth = (
+            first_weight * triangles[:, 0, 2]
+            + second_weight * triangles[:, 1, 2]
+            + third_weight * triangles[:, 2, 2]
+        )
+        occluded[index] = bool(
+            np.any(surface_depth[inside] < marker_z - depth_tolerance)
+        )
+    return occluded
+
+
+def _annotations_with_occlusion(
+    ax: Axes,
+    *,
+    mesh: trimesh.Trimesh,
+    annotations: pd.DataFrame,
+) -> pd.DataFrame:
+    values = annotations.loc[annotations["included_trial_count"] > 0].copy()
+    values["occluded"] = _projected_occlusion_mask(
+        ax,
+        mesh=mesh,
+        coordinates=values[["x", "y", "z"]].to_numpy(dtype=float),
+    )
+    return values
+
+
+def _displayed_annotations(
+    annotations: pd.DataFrame,
+    localized_slice: LocalizedSlice,
+    annotation_display: AnnotationDisplay,
+) -> pd.DataFrame:
+    if annotation_display == "all":
+        return annotations
+    if annotation_display == "none":
+        return annotations.iloc[0:0]
+    if annotation_display == "missed":
+        missed_ids = {
+            match["synapse_id"]
+            for match in localized_slice.annotation_matches
+            if not match["matched"]
+        }
+        return annotations.loc[annotations["synapse_id"].isin(missed_ids)]
+    raise ValueError("annotation_display must be 'all', 'missed', or 'none'.")
+
+
+def _plot_annotations(
+    ax: Axes,
+    annotations: pd.DataFrame,
+    *,
+    marker_size: float,
+    occluded: bool,
+    zorder: float,
+) -> None:
+    values = annotations.loc[annotations["occluded"].eq(occluded)]
+    if values.empty:
+        return
+    ax.scatter(
+        values["x"],
+        values["y"],
+        values["z"],
+        s=marker_size,
+        marker="*",
+        c=ANNOTATION_MARKER_COLOR,
+        edgecolors="#6f6b5c" if occluded else "#202020",
+        linewidths=0.42 if occluded else 0.58,
+        alpha=0.48 if occluded else 1.0,
+        depthshade=False,
+        zorder=zorder,
+    )
+
+
+def _plot_occluded_annotation_outlines(
+    ax: Axes,
+    annotations: pd.DataFrame,
+    *,
+    marker_size: float,
+    zorder: float,
+) -> None:
+    values = annotations.loc[annotations["occluded"]]
+    if values.empty:
+        return
+    ax.scatter(
+        values["x"],
+        values["y"],
+        values["z"],
+        s=marker_size,
+        marker="*",
+        facecolors="#ffe16a",
+        edgecolors="#5f5014",
+        linewidths=0.78,
+        alpha=0.9,
+        depthshade=False,
+        zorder=zorder,
+    )
+
+
+def plot_annotation_mesh(
+    ax: Axes,
+    *,
+    mesh: trimesh.Trimesh,
+    annotations: pd.DataFrame,
+    view: tuple[float, float],
+    box_zoom: float = 1.18,
+) -> None:
+    """Plot the dendrite mesh with included PSD annotation locations."""
+    if hasattr(ax, "computed_zorder"):
+        ax.computed_zorder = False
+    _style_mesh_axis(ax, np.asarray(mesh.vertices, dtype=float), view, box_zoom)
+    plotted_annotations = _annotations_with_occlusion(
+        ax,
+        mesh=mesh,
+        annotations=annotations,
+    )
+    _plot_annotations(
+        ax,
+        plotted_annotations,
+        marker_size=23.0,
+        occluded=True,
+        zorder=0,
+    )
+    _, _, collection = plot_mesh_surface(
+        mesh,
+        ax=ax,
+        color="#aebbc4",
+        alpha=0.86,
+        add_lighting=True,
+        light_direction=SURFACE_LIGHT_DIRECTION,
+        ambient=0.5,
+        diffuse=0.5,
+        view=view,
+        show_axes=False,
+    )
+    collection.set_zorder(1)
+    collection.set_rasterized(True)
+    _plot_annotations(
+        ax,
+        plotted_annotations,
+        marker_size=23.0,
+        occluded=False,
+        zorder=2,
+    )
+    _plot_occluded_annotation_outlines(
+        ax,
+        plotted_annotations,
+        marker_size=23.0,
+        zorder=3,
+    )
+
+
+def _component_color(component_id: int, annotated_component_ids: set[int]) -> str:
+    if component_id in annotated_component_ids:
+        return ANNOTATED_COMPONENT_COLOR
+    return NO_MARKER_COMPONENT_COLOR
+
+
+def _shaded_component_facecolors(
+    vertices: np.ndarray,
+    triangles: np.ndarray,
+    base_colors: list[str],
+) -> np.ndarray:
+    triangle_vertices = vertices[triangles]
+    normals = np.cross(
+        triangle_vertices[:, 1] - triangle_vertices[:, 0],
+        triangle_vertices[:, 2] - triangle_vertices[:, 0],
+    )
+    lengths = np.linalg.norm(normals, axis=1)
+    valid = lengths > 0.0
+    normals[valid] /= lengths[valid, None]
+    light = np.asarray(SURFACE_LIGHT_DIRECTION, dtype=float)
+    light /= np.linalg.norm(light)
+    intensity = 0.64 + 0.36 * np.clip(normals @ light, 0.0, 1.0)
+    facecolors = np.asarray(
+        [mcolors.to_rgba(color, alpha=0.84) for color in base_colors]
+    )
+    facecolors[:, :3] *= intensity[:, None]
+    return facecolors
+
+
+def plot_component_slice(
+    ax: Axes,
+    *,
+    mesh: trimesh.Trimesh,
+    bifiltration: SimplicialBifiltration,
+    localized_slice: LocalizedSlice,
+    annotations: pd.DataFrame,
+    view: tuple[float, float],
+    box_zoom: float = 1.18,
+    annotation_display: AnnotationDisplay = "all",
+) -> None:
+    """Plot localized components with all, missed, or no synapse markers."""
+    if hasattr(ax, "computed_zorder"):
+        ax.computed_zorder = False
+    vertices = np.asarray(bifiltration.V, dtype=float)
+    _style_mesh_axis(ax, vertices, view, box_zoom)
+    plotted_annotations = _annotations_with_occlusion(
+        ax,
+        mesh=mesh,
+        annotations=_displayed_annotations(
+            annotations,
+            localized_slice,
+            annotation_display,
+        ),
+    )
+    _plot_annotations(
+        ax,
+        plotted_annotations,
+        marker_size=20.0,
+        occluded=True,
+        zorder=0,
+    )
+    _, _, context_collection = plot_mesh_surface(
+        mesh,
+        ax=ax,
+        color="#cbd4db",
+        alpha=0.22,
+        add_lighting=True,
+        light_direction=SURFACE_LIGHT_DIRECTION,
+        ambient=0.72,
+        diffuse=0.28,
+        view=view,
+        show_axes=False,
+    )
+    context_collection.set_zorder(1)
+    context_collection.set_rasterized(True)
+
+    edges = np.asarray(bifiltration.E, dtype=int)
+    triangles = np.asarray(bifiltration.T, dtype=int)
+    labels = localized_slice.vertex_component
+    annotated_component_ids = set(localized_slice.annotated_component_ids)
+
+    selected_triangles = triangles[localized_slice.triangle_mask]
+    if len(selected_triangles):
+        base_facecolors = [
+            _component_color(int(component), annotated_component_ids)
+            for component in labels[selected_triangles[:, 0]]
+        ]
+        collection = Poly3DCollection(
+            vertices[selected_triangles],
+            facecolors=_shaded_component_facecolors(
+                vertices,
+                selected_triangles,
+                base_facecolors,
+            ),
+            edgecolors="none",
+        )
+        collection.set_zorder(2)
+        collection.set_rasterized(True)
+        ax.add_collection3d(collection)
+
+    selected_edges = edges[localized_slice.edge_mask]
+    if len(selected_edges):
+        edgecolors = [
+            _component_color(int(component), annotated_component_ids)
+            for component in labels[selected_edges[:, 0]]
+        ]
+        collection = Line3DCollection(
+            vertices[selected_edges],
+            colors=edgecolors,
+            linewidths=0.14,
+            alpha=0.28,
+        )
+        collection.set_zorder(3)
+        collection.set_rasterized(True)
+        ax.add_collection3d(collection)
+
+    selected_vertex_indices = np.flatnonzero(localized_slice.vertex_mask)
+    if len(selected_vertex_indices):
+        vertex_colors = [
+            _component_color(int(labels[index]), annotated_component_ids)
+            for index in selected_vertex_indices
+        ]
+        ax.scatter(
+            vertices[selected_vertex_indices, 0],
+            vertices[selected_vertex_indices, 1],
+            vertices[selected_vertex_indices, 2],
+            s=0.16,
+            c=vertex_colors,
+            edgecolors="none",
+            alpha=0.35,
+            depthshade=True,
+            zorder=4,
+        )
+
+    _plot_annotations(
+        ax,
+        plotted_annotations,
+        marker_size=20.0,
+        occluded=False,
+        zorder=5,
+    )
+    _plot_occluded_annotation_outlines(
+        ax,
+        plotted_annotations,
+        marker_size=20.0,
+        zorder=6,
+    )
