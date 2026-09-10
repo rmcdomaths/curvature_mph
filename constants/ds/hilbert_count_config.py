@@ -22,6 +22,7 @@ class DSHilbertCountConfiguration:
     max_dist: float
     lower_percentile: float
     upper_percentile: float
+    exclude_flagged_spine_annotations: bool
     hilbert_resolution: tuple[int, int] = (100, 100)
     curvature_filtration: Literal["superlevel"] = "superlevel"
 
@@ -33,11 +34,12 @@ class DSHilbertCountConfiguration:
 # Provisional reference; replace these values after the sensitivity analysis.
 PAPER_HILBERT_COUNT_CONFIGURATION = DSHilbertCountConfiguration(
     distance_filtration="geodesic",
-    mesh_type="smooth_resized",
+    mesh_type="original",
     curvature_type="gaussian_prod",
-    principal_radius=4,
-    min_dist=0.25,
-    max_dist=0.9,
+    principal_radius=14,
+    min_dist=0.35,
+    max_dist=0.7,
     lower_percentile=85.0,
-    upper_percentile=99.0,
+    upper_percentile=98,
+    exclude_flagged_spine_annotations=True,
 )

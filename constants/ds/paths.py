@@ -17,3 +17,12 @@ DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT = (
 DS_HILBERT_COUNT_SURVIVAL_SWEEP_ANALYSIS_DIR = (
     DS_OUTPUT_ROOT / "analyses" / "hilbert_count_survival_hyperparameter_sweep"
 )
+DS_GEODESIC_DISTANCE_AUDIT_ROOT = (
+    DS_OUTPUT_ROOT / "analyses" / "geodesic_distance_approximation"
+)
+DS_DENDRITE_COMPONENT_LOCALIZATION_DIR = (
+    DS_OUTPUT_ROOT / "analyses" / "dendrite_component_localization"
+)
+DS_DENDRITE_COMPONENT_LOCALIZATION_GALLERY_DIR = (
+    DS_DENDRITE_COMPONENT_LOCALIZATION_DIR / "gallery"
+)
