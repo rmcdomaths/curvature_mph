@@ -4,6 +4,10 @@ from constants.bifiltration_types import SimplicialBifiltration
 from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 
 from plot.plot_meshes import set_3d_axes_equal, style_3d_mesh_axis, plot_mesh_surface
+from tda.bifiltration_slices import (
+    bifiltration_masks,
+    required_radius_at_curvature,
+)
 
 
 def _as_marimo_anywidget(widget):
@@ -75,7 +79,7 @@ def plot_mesh_bifiltration_slice(
     if curvature_filtration not in {"sublevel", "superlevel"}:
         raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
 
-    V, E, T, filtvalsV, filtvalsE, filtvalsT = _bifiltration_arrays(bifiltration)
+    V, E, T, *_ = _bifiltration_arrays(bifiltration)
     radius_threshold = float(radius_threshold)
     curvature_threshold = float(curvature_threshold)
     if not np.isfinite(radius_threshold) or not np.isfinite(curvature_threshold):
@@ -86,20 +90,10 @@ def plot_mesh_bifiltration_slice(
         curvature_filtration=curvature_filtration,
     )
 
-    vmask = _slice_mask(
-        filtvalsV,
-        radius_threshold=radius_threshold,
-        curvature_threshold=bifiltration_curvature,
-    )
-    emask = _slice_mask(
-        filtvalsE,
-        radius_threshold=radius_threshold,
-        curvature_threshold=bifiltration_curvature,
-    )
-    tmask = _slice_mask(
-        filtvalsT,
-        radius_threshold=radius_threshold,
-        curvature_threshold=bifiltration_curvature,
+    vmask, emask, tmask = bifiltration_masks(
+        bifiltration,
+        curvature_coordinate=bifiltration_curvature,
+        distance_threshold=radius_threshold,
     )
 
     if ax is None:
@@ -231,42 +225,6 @@ def _curvature_to_bifiltration_coordinate(
         return float(curvature_threshold)
     raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
 
-
-def _slice_mask(
-    filtvals_lists,
-    radius_threshold: float,
-    curvature_threshold: float,
-) -> np.ndarray:
-    return np.asarray(
-        [
-            radius_threshold >= _required_r_at_c(corners, curvature_threshold)
-            for corners in filtvals_lists
-        ],
-        dtype=bool,
-    )
-
-
-def _required_r_at_c(corners, c, tol=1e-12):
-    """Return the first radius needed at curvature coordinate c."""
-    if not corners:
-        return np.inf
-    if c < corners[-1][1] - tol:
-        return np.inf
-    if c >= corners[0][1] - tol:
-        return float(corners[0][0])
-
-    lo, hi = 0, len(corners) - 1
-    ans = None
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        cmid = corners[mid][1]
-        if cmid <= c + tol:
-            ans = mid
-            hi = mid - 1
-        else:
-            lo = mid + 1
-
-    return float(corners[ans][0]) if ans is not None else np.inf
 
 
 def _write_mesh_bifiltration_browser_html(
@@ -586,9 +544,7 @@ def plot_mesh_bifiltration_interactive(
     T = np.asarray(bifilt.T, dtype=int)
     filtvalsV = bifilt.filtvalsV
     filtvalsE = bifilt.filtvalsE
-    filtvalsT = getattr(bifilt, "filtvalsT", None)
-    if filtvalsT is None:
-        filtvalsT = [[] for _ in range(T.shape[0])]
+    filtvalsT = bifilt.filtvalsT
 
     n = V.shape[0]
     m = eu.shape[0]
@@ -693,19 +649,19 @@ def plot_mesh_bifiltration_interactive(
     for i in range(n):
         corners = filtvalsV[i]
         for k, c in enumerate(cs):
-            reqV[i, k] = _required_r_at_c(corners, c)
+            reqV[i, k] = required_radius_at_curvature(corners, c)
 
     reqE = np.full((m, cs.size), np.inf, dtype=float)
     for j in range(m):
         corners = filtvalsE[j]
         for k, c in enumerate(cs):
-            reqE[j, k] = _required_r_at_c(corners, c)
+            reqE[j, k] = required_radius_at_curvature(corners, c)
 
     reqT = np.full((t, cs.size), np.inf, dtype=float)
     for i in range(t):
         corners = filtvalsT[i]
         for k, c in enumerate(cs):
-            reqT[i, k] = _required_r_at_c(corners, c)
+            reqT[i, k] = required_radius_at_curvature(corners, c)
 
     # ----------------------------
     # FigureWidget + initial traces
@@ -919,17 +875,10 @@ def collect_r_max(filtvals_lists):
     return float(rmax)
 
 
-def _get_filtvalsT(bifiltration):
-    filtvalsT = getattr(bifiltration, "filtvalsT", None)
-    if filtvalsT is None:
-        T = np.asarray(bifiltration.T, dtype=int)
-        filtvalsT = [[] for _ in range(T.shape[0])]
-    return filtvalsT
-
 
 def infer_bifiltration_bounds(bifiltration: SimplicialBifiltration):
     """Infer (c_min, c_max, r_max) from a bifiltration's vertex/edge/triangle corner lists."""
-    filtvalsT = _get_filtvalsT(bifiltration)
+    filtvalsT = bifiltration.filtvalsT
 
     cmin_v, cmax_v = collect_c_bounds(bifiltration.filtvalsV)
     cmin_e, cmax_e = collect_c_bounds(bifiltration.filtvalsE)
@@ -948,15 +897,6 @@ def infer_bifiltration_bounds(bifiltration: SimplicialBifiltration):
 
     return c_min, c_max, r_max
 
-
-def bifiltration_masks(bifiltration: SimplicialBifiltration, c: float, r: float):
-    """Boolean masks (vmask, emask, tmask) for vertices/edges/triangles present at (c, r)."""
-    filtvalsT = _get_filtvalsT(bifiltration)
-
-    vmask = np.array([r >= _required_r_at_c(corners, c) for corners in bifiltration.filtvalsV])
-    emask = np.array([r >= _required_r_at_c(corners, c) for corners in bifiltration.filtvalsE])
-    tmask = np.array([r >= _required_r_at_c(corners, c) for corners in filtvalsT])
-    return vmask, emask, tmask
 
 
 def plot_mesh_bifiltration_static(
