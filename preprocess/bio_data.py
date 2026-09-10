@@ -188,11 +188,12 @@ class TBioData(object):
         height: int =650,
         colorscale='Viridis',
         robust_percentile=(5.0, 95.0),
+        update_color_range: bool = False,
         title=None,
         scale_curvature =1,
         clip_percentiles=3,
     ):
-        from preprocess.curvature import plot_mesh_curvature_vs_principal_radius_interactive
+        from plot.plot_curvature import plot_mesh_curvature_vs_principal_radius_interactive
 
         if title is None:
             title = f'{self.file_num}: curvature vs principal radius'
@@ -206,6 +207,7 @@ class TBioData(object):
             height=height,
             colorscale=colorscale,
             robust_percentile=robust_percentile,
+            update_color_range=update_color_range,
             title=title,
             scale_curvature =scale_curvature,
             clip_percentiles=clip_percentiles,
@@ -223,7 +225,7 @@ class TBioData(object):
         show_colorbar=False,
         title=None,
     ):
-        from preprocess.curvature import plot_mesh_curvature_interactive
+        from plot.plot_curvature import plot_mesh_curvature_interactive
 
         if title is None:
             title = f'{self.file_num}'
@@ -265,7 +267,7 @@ class TDS(TBioData):
                  principal_radius=None,
                  load_obj=True,
                  load_spine_counts: bool = True,
-                 exclude_spine_counts: bool=True):
+                 exclude_flagged_spine_annotations: bool = True):
 
         self.data_dir = data_dir
 
@@ -294,9 +296,9 @@ class TDS(TBioData):
             self.compute_curvatures() 
 
         if load_spine_counts:
-            self.read_spine_counts(exclude_spine_counts=exclude_spine_counts)
+            self.read_spine_counts(exclude_flagged_spine_annotations=exclude_flagged_spine_annotations)
 
-    def read_spine_counts(self, exclude_spine_counts):
+    def read_spine_counts(self,exclude_flagged_spine_annotations):
         spine_counts = []
         for i in [1, 2, 3, 4]:
             path = Path(self.data_dir) /  f"spine_head_analysis.trial_{i}.csv"
@@ -305,7 +307,7 @@ class TDS(TBioData):
             # Extract object IDs
             obj_ids = df['sy'].str[:4]
 
-            if exclude_spine_counts:
+            if exclude_flagged_spine_annotations:
                 # Count measurements where exclude == False
                 counts = df.loc[df['exclude'] == False].groupby(obj_ids).size()
             else:
@@ -321,11 +323,6 @@ class TDS(TBioData):
 
 
     
-
-
-
-
-
 
 
 
