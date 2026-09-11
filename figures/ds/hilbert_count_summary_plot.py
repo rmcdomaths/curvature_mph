@@ -51,7 +51,10 @@ from scripts.ds.hilbert_count import (
     estimate_spine_count_from_hilbert_matrix,
     hilbert_count_probability_distribution,
 )
-from scripts.ds.load_hilbert_matrix import curvature_range_for_mesh, load_hilbert_matrix
+from scripts.ds.hilbert_matrix_from_saved_minpres import (
+    curvature_range_for_mesh,
+    hilbert_matrix_from_saved_minpres,
+)
 from scripts.ds.precompute_edge_length_percentiles import (
     determine_distance_range_from_edge_length_percentiles,
 )
@@ -222,7 +225,7 @@ def _load_dendrite_hilbert_data(
             curvature_filtration=curvature_filtration,
         ).get(data_type="DS"),
     )
-    hilbert_matrix = load_hilbert_matrix(
+    hilbert_matrix = hilbert_matrix_from_saved_minpres(
         tds,
         distance_filtration=DISTANCE_FILTRATION,
         curvature_type=curvature_type,

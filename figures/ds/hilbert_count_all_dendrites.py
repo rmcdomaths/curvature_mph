@@ -27,7 +27,10 @@ from constants.ds.paths import (
 from figures.ds.style import HUMAN_ANNOTATION_COLOR
 from preprocess.bio_data import TDS
 from scripts.ds.hilbert_count import count_survival_function
-from scripts.ds.load_hilbert_matrix import curvature_range_for_mesh, load_hilbert_matrix
+from scripts.ds.hilbert_matrix_from_saved_minpres import (
+    curvature_range_for_mesh,
+    hilbert_matrix_from_saved_minpres,
+)
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
 
@@ -173,7 +176,7 @@ def generate_all_dendrite_hilbert_count_appendix(
             "file_num": file_num,
             "human_spine_counts": tuple(int(count) for count in tds.spine_counts),
             "minimal_presentation_path": presentation_dir / f"{tds.file_num}_minpres.pkl",
-            "hilbert_matrix": load_hilbert_matrix(
+            "hilbert_matrix": hilbert_matrix_from_saved_minpres(
                 tds,
                 distance_filtration=distance_filtration,
                 curvature_type=curvature_type,

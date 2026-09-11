@@ -30,10 +30,10 @@ from figures.ds.survival_panels import (
 )
 from preprocess.bio_data import TDS
 from scripts.ds.hilbert_count import count_survival_function
-from scripts.ds.load_hilbert_matrix import (
+from scripts.ds.hilbert_matrix_from_saved_minpres import (
     HILBERT_DEGREE,
     curvature_range_for_mesh,
-    load_hilbert_matrix,
+    hilbert_matrix_from_saved_minpres,
 )
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
@@ -171,7 +171,7 @@ def generate_mesh_type_survival_comparison(
                 "file_num": file_num,
                 "human_spine_counts": tuple(int(count) for count in tds.spine_counts),
                 "minimal_presentation_path": presentation_dir / f"{tds.file_num}_minpres.pkl",
-                "hilbert_matrix": load_hilbert_matrix(
+                "hilbert_matrix": hilbert_matrix_from_saved_minpres(
                     tds,
                     distance_filtration=distance_filtration,
                     curvature_type=curvature_type,
