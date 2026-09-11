@@ -51,8 +51,10 @@ from scripts.ds.hilbert_count import (
     estimate_spine_count_from_hilbert_matrix,
     hilbert_count_probability_distribution,
 )
+from scripts.ds.curvature_range_from_saved_percentiles import (
+    curvature_range_from_saved_percentiles,
+)
 from scripts.ds.hilbert_matrix_from_saved_minpres import (
-    curvature_range_for_mesh,
     hilbert_matrix_from_saved_minpres,
 )
 from scripts.ds.precompute_edge_length_percentiles import (
@@ -311,7 +313,7 @@ def generate_multi_dendrite_publication_plot(
         raise ValueError(
             "curvature_filtration must be either 'superlevel' or 'sublevel'."
         )
-    curvature_range, _ = curvature_range_for_mesh(
+    curvature_range, _ = curvature_range_from_saved_percentiles(
         curvature_percentiles_dir=curvature_percentiles_dir,
         mesh_type=mesh_type,
         principal_radius=principal_radius,

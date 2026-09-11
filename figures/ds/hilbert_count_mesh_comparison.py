@@ -30,9 +30,11 @@ from figures.ds.survival_panels import (
 )
 from preprocess.bio_data import TDS
 from scripts.ds.hilbert_count import count_survival_function
+from scripts.ds.curvature_range_from_saved_percentiles import (
+    curvature_range_from_saved_percentiles,
+)
 from scripts.ds.hilbert_matrix_from_saved_minpres import (
     HILBERT_DEGREE,
-    curvature_range_for_mesh,
     hilbert_matrix_from_saved_minpres,
 )
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
@@ -137,7 +139,7 @@ def generate_mesh_type_survival_comparison(
 
     curvature_data = {}
     for mesh_type in MESH_TYPES:
-        curvature_data[mesh_type] = curvature_range_for_mesh(
+        curvature_data[mesh_type] = curvature_range_from_saved_percentiles(
             mesh_type=mesh_type,
             principal_radius=principal_radii[mesh_type],
             curvature_type=curvature_type,

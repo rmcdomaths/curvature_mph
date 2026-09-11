@@ -1,4 +1,4 @@
-"""Load and vectorize degree-0 dendrite minimal presentations."""
+"""Load and vectorize degree-0 minimal presentations."""
 
 from pathlib import Path
 
@@ -9,7 +9,6 @@ from constants.specifications import (
     TMPHSpecification,
 )
 from preprocess.bio_data import TDS
-from preprocess.curvature_percentiles import TCurvaturePercentiles
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
 from tda.vectorizations import TVectorize
@@ -19,7 +18,6 @@ HILBERT_DEGREE = 0
 
 def hilbert_matrix_from_saved_minpres(
     tds: TDS,
-    *,
     distance_filtration: str,
     curvature_type: str,
     curvature_filtration: str,
@@ -61,34 +59,3 @@ def hilbert_matrix_from_saved_minpres(
     return np.asarray(vectorization.computed[HILBERT_DEGREE])
 
 
-def curvature_range_for_mesh(
-    *,
-    mesh_type: str,
-    principal_radius: int,
-    curvature_type: str,
-    curvature_percentiles: tuple[float, float],
-    curvature_percentiles_dir: Path,
-) -> tuple[tuple[float, float], Path]:
-    """Resolve pooled percentile bounds for one mesh type and principal radius."""
-    curvature_percentile_data = TCurvaturePercentiles(
-        save_dir=curvature_percentiles_dir,
-        file_prefix=f"{mesh_type}_curvature_percentiles",
-        principal_radius=principal_radius,
-        routine=Routine(
-            do_compute=False,
-            do_save=False,
-            do_load=True,
-            do_plot=False,
-        ),
-    )
-    curvature_range = tuple(
-        curvature_percentile_data.curvature_value_at_percentile(
-            curvature_type=curvature_type,
-            percentile=percentile,
-        )
-        for percentile in curvature_percentiles
-    )
-    curvature_percentiles_path = curvature_percentiles_dir / (
-        f"{mesh_type}_curvature_percentiles_radius-{principal_radius}.csv"
-    )
-    return curvature_range, curvature_percentiles_path

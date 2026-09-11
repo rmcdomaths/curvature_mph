@@ -32,8 +32,10 @@ from scripts.ds.hilbert_count import (
     count_survival_function,
     hilbert_count_probability_distribution,
 )
+from scripts.ds.curvature_range_from_saved_percentiles import (
+    curvature_range_from_saved_percentiles,
+)
 from scripts.ds.hilbert_matrix_from_saved_minpres import (
-    curvature_range_for_mesh,
     hilbert_matrix_from_saved_minpres,
 )
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
@@ -62,7 +64,7 @@ def generate_d000_survival_construction(
         else DS_PUBLICATION_FIGURES_DIR
     )
     curvature_percentiles = (config.lower_percentile, config.upper_percentile)
-    curvature_range, artifact_path = curvature_range_for_mesh(
+    curvature_range, artifact_path = curvature_range_from_saved_percentiles(
         mesh_type=config.mesh_type,
         principal_radius=config.principal_radius,
         curvature_type=config.curvature_type,

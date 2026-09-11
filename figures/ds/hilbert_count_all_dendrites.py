@@ -27,8 +27,10 @@ from constants.ds.paths import (
 from figures.ds.style import HUMAN_ANNOTATION_COLOR
 from preprocess.bio_data import TDS
 from scripts.ds.hilbert_count import count_survival_function
+from scripts.ds.curvature_range_from_saved_percentiles import (
+    curvature_range_from_saved_percentiles,
+)
 from scripts.ds.hilbert_matrix_from_saved_minpres import (
-    curvature_range_for_mesh,
     hilbert_matrix_from_saved_minpres,
 )
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
@@ -146,7 +148,10 @@ def generate_all_dendrite_hilbert_count_appendix(
         publication_save_dir = DS_PUBLICATION_FIGURES_DIR
     publication_save_dir = Path(publication_save_dir)
 
-    selected_curvature_range, curvature_percentiles_path = curvature_range_for_mesh(
+    (
+        selected_curvature_range,
+        curvature_percentiles_path,
+    ) = curvature_range_from_saved_percentiles(
         curvature_percentiles_dir=curvature_percentiles_dir,
         mesh_type=mesh_type,
         principal_radius=principal_radius,
