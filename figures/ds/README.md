@@ -1,12 +1,9 @@
 # Reproducing the figures
 
+`figures/ds/` contains scripts for reproducing manusscript figures on dendritic spines.
 Run commands from the repository root with the project's Python environment.
-The recipes are in `figures/ds/`; each preserves its figure dimensions, camera
-views, colors, thresholds, annotation exclusions, and output filenames.
-PNG and PDF outputs have JSON sidecars recording the scientific settings and
-input paths. By default they are written to the existing `figures/publication/`
-directory, exposed as `constants.ds.paths.DS_PUBLICATION_FIGURES_DIR`.
-Generated outputs and full dendritic-spine data remain local.
+The recipes are in `figures/ds/`.
+By default they are written to the existing `figures/publication/` directory, exposed as `constants.ds.paths.DS_PUBLICATION_FIGURES_DIR`.
 
 ## Manuscript figures
 
@@ -22,7 +19,7 @@ Generated outputs and full dendritic-spine data remain local.
 | Appendix | Hilbert-count survival construction, d000 | `hilbert_count_survival_construction.py` | `survival-construction` |
 
 ```sh
-export DENDRITIC_SPINE_DATA_DIR="/path/to/Neuropil-selected"
+export DENDRITIC_SPINE_DATA_DIR="/path/to/Neuropil-selected" #This path needs to be set to the folder containing the spine data
 ./.venv/bin/python -m figures.ds.reproduce
 ```
 
@@ -30,19 +27,16 @@ To render only one section or figure, or save a separate copy:
 
 ```sh
 ./.venv/bin/python -m figures.ds.reproduce main
-./.venv/bin/python -m figures.ds.reproduce appendix
-./.venv/bin/python -m figures.ds.reproduce summary --output-dir /tmp/paper-figures
+./.venv/bin/python -m figures.ds.reproduce appendix --output-dir /tmp/paper-figures
+./.venv/bin/python -m figures.ds.reproduce summary 
 ```
 
 `--data-dir` can replace the environment variable. Each recipe module can also
 be run with `python -m figures.ds.<module>`; the reproduction selections above
 are the authoritative list of manuscript outputs.
 
-The main figure uses **d014, d009, d000**, in that order, with slice grade
-**(0.5, 30.0)**, annotation matching distance **0.12**, survival display maximum
-**90**, camera **(18°, −66°)**, and the survival-function representation without
-a Hilbert-derived spine-count estimate. These explicit settings are retained in
-`generate_paper_figure`; the general plotting function has separate defaults.
+The Hilbert-count survival curve figure in the main text uses dendrite segments (d014, d009, d000), in that order. 
+Explicit settings are retained in `generate_paper_figure`.
 
 The shared scientific configuration is
 `constants/ds/hilbert_count_config.py:PAPER_HILBERT_COUNT_CONFIGURATION`.
@@ -51,25 +45,22 @@ curvature with a superlevel filtration, principal radius 14, distance range
 (0.35, 0.7), curvature percentiles (85, 98), resolution (100, 100), and exclusion
 of flagged human spine annotations. Comparison recipes retain their explicit
 comparison settings: in particular, the mesh comparison uses radii 14, 14, and
-5 for original, smooth, and smooth-resized meshes. Display thresholds and
-annotation-location matching settings remain specific to their recipes.
+5 for original, smooth, and smooth-resized meshes.
 
 ## Required local inputs
 
 - Mesh variants and the four human annotation CSV files expected by `TDS` and
   `scripts.ds.component_localization`, under `DENDRITIC_SPINE_DATA_DIR`.
-- Pooled per-radius curvature-percentile CSV/metadata artifacts under
+- Pooled per-radius curvature-percentile CSV tables and provenance metadata under
   `outputs/ds/precomputed/curvature_percentiles/`.
 - Unquantized degree-0 minimal presentations under
   `outputs/ds/precomputed/minimal_presentations/`, for the samples, mesh types,
   distance filtrations, curvature types, and radii used by each recipe.
 
-The percentile-selection figure needs only the curvature-percentile artifact.
+The percentile-selection figure needs only the saved curvature-percentile data.
 The two localization appendix figures need meshes and annotation coordinates.
 Hilbert figures additionally load the minimal presentations and vectorize them
-in memory; missing presentations raise an error rather than silently launching
-precomputation. Human annotation counts, spatial annotation matches, and
-Hilbert-derived counts retain their distinct meanings.
+in memory; missing presentations raise an error rather than launching precomputation. 
 
 The existing preparation scripts are
 `python -m scripts.ds.precompute_curvature_percentiles` and
@@ -78,11 +69,6 @@ environment variable and skip existing artifacts. Their configured grids are
 broader than the paper's needs and may take substantial time; inspect their
 settings before running them. The paper's explicit distance range does not
 require the optional edge-length-percentile artifact.
-
-Use the existing environment with NumPy, pandas, Matplotlib, trimesh, multipers,
-and the mesh/curvature dependencies of `preprocess` and `tda`. This repository
-does not yet supply a complete portable environment specification; figure
-sidecars record the software versions already reported by each recipe.
 
 ## Supporting figures outside the paper
 
@@ -101,12 +87,9 @@ localization figures and their batch manifest use
 `constants.ds.paths.DS_DENDRITE_COMPONENT_LOCALIZATION_DIR`, under
 `outputs/ds/analyses/dendrite_component_localization/`. Set
 `DENDRITE_FILE_NUMS=d000,d009` to select segments; omitting it renders d009.
-These fixed-grade comparisons do not assume that the higher-grade component
-count matches the human annotation count.
 
 ## Code organization
 
-Figure recipes own manuscript-specific composition and settings.
 `survival_panels.py`, `component_localization_panels.py`, and `style.py` contain
 shared publication rendering. `scripts/ds/hilbert_count_data.py` handles shared
 Hilbert loading and percentile-bound resolution without plotting;

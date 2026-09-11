@@ -25,12 +25,10 @@ from constants.ds.paths import (
     DS_PUBLICATION_FIGURES_DIR,
 )
 from figures.ds.style import HUMAN_ANNOTATION_COLOR
+from preprocess.bio_data import TDS
 from scripts.ds.hilbert_count import count_survival_function
-from scripts.ds.hilbert_count_data import (
-    curvature_range_for_mesh,
-    load_hilbert_data,
-    validated_file_nums,
-)
+from scripts.ds.load_hilbert_matrix import curvature_range_for_mesh, load_hilbert_matrix
+from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
 
 HILBERT_DEGREE = 0
@@ -124,7 +122,7 @@ def generate_all_dendrite_hilbert_count_appendix(
     close: bool = True,
 ) -> dict[str, object]:
     """Create supporting full-cohort small multiples with common axis scales."""
-    selected_file_nums = validated_file_nums(file_nums)
+    selected_file_nums = tuple(file_nums)
     if distance_range is None:
         distance_range = PAPER_HILBERT_COUNT_CONFIGURATION.distance_range()
     if curvature_percentiles is None:
@@ -152,29 +150,44 @@ def generate_all_dendrite_hilbert_count_appendix(
         curvature_type=curvature_type,
         curvature_percentiles=curvature_percentiles,
     )
-    samples = [
-        load_hilbert_data(
-            load_mesh=False,
-            file_num=file_num,
-            data_dir=data_dir,
-            minimal_presentation_root=minimal_presentation_root,
-            mesh_type=mesh_type,
+    samples = []
+    for file_num in selected_file_nums:
+        presentation_dir = minimal_presentation_directory(
+            minimal_presentation_root,
             distance_filtration=distance_filtration,
             curvature_type=curvature_type,
             curvature_filtration=curvature_filtration,
+            mesh_type=mesh_type,
             principal_radius=principal_radius,
-            distance_range=distance_range,
-            curvature_range=selected_curvature_range,
-            hilbert_resolution=hilbert_resolution,
-            exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
         )
-        for file_num in selected_file_nums
-    ]
+        tds = TDS(
+            file_num=file_num,
+            data_dir=data_dir,
+            save_dir=presentation_dir,
+            mesh_type=mesh_type,
+            principal_radius=principal_radius,
+            exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
+            load_obj=False,
+        )
+        samples.append({
+            "file_num": file_num,
+            "human_spine_counts": tuple(int(count) for count in tds.spine_counts),
+            "minimal_presentation_path": presentation_dir / f"{tds.file_num}_minpres.pkl",
+            "hilbert_matrix": load_hilbert_matrix(
+                tds,
+                distance_filtration=distance_filtration,
+                curvature_type=curvature_type,
+                curvature_filtration=curvature_filtration,
+                distance_range=distance_range,
+                curvature_range=selected_curvature_range,
+                hilbert_resolution=hilbert_resolution,
+            ),
+        })
 
     observed_maximum = max(
         max(
-            int(np.max(sample.hilbert_matrix)),
-            max(sample.human_spine_counts),
+            int(np.max(sample["hilbert_matrix"])),
+            max(sample["human_spine_counts"]),
         )
         for sample in samples
     )
@@ -190,12 +203,12 @@ def generate_all_dendrite_hilbert_count_appendix(
     survival_max_threshold = int(survival_max_threshold)
     thresholds = np.arange(1, survival_max_threshold + 1, dtype=int)
     hilbert_survival = {
-        sample.file_num: count_survival_function(sample.hilbert_matrix, thresholds)
+        sample["file_num"]: count_survival_function(sample["hilbert_matrix"], thresholds)
         for sample in samples
     }
     human_survival = {
-        sample.file_num: count_survival_function(
-            np.asarray(sample.human_spine_counts), thresholds
+        sample["file_num"]: count_survival_function(
+            np.asarray(sample["human_spine_counts"]), thresholds
         )
         for sample in samples
     }
@@ -222,10 +235,10 @@ def generate_all_dendrite_hilbert_count_appendix(
             _plot_survival_curves(
                 ax,
                 thresholds=thresholds,
-                hilbert_survival=hilbert_survival[sample.file_num],
-                human_survival=human_survival[sample.file_num],
+                hilbert_survival=hilbert_survival[sample["file_num"]],
+                human_survival=human_survival[sample["file_num"]],
             )
-            ax.set_title(sample.file_num, fontsize=7.5, fontweight="semibold", pad=2)
+            ax.set_title(sample["file_num"], fontsize=7.5, fontweight="semibold", pad=2)
             ax.set_xlim(0, survival_max_threshold)
             ax.set_ylim(0, 1.02)
             ax.set_yticks((0.0, 0.5, 1.0))
@@ -333,7 +346,7 @@ def generate_all_dendrite_hilbert_count_appendix(
             else "include rows marked exclude"
         ),
         "human_spine_counts": {
-            sample.file_num: list(sample.human_spine_counts) for sample in samples
+            sample["file_num"]: list(sample["human_spine_counts"]) for sample in samples
         },
         "survival_max_threshold": survival_max_threshold,
         "survival_max_threshold_source": (
@@ -355,7 +368,7 @@ def generate_all_dendrite_hilbert_count_appendix(
             "homological_degree": HILBERT_DEGREE,
             "quantized": False,
             "paths": {
-                sample.file_num: str(sample.minimal_presentation_path)
+                sample["file_num"]: str(sample["minimal_presentation_path"])
                 for sample in samples
             },
         },

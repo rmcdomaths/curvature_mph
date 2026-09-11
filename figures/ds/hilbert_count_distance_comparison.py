@@ -30,11 +30,12 @@ from figures.ds.survival_panels import (
 from plot.plot_meshes import plot_mesh_surface
 from preprocess.bio_data import TDS
 from scripts.ds.hilbert_count import count_survival_function
-from scripts.ds.hilbert_count_data import (
+from scripts.ds.load_hilbert_matrix import (
     HILBERT_DEGREE,
     curvature_range_for_mesh,
-    load_hilbert_data,
+    load_hilbert_matrix,
 )
+from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
 
 DISTANCE_FILTRATIONS = ("euclidean", "geodesic")
@@ -118,28 +119,43 @@ def generate_d000_distance_filtration_comparison(
         curvature_percentiles=curvature_percentiles,
         curvature_percentiles_dir=curvature_percentiles_dir,
     )
-    loaded = {
-        distance: load_hilbert_data(
-            file_num=file_num,
-            data_dir=data_dir,
-            minimal_presentation_root=minimal_presentation_root,
-            mesh_type=mesh_type,
+    loaded = {}
+    for distance in DISTANCE_FILTRATIONS:
+        presentation_dir = minimal_presentation_directory(
+            minimal_presentation_root,
             distance_filtration=distance,
             curvature_type=curvature_type,
             curvature_filtration=curvature_filtration,
+            mesh_type=mesh_type,
             principal_radius=principal_radius,
-            distance_range=distance_range,
-            curvature_range=curvature_range,
-            curvature_percentiles_path=curvature_percentiles_path,
-            hilbert_resolution=hilbert_resolution,
-            exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
         )
-        for distance in DISTANCE_FILTRATIONS
-    }
-    annotation_sets = {sample.human_spine_counts for sample in loaded.values()}
+        tds = TDS(
+            file_num=file_num,
+            data_dir=data_dir,
+            save_dir=presentation_dir,
+            mesh_type=mesh_type,
+            principal_radius=principal_radius,
+            exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
+            load_obj=False,
+        )
+        loaded[distance] = {
+            "file_num": file_num,
+            "human_spine_counts": tuple(int(count) for count in tds.spine_counts),
+            "minimal_presentation_path": presentation_dir / f"{tds.file_num}_minpres.pkl",
+            "hilbert_matrix": load_hilbert_matrix(
+                tds,
+                distance_filtration=distance,
+                curvature_type=curvature_type,
+                curvature_filtration=curvature_filtration,
+                distance_range=distance_range,
+                curvature_range=curvature_range,
+                hilbert_resolution=hilbert_resolution,
+            ),
+        }
+    annotation_sets = {sample["human_spine_counts"] for sample in loaded.values()}
     if len(annotation_sets) != 1:
         raise ValueError("Human annotations differ by distance filtration for d000.")
-    human_spine_counts = loaded[DISTANCE_FILTRATIONS[0]].human_spine_counts
+    human_spine_counts = loaded[DISTANCE_FILTRATIONS[0]]["human_spine_counts"]
 
     mesh_data = TDS(
         file_num=file_num,
@@ -151,7 +167,7 @@ def generate_d000_distance_filtration_comparison(
         load_spine_counts=False,
     )
     observed_maximum = max(
-        max(int(np.max(sample.hilbert_matrix)) for sample in loaded.values()),
+        max(int(np.max(sample["hilbert_matrix"])) for sample in loaded.values()),
         max(human_spine_counts),
     )
     automatic_threshold = survival_max_threshold is None
@@ -168,7 +184,7 @@ def generate_d000_distance_filtration_comparison(
     thresholds = np.arange(1, survival_max_threshold + 1, dtype=int)
     survival_curves = {
         distance: count_survival_function(
-            loaded[distance].hilbert_matrix,
+            loaded[distance]["hilbert_matrix"],
             thresholds,
         )
         for distance in DISTANCE_FILTRATIONS
@@ -320,7 +336,7 @@ def generate_d000_distance_filtration_comparison(
             "homological_degree": HILBERT_DEGREE,
             "quantized": False,
             "paths": {
-                distance: str(loaded[distance].minimal_presentation_path)
+                distance: str(loaded[distance]["minimal_presentation_path"])
                 for distance in DISTANCE_FILTRATIONS
             },
         },

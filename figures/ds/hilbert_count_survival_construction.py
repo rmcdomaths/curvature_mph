@@ -32,7 +32,8 @@ from scripts.ds.hilbert_count import (
     count_survival_function,
     hilbert_count_probability_distribution,
 )
-from scripts.ds.hilbert_count_data import curvature_range_for_mesh, load_hilbert_data
+from scripts.ds.load_hilbert_matrix import curvature_range_for_mesh, load_hilbert_matrix
+from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
 
 def generate_d000_survival_construction(
@@ -65,25 +66,41 @@ def generate_d000_survival_construction(
         curvature_percentiles=curvature_percentiles,
         curvature_percentiles_dir=DS_CURVATURE_PERCENTILES_DIR,
     )
-    sample = load_hilbert_data(
-        file_num="d000",
-        data_dir=data_dir,
-        minimal_presentation_root=DS_MINIMAL_PRESENTATIONS_ROOT,
-        mesh_type=config.mesh_type,
+    presentation_dir = minimal_presentation_directory(
+        DS_MINIMAL_PRESENTATIONS_ROOT,
         distance_filtration=config.distance_filtration,
         curvature_type=config.curvature_type,
         curvature_filtration=config.curvature_filtration,
+        mesh_type=config.mesh_type,
         principal_radius=config.principal_radius,
-        distance_range=config.distance_range(),
-        curvature_range=curvature_range,
-        curvature_percentiles_path=artifact_path,
-        hilbert_resolution=config.hilbert_resolution,
-        exclude_flagged_spine_annotations=config.exclude_flagged_spine_annotations,
     )
-    probability = hilbert_count_probability_distribution(sample.hilbert_matrix)
+    tds = TDS(
+        file_num="d000",
+        data_dir=data_dir,
+        save_dir=presentation_dir,
+        mesh_type=config.mesh_type,
+        principal_radius=config.principal_radius,
+        exclude_flagged_spine_annotations=config.exclude_flagged_spine_annotations,
+        load_obj=False,
+    )
+    sample = {
+        "file_num": "d000",
+        "human_spine_counts": tuple(int(count) for count in tds.spine_counts),
+        "minimal_presentation_path": presentation_dir / f"{tds.file_num}_minpres.pkl",
+        "hilbert_matrix": load_hilbert_matrix(
+            tds,
+            distance_filtration=config.distance_filtration,
+            curvature_type=config.curvature_type,
+            curvature_filtration=config.curvature_filtration,
+            distance_range=config.distance_range(),
+            curvature_range=curvature_range,
+            hilbert_resolution=config.hilbert_resolution,
+        ),
+    }
+    probability = hilbert_count_probability_distribution(sample["hilbert_matrix"])
     # Include zero-count mass and one threshold beyond the support to show h_S = 0.
     thresholds = np.arange(probability.size + 1)
-    survival = count_survival_function(sample.hilbert_matrix, thresholds)
+    survival = count_survival_function(sample["hilbert_matrix"], thresholds)
     np.testing.assert_allclose(
         survival, np.r_[np.cumsum(probability[::-1])[::-1], 0.0], atol=1e-14
     )
@@ -175,12 +192,12 @@ def generate_d000_survival_construction(
         "mesh_view": mesh_view, "mesh_zoom": mesh_zoom,
         "curve_color": curve_color, "highlight_color": tail_color,
         "hilbert_degree": 0,
-        "minimal_presentation_path": str(sample.minimal_presentation_path),
+        "minimal_presentation_path": str(sample["minimal_presentation_path"]),
         "minimal_presentation_quantized": False,
         "curvature_percentile_artifact": str(artifact_path),
         "curvature_range": curvature_range,
         "probability_measure": "uniform_over_hilbert_matrix_grid_entries",
-        "grid_entry_count": int(sample.hilbert_matrix.size),
+        "grid_entry_count": int(sample["hilbert_matrix"].size),
         "probability_counts": counts.tolist(),
         "probability_mass": probability.tolist(),
         "thresholds": thresholds.tolist(),

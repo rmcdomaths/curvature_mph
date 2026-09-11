@@ -28,14 +28,14 @@ from figures.ds.survival_panels import (
     plot_human_annotation_region,
     style_comparison_axis,
 )
+from preprocess.bio_data import TDS
 from scripts.ds.hilbert_count import count_survival_function
-from scripts.ds.hilbert_count_data import (
-    DendriteHilbertData,
+from scripts.ds.load_hilbert_matrix import (
     HILBERT_DEGREE,
     curvature_range_for_mesh,
-    load_hilbert_data,
-    validated_file_nums,
+    load_hilbert_matrix,
 )
+from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
 
 MESH_TYPES = ("original", "smooth", "smooth_resized")
@@ -116,7 +116,7 @@ def generate_mesh_type_survival_comparison(
     close: bool = True,
 ) -> dict[str, object]:
     """Compare mesh-specific survival curves across the full dendrite cohort."""
-    selected_file_nums = validated_file_nums(file_nums)
+    selected_file_nums = tuple(file_nums)
     principal_radii = _validated_principal_radii(principal_radius_by_mesh)
     if isinstance(columns, bool) or not float(columns).is_integer() or columns < 1:
         raise ValueError("columns must be a positive integer.")
@@ -145,29 +145,45 @@ def generate_mesh_type_survival_comparison(
             curvature_percentiles_dir=curvature_percentiles_dir,
         )
 
-    loaded: dict[str, dict[str, DendriteHilbertData]] = {}
+    loaded = {}
     for file_num in selected_file_nums:
         loaded[file_num] = {}
         for mesh_type in MESH_TYPES:
             curvature_range, curvature_percentiles_path = curvature_data[mesh_type]
-            loaded[file_num][mesh_type] = load_hilbert_data(
-                file_num=file_num,
-                data_dir=data_dir,
-                minimal_presentation_root=minimal_presentation_root,
-                mesh_type=mesh_type,
+            presentation_dir = minimal_presentation_directory(
+                minimal_presentation_root,
                 distance_filtration=distance_filtration,
                 curvature_type=curvature_type,
                 curvature_filtration=curvature_filtration,
+                mesh_type=mesh_type,
                 principal_radius=principal_radii[mesh_type],
-                distance_range=distance_range,
-                curvature_range=curvature_range,
-                curvature_percentiles_path=curvature_percentiles_path,
-                hilbert_resolution=hilbert_resolution,
-                exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
             )
+            tds = TDS(
+                file_num=file_num,
+                data_dir=data_dir,
+                save_dir=presentation_dir,
+                mesh_type=mesh_type,
+                principal_radius=principal_radii[mesh_type],
+                exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
+                load_obj=False,
+            )
+            loaded[file_num][mesh_type] = {
+                "file_num": file_num,
+                "human_spine_counts": tuple(int(count) for count in tds.spine_counts),
+                "minimal_presentation_path": presentation_dir / f"{tds.file_num}_minpres.pkl",
+                "hilbert_matrix": load_hilbert_matrix(
+                    tds,
+                    distance_filtration=distance_filtration,
+                    curvature_type=curvature_type,
+                    curvature_filtration=curvature_filtration,
+                    distance_range=distance_range,
+                    curvature_range=curvature_range,
+                    hilbert_resolution=hilbert_resolution,
+                ),
+            }
 
         annotation_sets = {
-            sample.human_spine_counts for sample in loaded[file_num].values()
+            sample["human_spine_counts"] for sample in loaded[file_num].values()
         }
         if len(annotation_sets) != 1:
             raise ValueError(
@@ -177,10 +193,10 @@ def generate_mesh_type_survival_comparison(
     observed_maximum = max(
         max(
             max(
-                int(np.max(loaded[file_num][mesh_type].hilbert_matrix))
+                int(np.max(loaded[file_num][mesh_type]["hilbert_matrix"]))
                 for mesh_type in MESH_TYPES
             ),
-            max(loaded[file_num][MESH_TYPES[0]].human_spine_counts),
+            max(loaded[file_num][MESH_TYPES[0]]["human_spine_counts"]),
         )
         for file_num in selected_file_nums
     )
@@ -198,7 +214,7 @@ def generate_mesh_type_survival_comparison(
     survival_curves = {
         file_num: {
             mesh_type: count_survival_function(
-                loaded[file_num][mesh_type].hilbert_matrix,
+                loaded[file_num][mesh_type]["hilbert_matrix"],
                 thresholds,
             )
             for mesh_type in MESH_TYPES
@@ -219,7 +235,7 @@ def generate_mesh_type_survival_comparison(
         )
         flat_axes = axes.ravel()
         for ax, file_num in zip(flat_axes, selected_file_nums, strict=False):
-            human_spine_counts = loaded[file_num][MESH_TYPES[0]].human_spine_counts
+            human_spine_counts = loaded[file_num][MESH_TYPES[0]]["human_spine_counts"]
             plot_human_annotation_region(ax, human_spine_counts)
             for mesh_type in MESH_TYPES:
                 ax.plot(
@@ -340,7 +356,7 @@ def generate_mesh_type_survival_comparison(
         "thresholds": thresholds.tolist(),
         "probability_measure": "uniform_over_hilbert_matrix_grid_entries",
         "human_spine_counts": {
-            file_num: list(loaded[file_num][MESH_TYPES[0]].human_spine_counts)
+            file_num: list(loaded[file_num][MESH_TYPES[0]]["human_spine_counts"])
             for file_num in selected_file_nums
         },
         "survival_curves": {
@@ -357,7 +373,7 @@ def generate_mesh_type_survival_comparison(
             "paths": {
                 file_num: {
                     mesh_type: str(
-                        loaded[file_num][mesh_type].minimal_presentation_path
+                        loaded[file_num][mesh_type]["minimal_presentation_path"]
                     )
                     for mesh_type in MESH_TYPES
                 }

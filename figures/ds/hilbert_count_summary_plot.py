@@ -27,6 +27,7 @@ from constants.ds.paths import (
     DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR,
 )
+from constants.specifications import PresetFiltrationSpecifications
 from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
     ANNOTATION_MARKER_COLOR,
@@ -50,10 +51,11 @@ from scripts.ds.hilbert_count import (
     estimate_spine_count_from_hilbert_matrix,
     hilbert_count_probability_distribution,
 )
-from scripts.ds.hilbert_count_data import curvature_range_for_mesh, load_hilbert_data
+from scripts.ds.load_hilbert_matrix import curvature_range_for_mesh, load_hilbert_matrix
 from scripts.ds.precompute_edge_length_percentiles import (
     determine_distance_range_from_edge_length_percentiles,
 )
+from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 from tda.filtrations import TFiltration
 
 
@@ -195,27 +197,46 @@ def _load_dendrite_hilbert_data(
     exclude_flagged_spine_annotations: bool,
 ) -> DendriteHilbertData:
     """Load the Hilbert matrix and annotation locations for one summary row."""
-    sample = load_hilbert_data(
-        retain_geometry=True,
+    presentation_dir = minimal_presentation_directory(
+        minimal_presentation_root,
         distance_filtration=DISTANCE_FILTRATION,
-        file_num=file_num,
-        data_dir=data_dir,
-        minimal_presentation_root=minimal_presentation_root,
-        mesh_type=mesh_type,
         curvature_type=curvature_type,
         curvature_filtration=curvature_filtration,
+        mesh_type=mesh_type,
         principal_radius=principal_radius,
+    )
+    tds = TDS(
+        file_num=file_num,
+        data_dir=data_dir,
+        save_dir=presentation_dir,
+        mesh_type=mesh_type,
+        principal_radius=principal_radius,
+        exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
+        load_obj=True,
+    )
+    filtration = TFiltration(
+        t_bio_data=tds,
+        filtration_specification=PresetFiltrationSpecifications(
+            distance_filtration=DISTANCE_FILTRATION,
+            curvature_type=curvature_type,
+            curvature_filtration=curvature_filtration,
+        ).get(data_type="DS"),
+    )
+    hilbert_matrix = load_hilbert_matrix(
+        tds,
+        distance_filtration=DISTANCE_FILTRATION,
+        curvature_type=curvature_type,
+        curvature_filtration=curvature_filtration,
         distance_range=distance_range,
         curvature_range=curvature_range,
         hilbert_resolution=hilbert_resolution,
-        exclude_flagged_spine_annotations=exclude_flagged_spine_annotations,
     )
     return DendriteHilbertData(
         annotations=load_dendrite_annotations(data_dir, file_num),
-        filtration=sample.filtration,
-        minimal_presentation_path=sample.minimal_presentation_path,
-        tds=sample.tds,
-        hilbert_matrix=sample.hilbert_matrix,
+        filtration=filtration,
+        minimal_presentation_path=presentation_dir / f"{file_num}_minpres.pkl",
+        tds=tds,
+        hilbert_matrix=hilbert_matrix,
     )
 
 
