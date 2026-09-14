@@ -57,5 +57,3 @@ def hilbert_matrix_from_saved_minpres(
         routine=Routine(do_compute=True, do_save=False, do_load=False, do_plot=False),
     )
     return np.asarray(vectorization.computed[HILBERT_DEGREE])
-
-

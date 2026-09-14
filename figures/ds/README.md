@@ -1,6 +1,6 @@
 # Reproducing the figures
 
-`figures/ds/` contains scripts for reproducing manusscript figures on dendritic spines.
+`figures/ds/` contains scripts for reproducing manuscript figures on dendritic spines.
 Run commands from the repository root with the project's Python environment.
 The recipes are in `figures/ds/`.
 By default they are written to the existing `figures/publication/` directory, exposed as `constants.ds.paths.DS_PUBLICATION_FIGURES_DIR`.
@@ -28,14 +28,15 @@ To render only one section or figure, or save a separate copy:
 ```sh
 ./.venv/bin/python -m figures.ds.reproduce main
 ./.venv/bin/python -m figures.ds.reproduce appendix --output-dir /tmp/paper-figures
-./.venv/bin/python -m figures.ds.reproduce summary 
+./.venv/bin/python -m figures.ds.reproduce summary
 ```
 
 `--data-dir` can replace the environment variable. Each recipe module can also
 be run with `python -m figures.ds.<module>`; the reproduction selections above
 are the authoritative list of manuscript outputs.
 
-The Hilbert-count survival curve figure in the main text uses dendrite segments (d014, d009, d000), in that order. 
+The Hilbert-count survival curve figure in the main text uses dendrite segments
+(d014, d009, d000), in that order.
 Explicit settings are retained in `generate_paper_figure`.
 
 The shared scientific configuration is
@@ -60,15 +61,17 @@ comparison settings: in particular, the mesh comparison uses radii 14, 14, and
 The percentile-selection figure needs only the saved curvature-percentile data.
 The two localization appendix figures need meshes and annotation coordinates.
 Hilbert figures additionally load the minimal presentations and vectorize them
-in memory; missing presentations raise an error rather than launching precomputation. 
+in memory; missing presentations raise an error rather than launching precomputation.
 
 The existing preparation scripts are
 `python -m scripts.ds.precompute_curvature_percentiles` and
 `python -m scripts.ds.precompute_minimal_presentations`. They use the same data
 environment variable and skip existing artifacts. Their configured grids are
 broader than the paper's needs and may take substantial time; inspect their
-settings before running them. The paper's explicit distance range does not
-require the optional edge-length-percentile artifact.
+settings before running them.
+
+The hyperparameter sweep and its exploratory analysis are not part of the
+manuscript figure set and are not required by the reproduction command.
 
 ## Supporting figures outside the paper
 
@@ -91,7 +94,9 @@ localization figures and their batch manifest use
 ## Code organization
 
 `survival_panels.py`, `component_localization_panels.py`, and `style.py` contain
-shared publication rendering. `scripts/ds/hilbert_count_data.py` handles shared
-Hilbert loading and percentile-bound resolution without plotting;
-`scripts/ds/hilbert_count.py` retains the array-based scientific definitions.
-Dataset-neutral 3D framing and rasterization live in `plot/plot_meshes.py`.
+shared publication rendering. `scripts/ds/hilbert_matrix_from_saved_minpres.py`
+loads and vectorizes saved minimal presentations, while
+`scripts/ds/curvature_range_from_saved_percentiles.py` resolves percentile
+bounds. Both helpers remain plotting-independent. `scripts/ds/hilbert_count.py`
+retains the array-based scientific definitions. Dataset-neutral 3D framing and
+rasterization live in `plot/plot_meshes.py`.

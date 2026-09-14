@@ -65,4 +65,3 @@ def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
     }
 
     return curvatures
-

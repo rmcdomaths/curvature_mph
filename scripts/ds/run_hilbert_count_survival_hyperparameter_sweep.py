@@ -295,7 +295,7 @@ if __name__ == "__main__":
     lower_percentiles = [82.5, 85, 87.5]
     upper_percentiles = [93,94,95,96,97, 97.5, 98, 98.5, 99]
     hyperparameter_configurations = []
-    overwrite = True
+    overwrite = False
 
     curvature_percentiles_dir = DS_CURVATURE_PERCENTILES_DIR
     curvature_percentiles_by_mesh_and_radius = {}

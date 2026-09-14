@@ -23,7 +23,6 @@ from matplotlib.ticker import MaxNLocator
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
-    DS_EDGE_LENGTH_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR,
 )
@@ -57,9 +56,6 @@ from scripts.ds.curvature_range_from_saved_percentiles import (
 from scripts.ds.hilbert_matrix_from_saved_minpres import (
     hilbert_matrix_from_saved_minpres,
 )
-from scripts.ds.precompute_edge_length_percentiles import (
-    determine_distance_range_from_edge_length_percentiles,
-)
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 from tda.filtrations import TFiltration
 
@@ -70,7 +66,6 @@ HILBERT_DEGREE = 0
 DEFAULT_HILBERT_RESOLUTION = (
     PAPER_HILBERT_COUNT_CONFIGURATION.hilbert_resolution
 )
-DEFAULT_EDGE_LENGTH_PERCENTILES_DIR = DS_EDGE_LENGTH_PERCENTILES_DIR
 DEFAULT_CURVATURE_PERCENTILES_DIR = DS_CURVATURE_PERCENTILES_DIR
 HILBERT_SURVIVAL_LINE_COLOR = "#6f879d"
 HILBERT_SURVIVAL_MARKER_COLOR = "#173a5e"
@@ -256,9 +251,7 @@ def generate_multi_dendrite_publication_plot(
         PAPER_HILBERT_COUNT_CONFIGURATION.curvature_filtration
     ),
     principal_radius: int = PAPER_HILBERT_COUNT_CONFIGURATION.principal_radius,
-    edge_percentile: float = 95.0,
-    edge_length_factor: float = 1.05,
-    min_distance: float | None = PAPER_HILBERT_COUNT_CONFIGURATION.min_dist,
+    min_distance: float = PAPER_HILBERT_COUNT_CONFIGURATION.min_dist,
     max_distance: float = PAPER_HILBERT_COUNT_CONFIGURATION.max_dist,
     lower_curvature_percentile: float = (
         PAPER_HILBERT_COUNT_CONFIGURATION.lower_percentile
@@ -266,7 +259,6 @@ def generate_multi_dendrite_publication_plot(
     upper_curvature_percentile: float = (
         PAPER_HILBERT_COUNT_CONFIGURATION.upper_percentile
     ),
-    edge_length_percentiles_dir: str | Path = DEFAULT_EDGE_LENGTH_PERCENTILES_DIR,
     curvature_percentiles_dir: str | Path = DEFAULT_CURVATURE_PERCENTILES_DIR,
     hilbert_resolution: tuple[int, int] = DEFAULT_HILBERT_RESOLUTION,
     exclude_flagged_spine_annotations: bool = (
@@ -297,18 +289,8 @@ def generate_multi_dendrite_publication_plot(
 ) -> dict[str, object]:
     """Plot localized components with Hilbert-count survival or mass functions."""
     selected_file_nums = _validated_file_nums(file_nums)
-    edge_length_percentiles_dir = Path(edge_length_percentiles_dir)
     curvature_percentiles_dir = Path(curvature_percentiles_dir)
-    if min_distance is None:
-        distance_range = determine_distance_range_from_edge_length_percentiles(
-            mesh_type=mesh_type,
-            edge_percentile=edge_percentile,
-            edge_length_factor=edge_length_factor,
-            max_dist=max_distance,
-            edge_length_percentiles_dir=edge_length_percentiles_dir,
-        )
-    else:
-        distance_range = (min_distance, max_distance)
+    distance_range = (min_distance, max_distance)
     if curvature_filtration not in {"superlevel", "sublevel"}:
         raise ValueError(
             "curvature_filtration must be either 'superlevel' or 'sublevel'."
@@ -798,16 +780,11 @@ def generate_multi_dendrite_publication_plot(
         "curvature_type": curvature_type,
         "curvature_filtration": curvature_filtration,
         "principal_radius": principal_radius,
-        "distance_range_source": (
-            "edge_length_percentile" if min_distance is None else "explicit"
-        ),
-        "edge_percentile": edge_percentile,
-        "edge_length_factor": edge_length_factor,
+        "distance_range_source": "explicit",
         "min_distance": min_distance,
         "max_distance": max_distance,
         "lower_curvature_percentile": lower_curvature_percentile,
         "upper_curvature_percentile": upper_curvature_percentile,
-        "edge_length_percentiles_dir": str(edge_length_percentiles_dir),
         "curvature_percentiles_dir": str(curvature_percentiles_dir),
         "distance_range": list(distance_range),
         "curvature_range": list(curvature_range),
@@ -928,13 +905,10 @@ def generate_paper_figure(
         curvature_type=configuration.curvature_type,
         curvature_filtration=configuration.curvature_filtration,
         principal_radius=configuration.principal_radius,
-        edge_percentile=95.0,
-        edge_length_factor=1.05,
         min_distance=configuration.min_dist,
         max_distance=configuration.max_dist,
         lower_curvature_percentile=configuration.lower_percentile,
         upper_curvature_percentile=configuration.upper_percentile,
-        edge_length_percentiles_dir=DS_EDGE_LENGTH_PERCENTILES_DIR,
         curvature_percentiles_dir=DS_CURVATURE_PERCENTILES_DIR,
         hilbert_resolution=configuration.hilbert_resolution,
         exclude_flagged_spine_annotations=configuration.exclude_flagged_spine_annotations,

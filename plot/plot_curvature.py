@@ -40,7 +40,7 @@ def plot_mesh_curvature_vs_principal_radius_interactive(
     if step_size <1:
         raise ValueError("step_size needs to be at least 1")
     if radius_min<2:
-        raise ValueError("radius_min needs to be at least 2") 
+        raise ValueError("radius_min needs to be at least 2")
 
     principal_radii = np.asarray(range(radius_min, radius_max+1, step_size))
 
