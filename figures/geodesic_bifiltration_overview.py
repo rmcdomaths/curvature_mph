@@ -19,6 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import FancyArrowPatch, Rectangle
+from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, TextArea
 from matplotlib.ticker import MaxNLocator
 import numpy as np
 import multipers as mp
@@ -269,22 +270,34 @@ def _text(fig, x: float, y: float, text: str, **kwargs) -> None:
 
 def _arrow(fig, start: tuple[float, float], end: tuple[float, float], color: str) -> None:
     fig.add_artist(FancyArrowPatch(start, end, transform=fig.transFigure,
-                                  arrowstyle="-|>", mutation_scale=8, lw=0.9, color=color))
+                                  arrowstyle="-|>", mutation_scale=6, lw=0.6, color=color))
+
+
+def _panel_title(fig, x: float, y: float, letter: str, title: str, color: str) -> None:
+    """Center the complete heading at x, retaining a bold panel letter."""
+    heading = HPacker(children=[
+        TextArea(letter, textprops={"color": color, "weight": "bold", "fontsize": 7.5}),
+        TextArea(title, textprops={"color": color, "weight": "medium", "fontsize": 7.5}),
+    ], align="baseline", pad=0, sep=5)
+    fig.add_artist(AnchoredOffsetbox(
+        loc="lower center", child=heading, bbox_to_anchor=(x, y),
+        bbox_transform=fig.transFigure, frameon=False, pad=0, borderpad=0,
+    ))
 
 
 def _grid(fig, filtration: TFiltration, radii, curvatures, *, left: float,
           color: str, view: tuple[float, float, float], superlevel: bool) -> list[dict]:
-    width, height, bottom = 0.262 if superlevel else 0.282, 0.745, 0.09
+    width, height, bottom = 0.250 if superlevel else 0.282, 0.745, 0.09
     cell_w, cell_h = width / 3, height / 3
     right = left + width
-    tick_x = right + 0.007 if superlevel else left - 0.012
-    arrow_x = right + 0.039 if superlevel else left - 0.048
-    label_x = right + 0.052 if superlevel else left - 0.06
+    tick_x = right + 0.007 if superlevel else left - 0.009
+    arrow_x = tick_x + 0.015 if superlevel else tick_x - 0.015
+    label_x = arrow_x + 0.011 if superlevel else arrow_x - 0.011
     records = []
     for row, c in enumerate(curvatures):
         y = bottom + row * cell_h
-        _text(fig, tick_x, y + cell_h / 2, f"{c:.3g}",
-              ha="left" if superlevel else "right", va="center", fontsize=6)
+        _text(fig, tick_x, y + cell_h / 2, f"$c={c:.3g}$",
+              rotation=270 if superlevel else 90, ha="center", va="center", fontsize=6)
         for col, r in enumerate(radii):
             x = left + col * cell_w
             ax = fig.add_axes((x, y, cell_w, cell_h))
@@ -294,13 +307,13 @@ def _grid(fig, filtration: TFiltration, radii, curvatures, *, left: float,
             records.append({"radius": float(r), "curvature": float(c),
                             "simplex_counts": [int(m.sum()) for m in masks]})
             if row == 0:
-                _text(fig, x + cell_w / 2, bottom + height + 0.017, f"{r:g}", ha="center", fontsize=6)
+                _text(fig, x + cell_w / 2, bottom + height + 0.017, f"$r={r:g}$", ha="center", fontsize=6)
     _arrow(fig, (left, 0.887), (left + width, 0.887), color)
-    _text(fig, left + width / 2, 0.898, "geodesic radius $r$", ha="center", fontsize=6.5)
+    _text(fig, left + width / 2, 0.898, "geodesic radius", ha="center", fontsize=6)
     _arrow(fig, (arrow_x, bottom), (arrow_x, bottom + height), color)
     _text(fig, label_x, bottom + height / 2,
-          r"curvature threshold $c$ decreases" if superlevel else r"curvature threshold $c$ increases",
-          rotation=270 if superlevel else 90, ha="center", va="center", fontsize=6.5)
+          "curvature threshold · " + ("$c$ decreases" if superlevel else "$c$ increases"),
+          rotation=270 if superlevel else 90, ha="center", va="center", fontsize=6)
     return records
 
 
@@ -315,26 +328,26 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
     with plt.rc_context({"font.family": "DejaVu Sans", "font.size": 6.5,
                          "axes.linewidth": 0.5, "pdf.fonttype": 42}):
         fig = plt.figure(figsize=FIGURE_SIZE, facecolor="white")
-        _text(fig, 0.066, 0.963, "a  Discocyte bifiltration", color=RBC_COLOR, weight="bold", fontsize=8)
-        _text(fig, 0.675, 0.963, "d  Dendrite bifiltration", color=DS_COLOR, weight="bold", fontsize=8)
+        _panel_title(fig, 0.075 + 0.282 / 2, 0.950, "a", "Discocyte bifiltration", RBC_COLOR)
+        _panel_title(fig, 0.675 + 0.250 / 2, 0.950, "d", "Dendrite bifiltration", DS_COLOR)
         data.metadata["rbc"]["slice_records"] = _grid(
             fig, data.rbc, RBC_RADII, RBC_CURVATURES, left=0.075,
             color=RBC_COLOR, view=RBC_VIEW, superlevel=False)
         _grid(fig, data.dendrite, data.ds_radii, data.ds_curvatures, left=0.675,
               color=DS_COLOR, view=DS_VIEW, superlevel=True)
         _text(fig, 0.215, 0.045, r"$\kappa_2$ curvature · sublevel", ha="center", fontsize=6)
-        _text(fig, 0.806, 0.045, "Gaussian-product curvature · superlevel", ha="center", fontsize=6)
+        _text(fig, 0.800, 0.045, "Gaussian-product curvature · superlevel", ha="center", fontsize=6)
 
-        _text(fig, 0.506, 0.963, "b  Discocyte landscapes", ha="center", color=RBC_COLOR, weight="bold", fontsize=7.5)
+        _panel_title(fig, (0.421 + 0.535 + 0.075) / 2, 0.950, "b", "Discocyte landscapes", RBC_COLOR)
         # Figure-relative widths and heights differ for physically square axes.
         landscape_width = 0.075
         landscape_height = landscape_width * FIGURE_SIZE[0] / FIGURE_SIZE[1]
         cmap = LinearSegmentedColormap.from_list("rbc_landscape", ["#fff4f0", "#d77b83", "#7c1835"])
         color_ranges = {}
-        for degree, y in enumerate((0.75, 0.545)):
-            _text(fig, 0.666, y + landscape_height / 2, f"degree {degree}",
+        for degree, y in enumerate((0.730, 0.525)):
+            _text(fig, 0.655, y + landscape_height / 2, f"degree {degree}",
                   rotation=270, ha="center", va="center", fontsize=6)
-            for level, x in enumerate((0.418, 0.537)):
+            for level, x in enumerate((0.421, 0.535)):
                 ax = fig.add_axes((x, y, landscape_width, landscape_height))
                 z = data.landscapes[degree, level][np.ix_(rr, cc)]
                 vmax = float(color_limits[degree, level])
@@ -344,12 +357,8 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
                 ax.set(xlim=(0, 35), ylim=(-40, 10), xticks=[0, 15, 30], yticks=[-40, -20, 0])
                 if degree == 0:
                     ax.set_title(f"level {level + 1}", fontsize=6, pad=1)
-                else:
-                    ax.set_xlabel("radius $r$", fontsize=6, labelpad=1)
                 ax.tick_params(labelsize=5, pad=2, length=2, width=0.5, direction="out",
                                labelbottom=degree == 1, labelleft=level == 0)
-                if level == 0:
-                    ax.set_ylabel("curvature $c$", fontsize=6, labelpad=1)
                 cax = fig.add_axes((x + landscape_width + 0.005, y, 0.005, landscape_height))
                 cb = fig.colorbar(im, cax=cax, ticks=[0, vmax],
                                   extend="max" if np.any(z > vmax) else "neither")
@@ -358,14 +367,17 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
                 cb.set_label(rf"$\lambda_{{{level + 1}}}^{{{degree}}}$", fontsize=6,
                              rotation=0, ha="center", va="center")
                 cb.ax.yaxis.set_label_coords(3.5, 0.5)
+        _text(fig, 0.5155, 0.466, "radius $r$", ha="center", fontsize=6)
+        _text(fig, 0.389, 0.710, "curvature $c$", rotation=90,
+              ha="center", va="center", fontsize=6)
         data.metadata["rbc"]["landscape_display_color_ranges"] = color_ranges
         data.metadata["rbc"]["landscape_vmax_requested"] = np.asarray(LANDSCAPE_VMAX, dtype=object).tolist()
 
-        _text(fig, 0.515, 0.415, "c  Dendrite Hilbert matrix", ha="center", color=DS_COLOR, weight="bold", fontsize=7.5)
-        hilbert_bottom = 0.125
+        _panel_title(fig, 0.512, 0.408, "c", "Dendrite Hilbert matrix", DS_COLOR)
+        hilbert_bottom = 0.100
         hilbert_height = 0.265
         hilbert_width = hilbert_height * FIGURE_SIZE[1] / FIGURE_SIZE[0]
-        hilbert_left = 0.5155 - hilbert_width / 2
+        hilbert_left = 0.512 - hilbert_width / 2
         ax = fig.add_axes((hilbert_left, hilbert_bottom, hilbert_width, hilbert_height))
         cmap = LinearSegmentedColormap.from_list("ds_hilbert", ["#f2f9fb", "#51aebc", "#064653"])
         # Transpose (r,c) -> (vertical c,horizontal r); natural c is decreasing.
