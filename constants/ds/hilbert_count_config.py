@@ -37,9 +37,9 @@ PAPER_HILBERT_COUNT_CONFIGURATION = DSHilbertCountConfiguration(
     mesh_type="original",
     curvature_type="gaussian_prod",
     principal_radius=14,
-    min_dist=0.35,
-    max_dist=0.7,
-    lower_percentile=85.0,
+    min_dist=0.32,
+    max_dist=0.69,
+    lower_percentile=90.0,
     upper_percentile=98,
     exclude_flagged_spine_annotations=True,
 )
