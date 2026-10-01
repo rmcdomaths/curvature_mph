@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 from typing import Literal
 from pathlib import Path
+from constants.functions import curvature_axis_symbol
 
 
 
@@ -31,6 +32,33 @@ class TBioData(object):
         self.curvatures = curvatures
         return curvatures
 
+    def _mesh_signed_volume(self):
+        '''
+        Signed volume of the mesh via the divergence theorem, computed purely
+        from face winding order (no normal computation needed). Positive for a
+        closed mesh wound so its faces' normals point outward - the convention
+        igl.principal_curvature assumes when signing k1/k2 - negative if every
+        face is wound the other way round.
+        '''
+        V = np.asarray(self.mesh.vertices, dtype=float)
+        F = np.asarray(self.mesh.faces, dtype=int)
+        v0, v1, v2 = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+        return np.sum(np.einsum('ij,ij->i', v0, np.cross(v1, v2))) / 6.0
+
+    def orient_mesh(self):
+        '''
+        Different datasets can hand us meshes wound with inward-facing normals,
+        which flips the sign of the principal/mean curvature relative to the
+        outward-normal convention this codebase assumes elsewhere. Call this
+        before compute_curvatures() (not after) so the expensive curvature
+        computation only ever runs once: detects inward winding from the mesh's
+        signed volume and flips it via mesh.invert() if necessary. Idempotent -
+        a second call finds the (already-correct) mesh has positive signed
+        volume and does nothing.
+        '''
+        if self._mesh_signed_volume() < 0:
+            self.mesh.invert()
+
     def plot_mesh(self, ax=None, save=False):
         mesh = self.mesh
         if ax is None:
@@ -50,7 +78,7 @@ class TBioData(object):
 
         return fig, ax
 
-    def plot_pointcloud(self, ax=None, save=False, curvature=None, cmap='inferno', downsample=None, random_seed=0, point_size=2, flip_curvature=False):
+    def plot_pointcloud(self, ax=None, save=False, curvature=None, cmap='inferno_r', downsample=None, random_seed=0, point_size=2, flip_curvature=False):
 
         if ax is None:
             fig = plt.figure()
@@ -85,7 +113,7 @@ class TBioData(object):
 
         return fig, ax
 
-    def plot_single_curvature(self, curvature_type, ax=None, save=False, curvature_range=None):
+    def plot_single_curvature(self, curvature_type, ax=None, save=False, curvature_range=None, curvature_scale=1.0, flip_vertical=False, show_colorbar=True, cax=None):
 
         if ax is None:
             fig, ax = plt.subplots(1, 1, subplot_kw={"projection": "3d"})
@@ -95,6 +123,11 @@ class TBioData(object):
         mesh = self.mesh
 
         V = np.array(mesh.vertices)
+        if flip_vertical:
+            # Meshes have no canonical "up" -- mirror the z-axis for individual files
+            # whose default orientation hides the interesting side.
+            V = V.copy()
+            V[:, 2] = -V[:, 2]
         F = np.array(mesh.faces)
         curvatures = self.compute_curvatures()
         c = curvatures[curvature_type]
@@ -114,7 +147,7 @@ class TBioData(object):
             norm = (c - vmin) / denom
 
         norm = np.clip(norm, 0.0, 1.0)
-        colors = plt.cm.magma(norm)
+        colors = plt.cm.magma_r(norm)
 
         # Build Poly3DCollection with vertex colors
         face_colors = np.mean(colors[F], axis=1)
@@ -143,11 +176,28 @@ class TBioData(object):
         ax.yaxis.line.set_color((0, 0, 0, 0))
         ax.zaxis.line.set_color((0, 0, 0, 0))
 
-        # Colorbar
-        mappable = plt.cm.ScalarMappable(cmap="magma")
-        mappable.set_array(c)
-        mappable.set_clim(vmin, vmax)
-        fig.colorbar(mappable, ax=ax, shrink=0.6)
+        # Colorbar -- ticks are shown in "scaled" units (curvature_scale, e.g. the same
+        # scale_curvature factor used for the persistence-landscape curvature axis) so
+        # they're comparable to that axis; the mesh face colors above are unaffected,
+        # since they're computed from the unscaled vmin/vmax/norm.
+        mappable = plt.cm.ScalarMappable(cmap="magma_r")
+        mappable.set_array(c * curvature_scale)
+        mappable.set_clim(vmin * curvature_scale, vmax * curvature_scale)
+        # If the caller hands in a dedicated cax, draw into that instead of letting
+        # fig.colorbar steal space from `ax` -- for a 3D axes, that auto-shrink doesn't
+        # just trim one edge, it recomputes the whole box_aspect-constrained box and can
+        # visibly shift the mesh off-centre, even when the resulting colorbar is hidden
+        # right after. A pre-allocated cax is always the same size, so `ax` never moves
+        # regardless of whether its colorbar ends up shown.
+        if cax is not None:
+            cbar = fig.colorbar(mappable, cax=cax)
+        else:
+            cbar = fig.colorbar(mappable, ax=ax, shrink=0.6, fraction=0.04, pad=0.02)
+        if show_colorbar:
+            cbar.set_label(curvature_axis_symbol(curvature_type), fontsize=17)
+            cbar.ax.tick_params(labelsize=13)
+        else:
+            cbar.ax.set_visible(False)
 
         if save:
             fig.savefig(f"{self.save_dir}/{self.file_num}_curvature-{curvature_type}.png", bbox_inches='tight')
@@ -244,17 +294,19 @@ class TRBC(TBioData):
 
         super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius)
         self.data_dir = data_dir
+        self.orient_mesh()
         self.compute_curvatures()
         self.points = self.mesh.vertices
 
 class TDS(TBioData):
-    def __init__(self, 
-                 file_num, 
-                 data_dir, 
-                 save_dir, 
+    def __init__(self,
+                 file_num,
+                 data_dir,
+                 save_dir,
                  mesh_type: Literal["original", "smooth", "smooth_resized", "flat"] = "smooth_resized",
                  principal_radius=None,
-                 load_spine_counts: bool = True):
+                 load_spine_counts: bool = True,
+                 clip_curvature_percentiles: float = 0):
 
 
         if mesh_type == "smooth_resized":
@@ -272,9 +324,11 @@ class TDS(TBioData):
         elif mesh_type == "flat":
             # For data not (yet) organised into the neuropil_recon_1(_resized) layout above
             obj_file = data_dir / f"{file_num}.obj"
+            if principal_radius is None:
+                principal_radius = 12
         else: raise ValueError(f"mesh type {mesh_type} unknow, use option from {["original", "smooth", "smooth_resized", "flat"]}")
 
-        super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=0)
+        super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=clip_curvature_percentiles)
         self.data_dir = data_dir
         self.compute_curvatures() 
         if load_spine_counts:
