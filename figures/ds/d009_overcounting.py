@@ -34,9 +34,8 @@ from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
     AnnotationDisplay,
     PERSPECTIVE_FOCAL_LENGTH,
-    add_annotation_legend,
-    add_component_legend,
     add_count_summary,
+    component_legend_handles,
     plot_annotation_mesh,
     plot_component_slice,
     set_panel_heading,
@@ -187,32 +186,35 @@ def generate_d009_overcounting_plot(
                 rf"$c \geq {count_matched.curvature_threshold:g}$"
             ),
         )
-        add_count_summary(
-            preserving_ax,
-            (
-                f"{annotation_preserving.component_count} connected components\n"
-                f"{annotation_preserving.localized_psd_count}/"
-                f"{included_psd_count} annotations retained"
-            ),
-            facecolor="#f1f8fb",
-            edgecolor=ANNOTATED_COMPONENT_COLOR,
-        )
-        add_count_summary(
-            count_matched_ax,
-            (
-                f"{count_matched.component_count} connected components = "
-                f"{included_psd_count} annotations\n"
-                f"{count_matched.matched_component_count} matched · "
-                f"{count_matched.unmarked_component_count} extra · "
-                f"{included_psd_count - count_matched.localized_psd_count} missed"
-            ),
-            facecolor="#f1f8fb",
-            edgecolor=ANNOTATED_COMPONENT_COLOR,
-        )
+        for ax, localized_slice in zip(
+            (preserving_ax, count_matched_ax), localized_slices, strict=True
+        ):
+            add_count_summary(
+                ax,
+                (
+                    f"{localized_slice.component_count} components · "
+                    f"{included_psd_count} annotations\n"
+                    f"{localized_slice.matched_component_count} matched · "
+                    f"{localized_slice.unmarked_component_count} extra · "
+                    f"{included_psd_count - localized_slice.localized_psd_count} missed"
+                ),
+                facecolor="#f1f8fb",
+                edgecolor=ANNOTATED_COMPONENT_COLOR,
+                y=-0.025,
+            )
 
-        add_annotation_legend(annotation_ax)
-        add_component_legend(preserving_ax, annotation_display)
-        add_component_legend(count_matched_ax, annotation_display)
+        figure.legend(
+            # The reference panel always shows all included annotations.
+            handles=component_legend_handles("all"),
+            loc="lower center",
+            bbox_to_anchor=(0.5, 0.08),
+            ncol=3,
+            frameon=False,
+            fontsize=6.2,
+            handlelength=1.2,
+            handletextpad=0.4,
+            columnspacing=1.2,
+        )
 
     filename_stem = (
         f"ds-{FILE_NUM}-count-matched-components_"

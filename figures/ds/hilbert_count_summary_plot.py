@@ -29,13 +29,11 @@ from constants.ds.paths import (
 from constants.specifications import PresetFiltrationSpecifications
 from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
-    ANNOTATION_MARKER_COLOR,
     NO_MARKER_COMPONENT_COLOR,
-    add_count_summary,
-    component_legend_handles,
+    plot_localization_count_bar,
     plot_component_slice,
 )
-from figures.ds.style import HUMAN_ANNOTATION_COLOR
+from figures.ds.style import HUMAN_ANNOTATION_COLOR, MISSED_ANNOTATION_COLOR
 from figures.ds.survival_panels import plot_human_annotation_region
 from plot.plot_meshes import fit_3d_axis_to_vertices, replace_3d_panels_with_rasters
 from preprocess.bio_data import TDS
@@ -176,10 +174,6 @@ def _style_probability_axis(
     for spine_name in ("bottom", "left"):
         ax.spines[spine_name].set_color("0.25")
         ax.spines[spine_name].set_linewidth(0.55)
-
-
-def _filename_value(value: float) -> str:
-    return f"{float(value):g}".replace("-", "m").replace(".", "p")
 
 
 def _load_dendrite_hilbert_data(
@@ -397,13 +391,13 @@ def generate_multi_dendrite_publication_plot(
         grid = figure.add_gridspec(
             3,
             2,
-            width_ratios=(0.42, 0.58),
+            width_ratios=(0.443, 0.557),
             left=0.015,
             right=0.985,
             bottom=0.075,
-            top=0.91,
+            top=0.95,
             hspace=0.10,
-            wspace=0.24,
+            wspace=0.36,
         )
 
         mesh_axes = []
@@ -453,22 +447,15 @@ def generate_multi_dendrite_publication_plot(
                 view=sample_view,
                 box_zoom=mesh_base_zoom,
                 annotation_display="missed",
+                annotation_color=MISSED_ANNOTATION_COLOR,
             )
             annotation_count = len(localized_slice.annotation_matches)
-            add_count_summary(
+            plot_localization_count_bar(
                 summary_ax,
-                (
-                    f"{localized_slice.component_count} components · "
-                    f"{annotation_count} annotations\n"
-                    f"{localized_slice.matched_component_count} matched · "
-                    f"{localized_slice.unmarked_component_count} extra · "
-                    f"{annotation_count - localized_slice.localized_psd_count} missed"
-                ),
-                facecolor="#f1f8fb",
-                edgecolor=ANNOTATED_COMPONENT_COLOR,
-                fontsize=4.7,
-                y=0.5,
-                verticalalignment="center",
+                matched=localized_slice.matched_component_count,
+                unmatched=localized_slice.unmarked_component_count,
+                missed=annotation_count - localized_slice.localized_psd_count,
+                show_labels=row == len(selected_file_nums) - 1,
             )
 
             if count_representation == "survival_function":
@@ -601,39 +588,15 @@ def generate_multi_dendrite_publication_plot(
             fontsize=7.25,
             fontweight="semibold",
         )
-        component_legend = figure.legend(
-            handles=component_legend_handles("missed"),
-            labels=("matched\ncomponent", "extra\ncomponent", "missed\nannotation"),
-            loc="upper center",
-            bbox_to_anchor=(
-                (mesh_position.x0 + mesh_position.x1) / 2,
-                0.953,
-            ),
-            ncol=3,
-            frameon=True,
-            fancybox=True,
-            framealpha=0.96,
-            facecolor="white",
-            edgecolor="#d6dce1",
-            fontsize=4.25,
-            handlelength=0.85,
-            handletextpad=0.25,
-            columnspacing=0.55,
-            borderpad=0.28,
-            labelspacing=0.2,
-            borderaxespad=0,
-            markerscale=0.82,
-        )
-        component_legend.set_zorder(30)
         figure.text(
-            (count_position.x0 + count_position.x1) / 2,
+            count_position.x1,
             title_y,
             (
                 "Hilbert-count survival function"
                 if count_representation == "survival_function"
                 else "Hilbert count distribution"
             ),
-            ha="center",
+            ha="right",
             va="bottom",
             fontsize=7.25,
             fontweight="semibold",
@@ -732,34 +695,14 @@ def generate_multi_dendrite_publication_plot(
             labelspacing=0.25,
         )
 
-    estimate_token = (
-        "none"
-        if hilbert_spine_estimate_percentage is None
-        else _filename_value(hilbert_spine_estimate_percentage)
-    )
     filename_stem = "_".join(
         (
             (
-                "multi-dendrite-hilbert-count-survival"
+                "hilbert-count-survival"
                 if count_representation == "survival_function"
-                else "multi-dendrite-hilbert-count-distribution"
+                else "hilbert-count-distribution"
             ),
-            f"samples-{'-'.join(selected_file_nums)}",
-            f"mesh-{mesh_type}",
-            f"curv-{curvature_type}-{curvature_filtration}",
-            f"principal-radius-{_filename_value(principal_radius)}",
-            f"slice-r-{_filename_value(slice_radius)}",
-            f"c-{_filename_value(slice_curvature)}",
-            (
-                f"survival-max-{survival_max_threshold}"
-                if count_representation == "survival_function"
-                else f"count-max-{displayed_count_max}"
-            ),
-            f"estimate-pct-{estimate_token}",
-            (
-                "exclude-flagged-spine-annotations-"
-                f"{exclude_flagged_spine_annotations}"
-            ),
+            "-".join(selected_file_nums),
         )
     )
 
@@ -818,8 +761,20 @@ def generate_multi_dendrite_publication_plot(
             },
             "component_with_annotation_color": ANNOTATED_COMPONENT_COLOR,
             "component_without_annotation_color": NO_MARKER_COMPONENT_COLOR,
-            "annotation_marker_color": ANNOTATION_MARKER_COLOR,
+            "annotation_marker_color": MISSED_ANNOTATION_COLOR,
+            "annotation_marker_shape": "star",
             "annotation_display": "missed",
+            "count_bar": {
+                "categories": ["matched", "unmatched", "missed"],
+                "count_fields": [
+                    "components_with_included_psd_marker",
+                    "components_without_included_psd_marker",
+                    "included_psd_markers_missed",
+                ],
+                "normalization": "sum of the three category counts",
+                "labels": "absolute counts; shared category legend below bottom bar",
+                "interpretation": "count composition at displayed slice, not annotation recovery rate",
+            },
         },
         "hilbert_degree": HILBERT_DEGREE,
         "survival_max_threshold": survival_max_threshold,

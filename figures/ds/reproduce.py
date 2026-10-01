@@ -23,7 +23,7 @@ APPENDIX_FIGURES = {
         "curvature_percentile_selection", "generate_curvature_percentile_selection_figure",
     ),
     "curvature-comparison": (
-        "hilbert_count_curvature_comparison", "generate_d000_curvature_type_comparison",
+        "hilbert_count_curvature_comparison", "generate_curvature_type_survival_comparison",
     ),
     "mesh-comparison": (
         "hilbert_count_mesh_comparison", "generate_mesh_type_survival_comparison",

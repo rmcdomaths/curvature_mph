@@ -259,6 +259,15 @@ def generate_mesh_type_survival_comparison(
         for ax in flat_axes[len(selected_file_nums) :]:
             ax.remove()
 
+        for column in range(columns):
+            visible_axes = [
+                axes[row, column]
+                for row in range(rows)
+                if row * columns + column < len(selected_file_nums)
+            ]
+            if visible_axes:
+                visible_axes[-1].tick_params(axis="x", labelbottom=True)
+
         legend_handles = [
             Line2D(
                 [0],

@@ -153,7 +153,7 @@ def generate_curvature_percentile_selection_figure(
             axis.grid(color="0.88", linewidth=0.45, zorder=0)
             axis.spines[["top", "right"]].set_visible(False)
             axis.tick_params(length=2.5, width=0.55)
-            axis.set_xlabel("Curvature threshold")
+            axis.set_xlabel(f"{_curvature_label(curvature_type)} threshold")
 
             for percentile, threshold, color in bounds_to_show:
                 percentage_above = 100.0 - percentile
@@ -177,12 +177,10 @@ def generate_curvature_percentile_selection_figure(
         full_axis.set_ylim(0, 100)
         full_axis.set_ylabel("Vertices at or above threshold (%)")
         full_axis.set_title(
-            (
-                "a   Pooled percentile curve "
-                f"(through {display_upper_percentile:g}th)"
-            ),
-            loc="left",
-            pad=5,
+            "a", loc="left", fontsize=8, fontweight="bold", pad=6,
+        )
+        full_axis.set_title(
+            "Curvature distribution", fontsize=7, fontweight="normal", pad=6,
         )
         label_box = {
             "boxstyle": "round,pad=0.25",
@@ -190,14 +188,15 @@ def generate_curvature_percentile_selection_figure(
             "edgecolor": "none",
             "alpha": 0.94,
         }
-        full_axis.text(
-            0.36,
-            0.68,
+        full_axis.annotate(
             (
                 f"{lower_percentile:g}th percentile\n"
-                f"{100 - lower_percentile:g}% above; threshold {lower_threshold:.2f}"
+                f"Curvature {lower_threshold:.2f}"
             ),
-            transform=full_axis.transAxes,
+            xy=(lower_threshold, 0.68),
+            xycoords=full_axis.get_xaxis_transform(),
+            xytext=(5, 0),
+            textcoords="offset points",
             ha="left",
             va="top",
             color=LOWER_BOUND_COLOR,
@@ -205,14 +204,15 @@ def generate_curvature_percentile_selection_figure(
             bbox=label_box,
             zorder=5,
         )
-        full_axis.text(
-            0.61,
-            0.49,
+        full_axis.annotate(
             (
                 f"{upper_percentile:g}th percentile\n"
-                f"{100 - upper_percentile:g}% above; threshold {upper_threshold:.2f}"
+                f"Curvature {upper_threshold:.2f}"
             ),
-            transform=full_axis.transAxes,
+            xy=(upper_threshold, 0.49),
+            xycoords=full_axis.get_xaxis_transform(),
+            xytext=(5, 0),
+            textcoords="offset points",
             ha="left",
             va="top",
             color=UPPER_BOUND_COLOR,
@@ -224,18 +224,20 @@ def generate_curvature_percentile_selection_figure(
         tail_axis.set_ylim(0, tail_max_percentage)
         tail_axis.set_ylabel("Vertices at or above threshold (%)")
         tail_axis.set_title(
-            f"b   Upper tail (0-{tail_max_percentage:g}%)",
-            loc="left",
-            pad=5,
+            "b", loc="left", fontsize=8, fontweight="bold", pad=6,
         )
-        tail_axis.text(
-            0.58,
-            0.73,
+        tail_axis.set_title(
+            "Upper tail", fontsize=7, fontweight="normal", pad=6,
+        )
+        tail_axis.annotate(
             (
                 f"{upper_percentile:g}th percentile\n"
-                f"{100 - upper_percentile:g}% above; threshold {upper_threshold:.2f}"
+                f"Curvature {upper_threshold:.2f}"
             ),
-            transform=tail_axis.transAxes,
+            xy=(upper_threshold, 0.73),
+            xycoords=tail_axis.get_xaxis_transform(),
+            xytext=(5, 0),
+            textcoords="offset points",
             ha="left",
             va="top",
             color=UPPER_BOUND_COLOR,
@@ -248,13 +250,6 @@ def generate_curvature_percentile_selection_figure(
         full_axis.set_xlim(
             displayed_thresholds[0] - x_padding,
             displayed_thresholds[-1] + x_padding,
-        )
-        figure.suptitle(
-            (
-                f"{_curvature_label(curvature_type)} percentile bounds "
-                f"({mesh_type.replace('_', ' ')}, principal radius {principal_radius})"
-            ),
-            fontsize=8.0,
         )
 
     filename_stem = "_".join(

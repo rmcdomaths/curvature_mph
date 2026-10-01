@@ -13,7 +13,7 @@ By default they are written to the existing `figures/publication/` directory, ex
 | Appendix | d009 overcounting | `d009_overcounting.py` | `overcounting` |
 | Appendix | Localization failure examples | `component_localization_failure_examples.py` | `localization-failures` |
 | Appendix | Curvature-percentile selection | `curvature_percentile_selection.py` | `curvature-percentiles` |
-| Appendix | Curvature comparison, d000 | `hilbert_count_curvature_comparison.py` → `generate_d000_curvature_type_comparison` | `curvature-comparison` |
+| Appendix | Curvature comparison, full large-dendrite cohort | `hilbert_count_curvature_comparison.py` → `generate_curvature_type_survival_comparison` | `curvature-comparison` |
 | Appendix | Mesh-type comparison, full large-dendrite cohort | `hilbert_count_mesh_comparison.py` | `mesh-comparison` |
 | Appendix | Distance comparison, d000 | `hilbert_count_distance_comparison.py` | `distance-d000` |
 | Appendix | Hilbert-count survival construction, d000 | `hilbert_count_survival_construction.py` | `survival-construction` |
@@ -47,6 +47,12 @@ curvature with a superlevel filtration, principal radius 14, distance range
 of flagged human spine annotations. Comparison recipes retain their explicit
 comparison settings: in particular, the mesh comparison uses radii 14, 14, and
 5 for original, smooth, and smooth-resized meshes.
+
+Reproduce this figure with `python -m figures.ds.reproduce curvature-comparison`.
+The three-column grid uses the same `DSFiles.LARGE_FILE_NUMS` cohort and panel
+order as the mesh comparison, with shared axes and a common legend. The JSON
+sidecar records each dendrite's curves and annotation counts, resolved curvature
+bounds, and source artifacts.
 
 ## Required local inputs
 
