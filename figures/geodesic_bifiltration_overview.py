@@ -1,0 +1,419 @@
+"""Cross-domain paper overview: geodesic bifiltrations and their vectorizations.
+
+Run ``python -m figures.geodesic_bifiltration_overview`` with
+DENDRITIC_SPINE_DATA_DIR set. Scientific computation uses the existing core;
+only selection, composition, and provenance belong to this publication recipe.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+from importlib.metadata import version
+import json
+import os
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.patches import FancyArrowPatch, Rectangle
+import numpy as np
+import multipers as mp
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
+from constants.ds.paths import (
+    DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT,
+    DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT,
+)
+from constants.specifications import (
+    PresetFiltrationSpecifications, PresetVectorizationSpecifications, Routine,
+    TMPHSpecification,
+)
+from plot.bifiltration_panels import plot_projected_bifiltration_slice
+from preprocess.bio_data import TRBC, TDS
+from scripts.ds.curvature_range_from_saved_percentiles import curvature_range_from_saved_percentiles
+from scripts.ds.hilbert_matrix_from_saved_minpres import hilbert_matrix_from_saved_minpres
+from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
+from tda.bifiltration_slices import bifiltration_masks
+from tda.filtrations import TFiltration
+from tda.mph import TMPH
+from tda.vectorizations import TVectorize
+
+RBC_FILE = "000136"
+RBC_CLASS = "0.00_discocyte"
+DENDRITE_FILE = "d009"
+RBC_RADII = (4.0, 10.0, 18.0)
+RBC_CURVATURES = (-30.0, -20.0, -10.0)  # c = 300 k2, sublevel
+# Set three values, or leave None for the paper ROI endpoints and midpoint.
+DS_RADII: tuple[float, float, float] | None = (0.2,0.5,0.8)  # increasing, left to right
+DS_CURVATURES: tuple[float, float, float] | None = (5,25,50)  # decreasing, bottom to top
+# Rows: degrees 0, 1. Columns: landscape levels 1, 2. None = automatic maximum.
+LANDSCAPE_VMAX = ((None, None), (None, None))
+RBC_VIEW = (35.0, -60.0, 0.0)
+DS_VIEW = (18.0, -66.0, -18.0)
+RBC_COLOR = "#ac3c49"
+DS_COLOR = "#127c91"
+FIGURE_SIZE = (7.4, 3.35)
+# Display context only; the paper ROI and its 100 x 100 matrix remain unchanged.
+HILBERT_CONTEXT_DISTANCE_RANGE = (0.15, 0.9)
+HILBERT_CONTEXT_CURVATURE_RANGE = (0.0, 80.0)
+HILBERT_CONTEXT_RESOLUTION = (160, 160)
+COMPUTE = Routine(True, False, False, False)
+
+
+@dataclass
+class OverviewData:
+    """Filtrations and (distance, internal curvature) vectorization arrays."""
+
+    rbc: TFiltration
+    dendrite: TFiltration
+    landscapes: np.ndarray  # (degree 0/1, level, distance, curvature)
+    landscape_radius: np.ndarray
+    landscape_curvature: np.ndarray
+    hilbert: np.ndarray
+    hilbert_radius: np.ndarray
+    hilbert_curvature: np.ndarray  # natural coordinates, decreasing
+    hilbert_context: np.ndarray
+    hilbert_context_radius: np.ndarray
+    hilbert_context_curvature: np.ndarray
+    ds_radii: np.ndarray
+    ds_curvatures: np.ndarray
+    metadata: dict
+
+
+def _input_record(path: Path) -> dict[str, str]:
+    return {"path": str(path.resolve()), "sha256": sha256(path.read_bytes()).hexdigest()}
+
+
+def _component_count(filtration: TFiltration, masks: tuple[np.ndarray, ...]) -> int:
+    """Count active connected components, including isolated vertices."""
+    vertex_mask, edge_mask, _ = masks
+    edges = filtration.filtration.E[edge_mask]
+    n = len(vertex_mask)
+    graph = coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(n, n)).tocsr()
+    selected_graph = graph[vertex_mask][:, vertex_mask]
+    return int(connected_components(selected_graph, directed=False, return_labels=False))
+
+
+def _dendrite_grades(
+    distance_range: tuple[float, float], curvature_range: tuple[float, float],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Resolve three ordered natural-coordinate grades for the display grid."""
+    radii = np.asarray(DS_RADII if DS_RADII is not None else np.linspace(*distance_range, 3), dtype=float)
+    curvatures = np.asarray(DS_CURVATURES if DS_CURVATURES is not None else
+                            np.linspace(curvature_range[1], curvature_range[0], 3), dtype=float)
+    if radii.shape != (3,) or not np.isfinite(radii).all() or np.any(radii < 0) or not np.all(np.diff(radii) > 0):
+        raise ValueError("DS_RADII must contain three finite, nonnegative, strictly increasing values.")
+    if curvatures.shape != (3,) or not np.isfinite(curvatures).all() or not np.all(np.diff(curvatures) < 0):
+        raise ValueError("DS_CURVATURES must contain three finite, strictly decreasing natural curvature values.")
+    return radii, curvatures
+
+
+def _landscape_color_limits(visible_landscapes: np.ndarray) -> np.ndarray:
+    """Resolve positive color maxima in (degree, level) order without changing data."""
+    settings = np.asarray(LANDSCAPE_VMAX, dtype=object)
+    if settings.shape != (2, 2):
+        raise ValueError("LANDSCAPE_VMAX must have two rows (degrees) and two columns (levels).")
+    limits = np.empty((2, 2))
+    for degree, level in np.ndindex(2, 2):
+        requested = settings[degree, level]
+        if requested is None:
+            maximum = float(visible_landscapes[degree, level].max())
+            limits[degree, level] = maximum if maximum > 0 else 1.0
+        else:
+            maximum = float(requested)
+            if not np.isfinite(maximum) or maximum <= 0:
+                raise ValueError("Each LANDSCAPE_VMAX value must be positive and finite, or None.")
+            limits[degree, level] = maximum
+    return limits
+
+
+def prepare_overview(data_dir: str | Path) -> OverviewData:
+    """Compute RBC landscapes and load the paper-configured DS presentation.
+
+    RBC uses the established geodesic k2-sublevel preset and 0.5 x 0.5 floor
+    quantization. The displayed RBC slices use that same quantized filtration.
+    DS uses the unquantized paper filtration. Nine independently counted slices
+    must agree with its saved degree-0 minimal presentation before rendering.
+    """
+    configuration = PAPER_HILBERT_COUNT_CONFIGURATION
+    if (configuration.distance_filtration, configuration.curvature_type,
+            configuration.curvature_filtration) != ("geodesic", "gaussian_prod", "superlevel"):
+        raise ValueError("This overview requires geodesic / Gaussian-product / superlevel DS settings.")
+    data_dir = Path(data_dir).expanduser()
+    rbc_spec = PresetFiltrationSpecifications("geodesic", "k2", "sublevel").get("RBC")
+    rbc_data = TRBC(RBC_FILE, REPOSITORY_ROOT / "data" / RBC_CLASS,
+                   save_dir=None, principal_radius=8, clip_curvature_percentiles=3)
+    print("Computing discocyte bifiltration and landscapes", flush=True)
+    rbc = TFiltration(rbc_data, rbc_spec)
+    rbc.filtration = rbc.filtration.quantize(c_bin_size=0.5, r_bin_size=0.5)
+    # Quantization was already applied, so slices and persistence use one object.
+    rbc_mph = TMPH(rbc, TMPHSpecification([0, 1], quantize=False), COMPUTE)
+    landscape_spec = PresetVectorizationSpecifications("landscapes").get("k2", "geodesic", data_type="RBC")
+    landscape_spec.degrees, landscape_spec.max_levels = [0, 1], [2, 2]
+    vectorization = TVectorize(rbc_mph, landscape_spec, COMPUTE).computed
+    landscapes = np.stack([vectorization[f"landscape_degree_{degree}"] for degree in (0, 1)])
+    # multipers' box sampler uses step (upper - lower) / resolution.
+    landscape_radius = np.linspace(*landscape_spec.distance_range, landscape_spec.resolution[0], endpoint=False)
+    landscape_curvature = np.linspace(*landscape_spec.curvature_range, landscape_spec.resolution[1], endpoint=False)
+
+    print("Computing dendrite bifiltration and loading its Hilbert matrix", flush=True)
+    presentation_dir = minimal_presentation_directory(
+        DS_MINIMAL_PRESENTATIONS_ROOT, configuration.distance_filtration,
+        configuration.curvature_type, configuration.curvature_filtration,
+        configuration.mesh_type, configuration.principal_radius,
+    )
+    dendrite_data = TDS(DENDRITE_FILE, data_dir, presentation_dir,
+                       mesh_type=configuration.mesh_type,
+                       principal_radius=configuration.principal_radius,
+                       load_spine_counts=False)
+    ds_spec = PresetFiltrationSpecifications("geodesic", "gaussian_prod", "superlevel").get("DS")
+    dendrite = TFiltration(dendrite_data, ds_spec)
+    curvature_range, percentile_path = curvature_range_from_saved_percentiles(
+        configuration.mesh_type, configuration.principal_radius, configuration.curvature_type,
+        (configuration.lower_percentile, configuration.upper_percentile), DS_CURVATURE_PERCENTILES_DIR,
+    )
+    def hilbert(resolution: tuple[int, int],
+                distance_range: tuple[float, float] = configuration.distance_range(),
+                natural_curvature_range: tuple[float, float] = curvature_range) -> np.ndarray:
+        return hilbert_matrix_from_saved_minpres(
+            dendrite_data, "geodesic", "gaussian_prod", "superlevel",
+            distance_range, natural_curvature_range, resolution,
+        )
+    matrix = hilbert(configuration.hilbert_resolution)
+    radii = np.linspace(*configuration.distance_range(), configuration.hilbert_resolution[0])
+    curvatures = np.linspace(curvature_range[1], curvature_range[0], configuration.hilbert_resolution[1])
+    for context, roi in ((HILBERT_CONTEXT_DISTANCE_RANGE, configuration.distance_range()),
+                         (HILBERT_CONTEXT_CURVATURE_RANGE, curvature_range)):
+        if not context[0] < roi[0] < roi[1] < context[1]:
+            raise ValueError("Hilbert context bounds must strictly enclose the current paper ROI.")
+    context_matrix = hilbert(HILBERT_CONTEXT_RESOLUTION, HILBERT_CONTEXT_DISTANCE_RANGE,
+                             HILBERT_CONTEXT_CURVATURE_RANGE)
+    context_radii = np.linspace(*HILBERT_CONTEXT_DISTANCE_RANGE, HILBERT_CONTEXT_RESOLUTION[0])
+    context_curvatures = np.linspace(*HILBERT_CONTEXT_CURVATURE_RANGE[::-1], HILBERT_CONTEXT_RESOLUTION[1])
+    ds_radii, ds_curvatures = _dendrite_grades(configuration.distance_range(), curvature_range)
+    # Integrate at the exact selected grades, including nonuniform manual grids.
+    ds_mph = TMPH(dendrite, TMPHSpecification([0], compute_targets="minpres", quantize=False),
+                  Routine(False, False, True, False))
+    slice_matrix = np.asarray(mp.point_measure.integrate_measure(
+        *ds_mph.get_signed_measure(degree=0, invariant="hilbert", grid_strategy="exact"),
+        filtration_grid=[ds_radii, -ds_curvatures],
+    ))
+    slice_records = []
+    for j, curvature in enumerate(ds_curvatures):
+        for i, radius in enumerate(ds_radii):
+            masks = bifiltration_masks(dendrite.filtration, -curvature, radius)
+            count = _component_count(dendrite, masks)
+            if count != slice_matrix[i, j]:
+                raise ValueError(f"Saved DS presentation disagrees with mesh at {(radius, curvature)}: {slice_matrix[i, j]} != {count}")
+            slice_records.append({"radius": float(radius), "curvature": float(curvature),
+                                  "degree_0_hilbert": count,
+                                  "simplex_counts": [int(m.sum()) for m in masks]})
+    metadata = {
+        "figure": "geodesic_bifiltration_overview",
+        "purpose": "Illustrative bifiltrations and their vectorizations; not classification or annotation validation.",
+        "coordinate_order": ["geodesic radius", "internal curvature"],
+        "geodesic_definition": "Shortest paths on mesh edges weighted by Euclidean edge length.",
+        "rbc": {
+            "sample": RBC_FILE, "class": RBC_CLASS, "mesh": _input_record(rbc_data.obj_file),
+            "principal_radius": 8, "clip_curvature_percentiles": 3,
+            "filtration": vars(rbc_spec), "quantization": {"method": "floor", "bin_sizes": [0.5, 0.5], "origins": [0, 0]},
+            "slice_radii": RBC_RADII, "slice_scaled_curvatures": RBC_CURVATURES,
+            "vectorization": vars(landscape_spec), "multipers_level_indices": [0, 1],
+            "display_level_labels": [1, 2], "landscape_sampling": "lower-inclusive, upper-exclusive",
+            "landscape_method": "multipers module approximations of degree-0 and degree-1 minimal presentations",
+            "display_distance_range": [0, 35], "display_scaled_curvature_range": [-40, 10],
+            "view": RBC_VIEW, "smooth_lighting": True,
+            "landscape_array_order": ["degree", "level", "distance", "curvature"],
+        },
+        "dendrite": {
+            "sample": DENDRITE_FILE, "mesh": _input_record(dendrite_data.obj_file),
+            "configuration": asdict(configuration), "clip_curvature_percentiles": 0,
+            "minimal_presentation": _input_record(presentation_dir / f"{DENDRITE_FILE}_minpres.pkl"),
+            "percentile_table": _input_record(percentile_path),
+            "curvature_range": curvature_range, "degree": 0, "quantization": None,
+            "hilbert_sampling": "both endpoints included; increasing r, decreasing natural c",
+            "slice_checks": slice_records, "view": DS_VIEW,
+            "slice_radii": ds_radii.tolist(), "slice_curvatures": ds_curvatures.tolist(),
+            "slice_selection": {"radii": "automatic" if DS_RADII is None else "manual",
+                                "curvatures": "automatic" if DS_CURVATURES is None else "manual"},
+            "hilbert_display_context": {
+                "distance_range": HILBERT_CONTEXT_DISTANCE_RANGE,
+                "curvature_range": HILBERT_CONTEXT_CURVATURE_RANGE,
+                "resolution": HILBERT_CONTEXT_RESOLUTION,
+                "role": "display context only; outlined ROI retains paper bounds",
+            },
+        },
+        "rendering": {"projection": "orthographic", "context": "ghost full mesh behind selected simplices",
+                      "figure_size_inches": FIGURE_SIZE,
+                      "filtration_growth_direction": "bottom left to top right",
+                      "landscape_display": "heatmaps with individual linear color scales"},
+        "recipe": _input_record(Path(__file__)),
+        "mesh_renderer": _input_record(REPOSITORY_ROOT / "plot" / "bifiltration_panels.py"),
+        "software": {name: version(name) for name in ("numpy", "matplotlib", "multipers", "scipy", "trimesh", "libigl")},
+    }
+    return OverviewData(rbc, dendrite, landscapes, landscape_radius, landscape_curvature,
+                        matrix, radii, curvatures, context_matrix, context_radii, context_curvatures,
+                        ds_radii, ds_curvatures, metadata)
+
+
+def _text(fig, x: float, y: float, text: str, **kwargs) -> None:
+    fig.text(x, y, text, transform=fig.transFigure, **kwargs)
+
+
+def _arrow(fig, start: tuple[float, float], end: tuple[float, float], color: str) -> None:
+    fig.add_artist(FancyArrowPatch(start, end, transform=fig.transFigure,
+                                  arrowstyle="-|>", mutation_scale=8, lw=0.9, color=color))
+
+
+def _grid(fig, filtration: TFiltration, radii, curvatures, *, left: float,
+          color: str, view: tuple[float, float, float], superlevel: bool) -> list[dict]:
+    width, height, bottom = 0.262 if superlevel else 0.282, 0.745, 0.09
+    cell_w, cell_h = width / 3, height / 3
+    right = left + width
+    tick_x = right + 0.007 if superlevel else left - 0.012
+    arrow_x = right + 0.039 if superlevel else left - 0.048
+    label_x = right + 0.052 if superlevel else left - 0.06
+    records = []
+    for row, c in enumerate(curvatures):
+        y = bottom + row * cell_h
+        _text(fig, tick_x, y + cell_h / 2, f"{c:.3g}",
+              ha="left" if superlevel else "right", va="center", fontsize=6)
+        for col, r in enumerate(radii):
+            x = left + col * cell_w
+            ax = fig.add_axes((x, y, cell_w, cell_h))
+            masks = bifiltration_masks(filtration.filtration, -c if superlevel else c, r)
+            plot_projected_bifiltration_slice(ax, filtration.filtration, masks, color=color, view=view,
+                                               smooth_lighting=not superlevel)
+            records.append({"radius": float(r), "curvature": float(c),
+                            "simplex_counts": [int(m.sum()) for m in masks]})
+            if row == 0:
+                _text(fig, x + cell_w / 2, bottom + height + 0.017, f"{r:g}", ha="center", fontsize=6)
+    _arrow(fig, (left, 0.887), (left + width, 0.887), color)
+    _text(fig, left + width / 2, 0.898, "geodesic radius $r$", ha="center", fontsize=6.5)
+    _arrow(fig, (arrow_x, bottom), (arrow_x, bottom + height), color)
+    _text(fig, label_x, bottom + height / 2,
+          r"curvature threshold $c$ decreases" if superlevel else r"curvature threshold $c$ increases",
+          rotation=270 if superlevel else 90, ha="center", va="center", fontsize=6.5)
+    return records
+
+
+def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) -> dict[str, Path]:
+    """Save a compact PNG/PDF plus exact arrays and a JSON provenance sidecar."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stem = output_dir / "geodesic-bifiltration-vectorizations"
+    rr = (data.landscape_radius >= 0) & (data.landscape_radius <= 35)
+    cc = (data.landscape_curvature >= -40) & (data.landscape_curvature <= 10)
+    color_limits = _landscape_color_limits(data.landscapes[:, :, rr][:, :, :, cc])
+    with plt.rc_context({"font.family": "DejaVu Sans", "font.size": 6.5,
+                         "axes.linewidth": 0.5, "pdf.fonttype": 42}):
+        fig = plt.figure(figsize=FIGURE_SIZE, facecolor="white")
+        _text(fig, 0.066, 0.963, "a  Discocyte bifiltration", color=RBC_COLOR, weight="bold", fontsize=8)
+        _text(fig, 0.675, 0.963, "d  Dendrite bifiltration", color=DS_COLOR, weight="bold", fontsize=8)
+        data.metadata["rbc"]["slice_records"] = _grid(
+            fig, data.rbc, RBC_RADII, RBC_CURVATURES, left=0.075,
+            color=RBC_COLOR, view=RBC_VIEW, superlevel=False)
+        _grid(fig, data.dendrite, data.ds_radii, data.ds_curvatures, left=0.675,
+              color=DS_COLOR, view=DS_VIEW, superlevel=True)
+        _text(fig, 0.215, 0.045, r"$\kappa_2$ curvature · sublevel", ha="center", fontsize=6)
+        _text(fig, 0.806, 0.045, "Gaussian-product curvature · superlevel", ha="center", fontsize=6)
+
+        _text(fig, 0.506, 0.955, "b  Discocyte landscapes", ha="center", color=RBC_COLOR, weight="bold", fontsize=7.5)
+        _text(fig, 0.506, 0.913, "levels 1–2 · individual color scales", ha="center", fontsize=6)
+        cmap = LinearSegmentedColormap.from_list("rbc_landscape", ["#fff4f0", "#d77b83", "#7c1835"])
+        color_ranges = {}
+        for degree, y in enumerate((0.735, 0.535)):
+            for level, x in enumerate((0.407, 0.548)):
+                ax = fig.add_axes((x, y, 0.088, 0.14))
+                z = data.landscapes[degree, level][np.ix_(rr, cc)]
+                vmax = float(color_limits[degree, level])
+                color_ranges[f"degree_{degree}_level_{level + 1}"] = [0, vmax]
+                im = ax.pcolormesh(data.landscape_radius[rr], data.landscape_curvature[cc], z.T,
+                                   shading="nearest", cmap=cmap, vmin=0, vmax=vmax, rasterized=True)
+                ax.set(xlim=(0, 35), ylim=(-40, 10), xticks=[0, 30], yticks=[-30, 0])
+                ax.set_title(rf"$H_{degree}$ · $\lambda_{level + 1}$", fontsize=6, pad=3)
+                ax.tick_params(labelsize=5, pad=1, length=2)
+                if level != 0:
+                    ax.set_yticklabels([])
+                cax = fig.add_axes((x + 0.093, y, 0.005, 0.14))
+                cb = fig.colorbar(im, cax=cax, ticks=[0, vmax],
+                                  extend="max" if np.any(z > vmax) else "neither")
+                cb.ax.set_yticklabels(["0", f"{vmax:.3g}"])
+                cb.ax.tick_params(labelsize=4.8, pad=1, length=1.5)
+        _text(fig, 0.373, 0.705, "curvature $c$", rotation=90,
+              ha="center", va="center", fontsize=6)
+        _text(fig, 0.5215, 0.477, "radius $r$", ha="center", fontsize=6)
+        data.metadata["rbc"]["landscape_display_color_ranges"] = color_ranges
+        data.metadata["rbc"]["landscape_vmax_requested"] = np.asarray(LANDSCAPE_VMAX, dtype=object).tolist()
+
+        _text(fig, 0.515, 0.435, "c  Dendrite Hilbert matrix", ha="center", color=DS_COLOR, weight="bold", fontsize=7.5)
+        _text(fig, 0.515, 0.392, "degree 0 · number of components", ha="center", fontsize=6)
+        ax = fig.add_axes((0.428, 0.09, 0.175, 0.265))
+        cmap = LinearSegmentedColormap.from_list("ds_hilbert", ["#f2f9fb", "#51aebc", "#064653"])
+        # Transpose (r,c) -> (vertical c,horizontal r); natural c is decreasing.
+        im = ax.pcolormesh(data.hilbert_context_radius, data.hilbert_context_curvature, data.hilbert_context.T,
+                           shading="nearest", cmap=cmap, rasterized=True,
+                           vmin=float(data.hilbert_context.min()), vmax=float(data.hilbert_context.max()))
+        ax.set(xlim=HILBERT_CONTEXT_DISTANCE_RANGE, ylim=HILBERT_CONTEXT_CURVATURE_RANGE[::-1])
+        ax.set_xticks([0.2, 0.5, 0.8])
+        ax.set_yticks([0, 40, 80])
+        ax.tick_params(labelsize=5.5, pad=1, length=2)
+        ax.set_ylabel("curvature $c$", labelpad=1)
+        ax.set_xlabel("radius $r$", labelpad=1)
+        # The paper ROI is independent of manually selected mesh-panel grades.
+        rlo, rhi = data.hilbert_radius[[0, -1]]
+        chi, clo = data.hilbert_curvature[[0, -1]]
+        outline = Rectangle((rlo, clo), rhi - rlo, chi - clo, fill=False,
+                            edgecolor="white", linewidth=0.85, zorder=4)
+        ax.add_patch(outline)
+        ax.text(rlo + 0.018, chi - 3, "ROI", ha="left", va="bottom", fontsize=5.5,
+                color="white", zorder=5)
+        cax = fig.add_axes((0.612, 0.09, 0.008, 0.265))
+        cb = fig.colorbar(im, cax=cax, ticks=[1, 20, 40])
+        cb.ax.tick_params(labelsize=5.5, pad=1, length=2)
+        cb.set_label("components", fontsize=5.5, labelpad=1)
+        png, pdf = stem.with_suffix(".png"), stem.with_suffix(".pdf")
+        fig.savefig(png, dpi=dpi, facecolor="white")
+        fig.savefig(pdf, dpi=dpi, facecolor="white")
+        plt.close(fig)
+    data.metadata["recipe"] = _input_record(Path(__file__))
+    data.metadata["rendering"]["dpi"] = dpi
+    data.metadata["dendrite"]["hilbert_value_range"] = [int(data.hilbert.min()), int(data.hilbert.max())]
+    data.metadata["dendrite"]["hilbert_display_context"]["value_range"] = [int(data.hilbert_context.min()), int(data.hilbert_context.max())]
+    arrays = stem.with_suffix(".npz")
+    np.savez_compressed(arrays, landscapes=data.landscapes, landscape_degrees=np.array([0, 1]),
+                        landscape_radius=data.landscape_radius, landscape_curvature=data.landscape_curvature,
+                        hilbert=data.hilbert, hilbert_radius=data.hilbert_radius,
+                        hilbert_curvature=data.hilbert_curvature,
+                        hilbert_context=data.hilbert_context,
+                        hilbert_context_radius=data.hilbert_context_radius,
+                        hilbert_context_curvature=data.hilbert_context_curvature)
+    metadata_path = stem.with_suffix(".json")
+    metadata_path.write_text(json.dumps(data.metadata, indent=2) + "\n")
+    return {"png_path": png, "pdf_path": pdf, "metadata_path": metadata_path, "arrays_path": arrays}
+
+
+def generate_geodesic_bifiltration_overview(
+    *, data_dir: str | Path, publication_save_dir: str | Path = DS_PUBLICATION_FIGURES_DIR,
+    dpi: int = 600,
+) -> dict[str, Path]:
+    """Prepare and export the cross-domain manuscript overview."""
+    return render_overview(prepare_overview(data_dir), publication_save_dir, dpi)
+
+
+def main() -> None:
+    """Use the existing publication output directory and local DS data setting."""
+    data_dir = os.environ.get("DENDRITIC_SPINE_DATA_DIR")
+    if data_dir is None:
+        raise RuntimeError("Set DENDRITIC_SPINE_DATA_DIR to the local Neuropil-selected directory.")
+    for kind, path in generate_geodesic_bifiltration_overview(data_dir=data_dir).items():
+        print(f"{kind}: {path}")
+
+
+if __name__ == "__main__":
+    main()
