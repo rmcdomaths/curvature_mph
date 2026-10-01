@@ -19,6 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import FancyArrowPatch, Rectangle
+from matplotlib.ticker import MaxNLocator
 import numpy as np
 import multipers as mp
 from scipy.sparse import coo_matrix
@@ -50,7 +51,7 @@ RBC_RADII = (4.0, 10.0, 18.0)
 RBC_CURVATURES = (-30.0, -20.0, -10.0)  # c = 300 k2, sublevel
 # Set three values, or leave None for the paper ROI endpoints and midpoint.
 DS_RADII: tuple[float, float, float] | None = (0.2,0.5,0.8)  # increasing, left to right
-DS_CURVATURES: tuple[float, float, float] | None = (5,25,50)  # decreasing, bottom to top
+DS_CURVATURES: tuple[float, float, float] | None = (50,25,5)  # decreasing, bottom to top
 # Rows: degrees 0, 1. Columns: landscape levels 1, 2. None = automatic maximum.
 LANDSCAPE_VMAX = ((None, None), (None, None))
 RBC_VIEW = (35.0, -60.0, 0.0)
@@ -250,6 +251,7 @@ def prepare_overview(data_dir: str | Path) -> OverviewData:
         },
         "rendering": {"projection": "orthographic", "context": "ghost full mesh behind selected simplices",
                       "figure_size_inches": FIGURE_SIZE,
+                      "vectorization_panel_box_aspect": 1.0,
                       "filtration_growth_direction": "bottom left to top right",
                       "landscape_display": "heatmaps with individual linear color scales"},
         "recipe": _input_record(Path(__file__)),
@@ -303,7 +305,7 @@ def _grid(fig, filtration: TFiltration, radii, curvatures, *, left: float,
 
 
 def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) -> dict[str, Path]:
-    """Save a compact PNG/PDF plus exact arrays and a JSON provenance sidecar."""
+    """Save a compact PNG/PDF and a JSON provenance sidecar."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = output_dir / "geodesic-bifiltration-vectorizations"
@@ -323,46 +325,57 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
         _text(fig, 0.215, 0.045, r"$\kappa_2$ curvature · sublevel", ha="center", fontsize=6)
         _text(fig, 0.806, 0.045, "Gaussian-product curvature · superlevel", ha="center", fontsize=6)
 
-        _text(fig, 0.506, 0.955, "b  Discocyte landscapes", ha="center", color=RBC_COLOR, weight="bold", fontsize=7.5)
-        _text(fig, 0.506, 0.913, "levels 1–2 · individual color scales", ha="center", fontsize=6)
+        _text(fig, 0.506, 0.963, "b  Discocyte landscapes", ha="center", color=RBC_COLOR, weight="bold", fontsize=7.5)
+        # Figure-relative widths and heights differ for physically square axes.
+        landscape_width = 0.075
+        landscape_height = landscape_width * FIGURE_SIZE[0] / FIGURE_SIZE[1]
         cmap = LinearSegmentedColormap.from_list("rbc_landscape", ["#fff4f0", "#d77b83", "#7c1835"])
         color_ranges = {}
-        for degree, y in enumerate((0.735, 0.535)):
-            for level, x in enumerate((0.407, 0.548)):
-                ax = fig.add_axes((x, y, 0.088, 0.14))
+        for degree, y in enumerate((0.75, 0.545)):
+            _text(fig, 0.666, y + landscape_height / 2, f"degree {degree}",
+                  rotation=270, ha="center", va="center", fontsize=6)
+            for level, x in enumerate((0.418, 0.537)):
+                ax = fig.add_axes((x, y, landscape_width, landscape_height))
                 z = data.landscapes[degree, level][np.ix_(rr, cc)]
                 vmax = float(color_limits[degree, level])
                 color_ranges[f"degree_{degree}_level_{level + 1}"] = [0, vmax]
                 im = ax.pcolormesh(data.landscape_radius[rr], data.landscape_curvature[cc], z.T,
                                    shading="nearest", cmap=cmap, vmin=0, vmax=vmax, rasterized=True)
-                ax.set(xlim=(0, 35), ylim=(-40, 10), xticks=[0, 30], yticks=[-30, 0])
-                ax.set_title(rf"$H_{degree}$ · $\lambda_{level + 1}$", fontsize=6, pad=3)
-                ax.tick_params(labelsize=5, pad=1, length=2)
-                if level != 0:
-                    ax.set_yticklabels([])
-                cax = fig.add_axes((x + 0.093, y, 0.005, 0.14))
+                ax.set(xlim=(0, 35), ylim=(-40, 10), xticks=[0, 15, 30], yticks=[-40, -20, 0])
+                if degree == 0:
+                    ax.set_title(f"level {level + 1}", fontsize=6, pad=1)
+                else:
+                    ax.set_xlabel("radius $r$", fontsize=6, labelpad=1)
+                ax.tick_params(labelsize=5, pad=2, length=2, width=0.5, direction="out",
+                               labelbottom=degree == 1, labelleft=level == 0)
+                if level == 0:
+                    ax.set_ylabel("curvature $c$", fontsize=6, labelpad=1)
+                cax = fig.add_axes((x + landscape_width + 0.005, y, 0.005, landscape_height))
                 cb = fig.colorbar(im, cax=cax, ticks=[0, vmax],
                                   extend="max" if np.any(z > vmax) else "neither")
                 cb.ax.set_yticklabels(["0", f"{vmax:.3g}"])
-                cb.ax.tick_params(labelsize=4.8, pad=1, length=1.5)
-        _text(fig, 0.373, 0.705, "curvature $c$", rotation=90,
-              ha="center", va="center", fontsize=6)
-        _text(fig, 0.5215, 0.477, "radius $r$", ha="center", fontsize=6)
+                cb.ax.tick_params(labelsize=5, pad=2, length=2, width=0.5, direction="out")
+                cb.set_label(rf"$\lambda_{{{level + 1}}}^{{{degree}}}$", fontsize=6,
+                             rotation=0, ha="center", va="center")
+                cb.ax.yaxis.set_label_coords(3.5, 0.5)
         data.metadata["rbc"]["landscape_display_color_ranges"] = color_ranges
         data.metadata["rbc"]["landscape_vmax_requested"] = np.asarray(LANDSCAPE_VMAX, dtype=object).tolist()
 
-        _text(fig, 0.515, 0.435, "c  Dendrite Hilbert matrix", ha="center", color=DS_COLOR, weight="bold", fontsize=7.5)
-        _text(fig, 0.515, 0.392, "degree 0 · number of components", ha="center", fontsize=6)
-        ax = fig.add_axes((0.428, 0.09, 0.175, 0.265))
+        _text(fig, 0.515, 0.415, "c  Dendrite Hilbert matrix", ha="center", color=DS_COLOR, weight="bold", fontsize=7.5)
+        hilbert_bottom = 0.125
+        hilbert_height = 0.265
+        hilbert_width = hilbert_height * FIGURE_SIZE[1] / FIGURE_SIZE[0]
+        hilbert_left = 0.5155 - hilbert_width / 2
+        ax = fig.add_axes((hilbert_left, hilbert_bottom, hilbert_width, hilbert_height))
         cmap = LinearSegmentedColormap.from_list("ds_hilbert", ["#f2f9fb", "#51aebc", "#064653"])
         # Transpose (r,c) -> (vertical c,horizontal r); natural c is decreasing.
         im = ax.pcolormesh(data.hilbert_context_radius, data.hilbert_context_curvature, data.hilbert_context.T,
                            shading="nearest", cmap=cmap, rasterized=True,
                            vmin=float(data.hilbert_context.min()), vmax=float(data.hilbert_context.max()))
         ax.set(xlim=HILBERT_CONTEXT_DISTANCE_RANGE, ylim=HILBERT_CONTEXT_CURVATURE_RANGE[::-1])
-        ax.set_xticks([0.2, 0.5, 0.8])
-        ax.set_yticks([0, 40, 80])
-        ax.tick_params(labelsize=5.5, pad=1, length=2)
+        ax.set_xticks([0.2, 0.4, 0.6, 0.8])
+        ax.set_yticks([0, 20, 40, 60, 80])
+        ax.tick_params(labelsize=5.5, pad=2, length=2, width=0.5, direction="out")
         ax.set_ylabel("curvature $c$", labelpad=1)
         ax.set_xlabel("radius $r$", labelpad=1)
         # The paper ROI is independent of manually selected mesh-panel grades.
@@ -373,10 +386,12 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
         ax.add_patch(outline)
         ax.text(rlo + 0.018, chi - 3, "ROI", ha="left", va="bottom", fontsize=5.5,
                 color="white", zorder=5)
-        cax = fig.add_axes((0.612, 0.09, 0.008, 0.265))
-        cb = fig.colorbar(im, cax=cax, ticks=[1, 20, 40])
-        cb.ax.tick_params(labelsize=5.5, pad=1, length=2)
-        cb.set_label("components", fontsize=5.5, labelpad=1)
+        cax = fig.add_axes((hilbert_left + hilbert_width + 0.009, hilbert_bottom, 0.008, hilbert_height))
+        cb = fig.colorbar(im, cax=cax)
+        cb.locator = MaxNLocator(nbins=5, steps=[1, 2, 5, 10], integer=True)
+        cb.update_ticks()
+        cb.ax.tick_params(labelsize=5.5, pad=2, length=2, width=0.5, direction="out")
+        cb.set_label("components", fontsize=5.5, rotation=270, labelpad=7)
         png, pdf = stem.with_suffix(".png"), stem.with_suffix(".pdf")
         fig.savefig(png, dpi=dpi, facecolor="white")
         fig.savefig(pdf, dpi=dpi, facecolor="white")
@@ -385,17 +400,9 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
     data.metadata["rendering"]["dpi"] = dpi
     data.metadata["dendrite"]["hilbert_value_range"] = [int(data.hilbert.min()), int(data.hilbert.max())]
     data.metadata["dendrite"]["hilbert_display_context"]["value_range"] = [int(data.hilbert_context.min()), int(data.hilbert_context.max())]
-    arrays = stem.with_suffix(".npz")
-    np.savez_compressed(arrays, landscapes=data.landscapes, landscape_degrees=np.array([0, 1]),
-                        landscape_radius=data.landscape_radius, landscape_curvature=data.landscape_curvature,
-                        hilbert=data.hilbert, hilbert_radius=data.hilbert_radius,
-                        hilbert_curvature=data.hilbert_curvature,
-                        hilbert_context=data.hilbert_context,
-                        hilbert_context_radius=data.hilbert_context_radius,
-                        hilbert_context_curvature=data.hilbert_context_curvature)
     metadata_path = stem.with_suffix(".json")
     metadata_path.write_text(json.dumps(data.metadata, indent=2) + "\n")
-    return {"png_path": png, "pdf_path": pdf, "metadata_path": metadata_path, "arrays_path": arrays}
+    return {"png_path": png, "pdf_path": pdf, "metadata_path": metadata_path}
 
 
 def generate_geodesic_bifiltration_overview(
