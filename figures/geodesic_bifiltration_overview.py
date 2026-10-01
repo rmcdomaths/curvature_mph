@@ -35,7 +35,7 @@ from constants.specifications import (
     PresetFiltrationSpecifications, PresetVectorizationSpecifications, Routine,
     TMPHSpecification,
 )
-from plot.bifiltration_panels import plot_projected_bifiltration_slice
+from figures.bifiltration_panels import plot_projected_bifiltration_slice
 from preprocess.bio_data import TRBC, TDS
 from scripts.ds.curvature_range_from_saved_percentiles import curvature_range_from_saved_percentiles
 from scripts.ds.hilbert_matrix_from_saved_minpres import hilbert_matrix_from_saved_minpres
@@ -352,7 +352,10 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
                 z = data.landscapes[degree, level][np.ix_(rr, cc)]
                 vmax = float(color_limits[degree, level])
                 color_ranges[f"degree_{degree}_level_{level + 1}"] = [0, vmax]
-                im = ax.pcolormesh(data.landscape_radius[rr], data.landscape_curvature[cc], z.T,
+                # Keep neighboring sample centers so their cells cover the view
+                # boundary; cropping centers first can leave an unpainted strip.
+                im = ax.pcolormesh(data.landscape_radius, data.landscape_curvature,
+                                   data.landscapes[degree, level].T,
                                    shading="nearest", cmap=cmap, vmin=0, vmax=vmax, rasterized=True)
                 ax.set(xlim=(0, 35), ylim=(-40, 10), xticks=[0, 15, 30], yticks=[-40, -20, 0])
                 if degree == 0:
