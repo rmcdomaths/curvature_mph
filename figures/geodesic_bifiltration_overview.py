@@ -66,7 +66,7 @@ HILBERT_CONTEXT_DISTANCE_RANGE = (0.15, 0.9)
 HILBERT_CONTEXT_CURVATURE_RANGE = (0.0, 80.0)
 HILBERT_CONTEXT_RESOLUTION = (160, 160)
 # Rows: degrees 0, 1. Columns: landscape levels 1, 2. None = automatic maximum.
-LANDSCAPE_VMAX = ((None, None), (None, None))
+LANDSCAPE_VMAX = ((24, 5), (5, 5))
 RBC_VIEW = (45.0, -60.0, 0.0)
 DS_VIEW = (18.0, -66.0, -18.0)
 RBC_COLOR = "#ac3c49"
@@ -76,7 +76,9 @@ DS_COLOR = "#127c91"
 # Set edge_width=0 for the presentation-style faceted surface without outlines.
 RBC_MESH_STYLE = BifiltrationMeshStyle(
     edge_width=0.10, edge_color="#652831", vertex_size=0.0,
-    vertex_color="#421c22", ambient=0.58, diffuse=0.42,
+    vertex_color="#421c22", ambient=0.42, diffuse=0.58,
+    # Camera-space (right, up, toward viewer): oblique upper-left lighting.
+    light_direction=(-0.65, 0.45, 0.60),
 )
 DS_MESH_STYLE = BifiltrationMeshStyle(
     edge_width=0.08, edge_color="#075461", vertex_size=0.0,
