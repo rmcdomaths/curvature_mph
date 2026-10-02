@@ -27,6 +27,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
+from constants.bifiltration_types import SimplicialBifiltration
 from constants.functions import get_box
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT,
@@ -48,26 +49,29 @@ from tda.vectorizations import TVectorize
 
 RBC_FILE = "000136"
 RBC_CLASS = "0.00_discocyte"
+# Floor quantization, anchored at zero, shared by RBC slices and landscapes.
+# Curvature bins are in the internal superlevel coordinate -c = -300 k2;
+# radius bins are in mesh-coordinate units. Both widths must be positive.
+RBC_CURVATURE_BIN_SIZE = 0.5
+RBC_RADIUS_BIN_SIZE = 0.5
+RBC_RADII = (3, 6, 12)
+RBC_CURVATURES = (5, 1, -4)  # c = 300 k2, superlevel; bottom to top
+RBC_VIEW = (50.0, -60.0, 0.0)
+RBC_LANDSCAPE_RADIUS_RANGE = (0.0, 40.0)
+RBC_LANDSCAPE_CURVATURE_RANGE = (15.0, -15.0)  # natural c = 300 k2
+LANDSCAPE_VMAX = ((25, 5), (5, 5))
+
 DENDRITE_FILE = "d009"
 # Manual mesh-panel grades: radius increases left to right; natural curvature
 # decreases bottom to top. RBC curvature uses c = 300 k2.
-RBC_RADII = (3, 6, 12)
-RBC_CURVATURES = (5, 1, -3)  # c = 300 k2, superlevel; bottom to top
 # Set three values, or leave None for the paper ROI endpoints and midpoint.
 DS_RADII: tuple[float, float, float] | None = (0.2,0.5,0.8)  # increasing, left to right
 DS_CURVATURES: tuple[float, float, float] | None = (50,25,5)  # decreasing, bottom to top
-# Vectorization ranges: radius (minimum, maximum), curvature (maximum, minimum).
-# These RBC bounds control both landscape computation and the displayed axes.
-RBC_LANDSCAPE_RADIUS_RANGE = (0.0, 35.0)
-RBC_LANDSCAPE_CURVATURE_RANGE = (15.0, -15.0)  # natural c = 300 k2
-# Dendrite display context; curvature bounds here use (minimum, maximum).
 # Must enclose the paper ROI, which retains its configured scientific bounds.
 HILBERT_CONTEXT_DISTANCE_RANGE = (0.15, 0.9)
 HILBERT_CONTEXT_CURVATURE_RANGE = (0.0, 80.0)
 HILBERT_CONTEXT_RESOLUTION = (160, 160)
 # Rows: degrees 0, 1. Columns: landscape levels 1, 2. None = automatic maximum.
-LANDSCAPE_VMAX = ((24, 5), (5, 5))
-RBC_VIEW = (45.0, -60.0, 0.0)
 DS_VIEW = (18.0, -66.0, -18.0)
 RBC_COLOR = "#ac3c49"
 DS_COLOR = "#127c91"
@@ -176,11 +180,21 @@ def _rbc_landscape_specification() -> TLandscapeSpecification:
     return spec
 
 
+def _quantize_rbc_filtration(filtration: SimplicialBifiltration) -> SimplicialBifiltration:
+    """Coarsen RBC grades using the manually selected positive bin widths."""
+    for name, width in (("RBC_CURVATURE_BIN_SIZE", RBC_CURVATURE_BIN_SIZE),
+                        ("RBC_RADIUS_BIN_SIZE", RBC_RADIUS_BIN_SIZE)):
+        if not np.isfinite(width) or width <= 0:
+            raise ValueError(f"{name} must be positive and finite.")
+    return filtration.quantize(c_bin_size=RBC_CURVATURE_BIN_SIZE,
+                               r_bin_size=RBC_RADIUS_BIN_SIZE)
+
+
 def prepare_overview(data_dir: str | Path) -> OverviewData:
     """Compute RBC landscapes and load the paper-configured DS presentation.
 
-    RBC uses geodesic k2 superlevels and 0.5 x 0.5 floor
-    quantization. The displayed RBC slices use that same quantized filtration.
+    RBC uses geodesic k2 superlevels and configurable floor quantization.
+    The displayed RBC slices use that same quantized filtration.
     DS uses the unquantized paper filtration. Nine independently counted slices
     must agree with its saved degree-0 minimal presentation before rendering.
     """
@@ -194,7 +208,7 @@ def prepare_overview(data_dir: str | Path) -> OverviewData:
                    save_dir=None, principal_radius=8, clip_curvature_percentiles=3)
     print("Computing discocyte bifiltration and landscapes", flush=True)
     rbc = TFiltration(rbc_data, rbc_spec)
-    rbc.filtration = rbc.filtration.quantize(c_bin_size=0.5, r_bin_size=0.5)
+    rbc.filtration = _quantize_rbc_filtration(rbc.filtration)
     # Quantization was already applied, so slices and persistence use one object.
     rbc_mph = TMPH(rbc, TMPHSpecification([0, 1], quantize=False), COMPUTE)
     landscape_spec = _rbc_landscape_specification()
@@ -268,7 +282,11 @@ def prepare_overview(data_dir: str | Path) -> OverviewData:
         "rbc": {
             "sample": RBC_FILE, "class": RBC_CLASS, "mesh": _input_record(rbc_data.obj_file),
             "principal_radius": 8, "clip_curvature_percentiles": 3,
-            "filtration": vars(rbc_spec), "quantization": {"method": "floor", "bin_sizes": [0.5, 0.5], "origins": [0, 0]},
+            "filtration": vars(rbc_spec), "quantization": {
+                "method": "floor", "bin_sizes": [RBC_CURVATURE_BIN_SIZE, RBC_RADIUS_BIN_SIZE],
+                "coordinate_order": ["internal curvature (-300 k2)", "geodesic radius"],
+                "origins": [0, 0],
+            },
             "slice_radii": RBC_RADII, "slice_scaled_curvatures": RBC_CURVATURES,
             "vectorization": vars(landscape_spec), "multipers_level_indices": [0, 1],
             "display_level_labels": [1, 2], "landscape_sampling": "lower-inclusive, upper-exclusive",
@@ -399,7 +417,7 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
         cmap = LinearSegmentedColormap.from_list("rbc_landscape", ["#fff4f0", "#d77b83", "#7c1835"])
         color_ranges = {}
         for degree, y in enumerate((0.730, 0.525)):
-            _text(fig, 0.655, y + landscape_height / 2, f"degree {degree}",
+            _text(fig, 0.649, y + landscape_height / 2, f"degree {degree}",
                   rotation=270, ha="center", va="center", fontsize=6)
             for level, x in enumerate((0.421, 0.535)):
                 ax = fig.add_axes((x, y, landscape_width, landscape_height))
@@ -427,14 +445,15 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
                              rotation=0, ha="center", va="center")
                 cb.ax.yaxis.set_label_coords(3.5, 0.5)
         _text(fig, 0.5155, 0.466, "radius $r$", ha="center", fontsize=6)
-        _text(fig, 0.389, 0.710, "curvature $c$", rotation=90,
+        _text(fig, 0.389, 0.710, "curvature threshold $c$", rotation=90,
               ha="center", va="center", fontsize=6)
         data.metadata["rbc"]["landscape_display_color_ranges"] = color_ranges
         data.metadata["rbc"]["landscape_vmax_requested"] = np.asarray(LANDSCAPE_VMAX, dtype=object).tolist()
 
         _panel_title(fig, 0.512, 0.408, "c", "Dendrite Hilbert matrix", DS_COLOR)
         hilbert_bottom = 0.100
-        hilbert_height = 0.265
+        # Grow upward into the title gap, retaining the bottom and square aspect.
+        hilbert_height = 0.265 * 1.05
         hilbert_width = hilbert_height * FIGURE_SIZE[1] / FIGURE_SIZE[0]
         hilbert_left = 0.512 - hilbert_width / 2
         ax = fig.add_axes((hilbert_left, hilbert_bottom, hilbert_width, hilbert_height))
