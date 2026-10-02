@@ -27,15 +27,16 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
+from constants.functions import get_box
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT,
 )
 from constants.specifications import (
     PresetFiltrationSpecifications, PresetVectorizationSpecifications, Routine,
-    TMPHSpecification,
+    TMPHSpecification, TLandscapeSpecification,
 )
-from figures.bifiltration_panels import plot_projected_bifiltration_slice
+from figures.bifiltration_panels import BifiltrationMeshStyle, plot_projected_bifiltration_slice
 from preprocess.bio_data import TRBC, TDS
 from scripts.ds.curvature_range_from_saved_percentiles import curvature_range_from_saved_percentiles
 from scripts.ds.hilbert_matrix_from_saved_minpres import hilbert_matrix_from_saved_minpres
@@ -48,34 +49,56 @@ from tda.vectorizations import TVectorize
 RBC_FILE = "000136"
 RBC_CLASS = "0.00_discocyte"
 DENDRITE_FILE = "d009"
-RBC_RADII = (4.0, 10.0, 18.0)
-RBC_CURVATURES = (-30.0, -20.0, -10.0)  # c = 300 k2, sublevel
+# Manual mesh-panel grades: radius increases left to right; natural curvature
+# decreases bottom to top. RBC curvature uses c = 300 k2.
+RBC_RADII = (3, 6, 12)
+RBC_CURVATURES = (5, 1, -3)  # c = 300 k2, superlevel; bottom to top
 # Set three values, or leave None for the paper ROI endpoints and midpoint.
 DS_RADII: tuple[float, float, float] | None = (0.2,0.5,0.8)  # increasing, left to right
 DS_CURVATURES: tuple[float, float, float] | None = (50,25,5)  # decreasing, bottom to top
-# Rows: degrees 0, 1. Columns: landscape levels 1, 2. None = automatic maximum.
-LANDSCAPE_VMAX = ((None, None), (None, None))
-RBC_VIEW = (35.0, -60.0, 0.0)
-DS_VIEW = (18.0, -66.0, -18.0)
-RBC_COLOR = "#ac3c49"
-DS_COLOR = "#127c91"
-FIGURE_SIZE = (7.4, 3.35)
-# Display context only; the paper ROI and its 100 x 100 matrix remain unchanged.
+# Vectorization ranges: radius (minimum, maximum), curvature (maximum, minimum).
+# These RBC bounds control both landscape computation and the displayed axes.
+RBC_LANDSCAPE_RADIUS_RANGE = (0.0, 35.0)
+RBC_LANDSCAPE_CURVATURE_RANGE = (15.0, -15.0)  # natural c = 300 k2
+# Dendrite display context; curvature bounds here use (minimum, maximum).
+# Must enclose the paper ROI, which retains its configured scientific bounds.
 HILBERT_CONTEXT_DISTANCE_RANGE = (0.15, 0.9)
 HILBERT_CONTEXT_CURVATURE_RANGE = (0.0, 80.0)
 HILBERT_CONTEXT_RESOLUTION = (160, 160)
+# Rows: degrees 0, 1. Columns: landscape levels 1, 2. None = automatic maximum.
+LANDSCAPE_VMAX = ((None, None), (None, None))
+RBC_VIEW = (45.0, -60.0, 0.0)
+DS_VIEW = (18.0, -66.0, -18.0)
+RBC_COLOR = "#ac3c49"
+DS_COLOR = "#127c91"
+# Display settings only. Widths are in points; vertex_size is in points squared.
+# Set vertex_size=0 for no points, or e.g. 0.4 to show selected vertices.
+# Set edge_width=0 for the presentation-style faceted surface without outlines.
+RBC_MESH_STYLE = BifiltrationMeshStyle(
+    edge_width=0.10, edge_color="#652831", vertex_size=0.0,
+    vertex_color="#421c22", ambient=0.58, diffuse=0.42,
+)
+DS_MESH_STYLE = BifiltrationMeshStyle(
+    edge_width=0.08, edge_color="#075461", vertex_size=0.0,
+    vertex_color="#04343d", ambient=0.58, diffuse=0.42,
+)
+FIGURE_SIZE = (7.4, 3.35)
 COMPUTE = Routine(True, False, False, False)
 
 
 @dataclass
 class OverviewData:
-    """Filtrations and (distance, internal curvature) vectorization arrays."""
+    """Vectorization arrays in (distance, internal curvature) order.
+
+    Curvature coordinate arrays expose natural thresholds, decreasing for
+    superlevels; array entries retain their internal-coordinate sampling order.
+    """
 
     rbc: TFiltration
     dendrite: TFiltration
     landscapes: np.ndarray  # (degree 0/1, level, distance, curvature)
     landscape_radius: np.ndarray
-    landscape_curvature: np.ndarray
+    landscape_curvature: np.ndarray  # natural scaled k2, decreasing
     hilbert: np.ndarray
     hilbert_radius: np.ndarray
     hilbert_curvature: np.ndarray  # natural coordinates, decreasing
@@ -134,10 +157,27 @@ def _landscape_color_limits(visible_landscapes: np.ndarray) -> np.ndarray:
     return limits
 
 
+def _rbc_landscape_specification() -> TLandscapeSpecification:
+    """Convert decreasing natural curvature bounds to the vectorizer's bounds."""
+    radius = np.asarray(RBC_LANDSCAPE_RADIUS_RANGE, dtype=float)
+    curvature = np.asarray(RBC_LANDSCAPE_CURVATURE_RANGE, dtype=float)
+    if (radius.shape != (2,) or not np.isfinite(radius).all()
+            or not 0 <= radius[0] < radius[1]):
+        raise ValueError("RBC_LANDSCAPE_RADIUS_RANGE must contain two finite, increasing, nonnegative values.")
+    if (curvature.shape != (2,) or not np.isfinite(curvature).all()
+            or not curvature[0] > curvature[1]):
+        raise ValueError("RBC_LANDSCAPE_CURVATURE_RANGE must contain two finite, decreasing natural curvature values.")
+    spec = PresetVectorizationSpecifications("landscapes").get("k2", "geodesic", data_type="RBC")
+    spec.degrees, spec.max_levels = [0, 1], [2, 2]
+    spec.distance_range = tuple(radius.tolist())
+    spec.curvature_range = tuple(curvature[::-1].tolist())
+    return spec
+
+
 def prepare_overview(data_dir: str | Path) -> OverviewData:
     """Compute RBC landscapes and load the paper-configured DS presentation.
 
-    RBC uses the established geodesic k2-sublevel preset and 0.5 x 0.5 floor
+    RBC uses geodesic k2 superlevels and 0.5 x 0.5 floor
     quantization. The displayed RBC slices use that same quantized filtration.
     DS uses the unquantized paper filtration. Nine independently counted slices
     must agree with its saved degree-0 minimal presentation before rendering.
@@ -147,7 +187,7 @@ def prepare_overview(data_dir: str | Path) -> OverviewData:
             configuration.curvature_filtration) != ("geodesic", "gaussian_prod", "superlevel"):
         raise ValueError("This overview requires geodesic / Gaussian-product / superlevel DS settings.")
     data_dir = Path(data_dir).expanduser()
-    rbc_spec = PresetFiltrationSpecifications("geodesic", "k2", "sublevel").get("RBC")
+    rbc_spec = PresetFiltrationSpecifications("geodesic", "k2", "superlevel").get("RBC")
     rbc_data = TRBC(RBC_FILE, REPOSITORY_ROOT / "data" / RBC_CLASS,
                    save_dir=None, principal_radius=8, clip_curvature_percentiles=3)
     print("Computing discocyte bifiltration and landscapes", flush=True)
@@ -155,13 +195,16 @@ def prepare_overview(data_dir: str | Path) -> OverviewData:
     rbc.filtration = rbc.filtration.quantize(c_bin_size=0.5, r_bin_size=0.5)
     # Quantization was already applied, so slices and persistence use one object.
     rbc_mph = TMPH(rbc, TMPHSpecification([0, 1], quantize=False), COMPUTE)
-    landscape_spec = PresetVectorizationSpecifications("landscapes").get("k2", "geodesic", data_type="RBC")
-    landscape_spec.degrees, landscape_spec.max_levels = [0, 1], [2, 2]
+    landscape_spec = _rbc_landscape_specification()
     vectorization = TVectorize(rbc_mph, landscape_spec, COMPUTE).computed
     landscapes = np.stack([vectorization[f"landscape_degree_{degree}"] for degree in (0, 1)])
     # multipers' box sampler uses step (upper - lower) / resolution.
     landscape_radius = np.linspace(*landscape_spec.distance_range, landscape_spec.resolution[0], endpoint=False)
-    landscape_curvature = np.linspace(*landscape_spec.curvature_range, landscape_spec.resolution[1], endpoint=False)
+    landscape_box = get_box(landscape_spec.distance_range, landscape_spec.curvature_range,
+                            rbc_spec.curvature_filtration)
+    # The vectorizer negates natural curvature bounds for superlevel sampling.
+    # Expose natural c = 300 k2 without reversing the associated array entries.
+    landscape_curvature = -np.linspace(*landscape_box[:, 1], landscape_spec.resolution[1], endpoint=False)
 
     print("Computing dendrite bifiltration and loading its Hilbert matrix", flush=True)
     presentation_dir = minimal_presentation_directory(
@@ -227,9 +270,12 @@ def prepare_overview(data_dir: str | Path) -> OverviewData:
             "slice_radii": RBC_RADII, "slice_scaled_curvatures": RBC_CURVATURES,
             "vectorization": vars(landscape_spec), "multipers_level_indices": [0, 1],
             "display_level_labels": [1, 2], "landscape_sampling": "lower-inclusive, upper-exclusive",
+            "landscape_internal_box": landscape_box.tolist(),
+            "landscape_curvature_coordinates": "natural c = 300 k2; decreasing; upper-inclusive, lower-exclusive",
             "landscape_method": "multipers module approximations of degree-0 and degree-1 minimal presentations",
-            "display_distance_range": [0, 35], "display_scaled_curvature_range": [-40, 10],
-            "view": RBC_VIEW, "smooth_lighting": True,
+            "display_distance_range": RBC_LANDSCAPE_RADIUS_RANGE,
+            "display_scaled_curvature_range": RBC_LANDSCAPE_CURVATURE_RANGE[::-1],
+            "view": RBC_VIEW, "smooth_lighting": False,
             "landscape_array_order": ["degree", "level", "distance", "curvature"],
         },
         "dendrite": {
@@ -256,7 +302,7 @@ def prepare_overview(data_dir: str | Path) -> OverviewData:
                       "filtration_growth_direction": "bottom left to top right",
                       "landscape_display": "heatmaps with individual linear color scales"},
         "recipe": _input_record(Path(__file__)),
-        "mesh_renderer": _input_record(REPOSITORY_ROOT / "plot" / "bifiltration_panels.py"),
+        "mesh_renderer": _input_record(REPOSITORY_ROOT / "figures" / "bifiltration_panels.py"),
         "software": {name: version(name) for name in ("numpy", "matplotlib", "multipers", "scipy", "trimesh", "libigl")},
     }
     return OverviewData(rbc, dendrite, landscapes, landscape_radius, landscape_curvature,
@@ -286,34 +332,38 @@ def _panel_title(fig, x: float, y: float, letter: str, title: str, color: str) -
 
 
 def _grid(fig, filtration: TFiltration, radii, curvatures, *, left: float,
-          color: str, view: tuple[float, float, float], superlevel: bool) -> list[dict]:
-    width, height, bottom = 0.250 if superlevel else 0.282, 0.745, 0.09
+          color: str, view: tuple[float, float, float], superlevel: bool,
+          right_axis: bool | None = None) -> list[dict]:
+    """Draw natural-coordinate slices; axis placement is independent of direction."""
+    if right_axis is None:
+        right_axis = superlevel
+    width, height, bottom = 0.250 if right_axis else 0.282, 0.745, 0.09
     cell_w, cell_h = width / 3, height / 3
     right = left + width
-    tick_x = right + 0.007 if superlevel else left - 0.009
-    arrow_x = tick_x + 0.015 if superlevel else tick_x - 0.015
-    label_x = arrow_x + 0.011 if superlevel else arrow_x - 0.011
+    tick_x = right + 0.007 if right_axis else left - 0.009
+    arrow_x = tick_x + 0.015 if right_axis else tick_x - 0.015
+    label_x = arrow_x + 0.011 if right_axis else arrow_x - 0.011
     records = []
     for row, c in enumerate(curvatures):
         y = bottom + row * cell_h
         _text(fig, tick_x, y + cell_h / 2, f"$c={c:.3g}$",
-              rotation=270 if superlevel else 90, ha="center", va="center", fontsize=6)
+              rotation=270 if right_axis else 90, ha="center", va="center", fontsize=6)
         for col, r in enumerate(radii):
             x = left + col * cell_w
             ax = fig.add_axes((x, y, cell_w, cell_h))
             masks = bifiltration_masks(filtration.filtration, -c if superlevel else c, r)
             plot_projected_bifiltration_slice(ax, filtration.filtration, masks, color=color, view=view,
-                                               smooth_lighting=not superlevel)
+                                             style=DS_MESH_STYLE if right_axis else RBC_MESH_STYLE)
             records.append({"radius": float(r), "curvature": float(c),
                             "simplex_counts": [int(m.sum()) for m in masks]})
             if row == 0:
                 _text(fig, x + cell_w / 2, bottom + height + 0.017, f"$r={r:g}$", ha="center", fontsize=6)
     _arrow(fig, (left, 0.887), (left + width, 0.887), color)
-    _text(fig, left + width / 2, 0.898, "geodesic radius", ha="center", fontsize=6)
+    _text(fig, left + width / 2, 0.898, "geodesic radius r increases", ha="center", fontsize=6)
     _arrow(fig, (arrow_x, bottom), (arrow_x, bottom + height), color)
     _text(fig, label_x, bottom + height / 2,
-          "curvature threshold · " + ("$c$ decreases" if superlevel else "$c$ increases"),
-          rotation=270 if superlevel else 90, ha="center", va="center", fontsize=6)
+          "curvature threshold " + ("$c$ decreases" if superlevel else "$c$ increases"),
+          rotation=270 if right_axis else 90, ha="center", va="center", fontsize=6)
     return records
 
 
@@ -322,8 +372,10 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = output_dir / "geodesic-bifiltration-vectorizations"
-    rr = (data.landscape_radius >= 0) & (data.landscape_radius <= 35)
-    cc = (data.landscape_curvature >= -40) & (data.landscape_curvature <= 10)
+    rlo, rhi = RBC_LANDSCAPE_RADIUS_RANGE
+    chi, clo = RBC_LANDSCAPE_CURVATURE_RANGE
+    rr = (data.landscape_radius >= rlo) & (data.landscape_radius <= rhi)
+    cc = (data.landscape_curvature >= clo) & (data.landscape_curvature <= chi)
     color_limits = _landscape_color_limits(data.landscapes[:, :, rr][:, :, :, cc])
     with plt.rc_context({"font.family": "DejaVu Sans", "font.size": 6.5,
                          "axes.linewidth": 0.5, "pdf.fonttype": 42}):
@@ -332,10 +384,10 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
         _panel_title(fig, 0.675 + 0.250 / 2, 0.950, "d", "Dendrite bifiltration", DS_COLOR)
         data.metadata["rbc"]["slice_records"] = _grid(
             fig, data.rbc, RBC_RADII, RBC_CURVATURES, left=0.075,
-            color=RBC_COLOR, view=RBC_VIEW, superlevel=False)
+            color=RBC_COLOR, view=RBC_VIEW, superlevel=True, right_axis=False)
         _grid(fig, data.dendrite, data.ds_radii, data.ds_curvatures, left=0.675,
               color=DS_COLOR, view=DS_VIEW, superlevel=True)
-        _text(fig, 0.215, 0.045, r"$\kappa_2$ curvature · sublevel", ha="center", fontsize=6)
+        _text(fig, 0.215, 0.045, r"$\kappa_2$ curvature · superlevel", ha="center", fontsize=6)
         _text(fig, 0.800, 0.045, "Gaussian-product curvature · superlevel", ha="center", fontsize=6)
 
         _panel_title(fig, (0.421 + 0.535 + 0.075) / 2, 0.950, "b", "Discocyte landscapes", RBC_COLOR)
@@ -357,7 +409,9 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
                 im = ax.pcolormesh(data.landscape_radius, data.landscape_curvature,
                                    data.landscapes[degree, level].T,
                                    shading="nearest", cmap=cmap, vmin=0, vmax=vmax, rasterized=True)
-                ax.set(xlim=(0, 35), ylim=(-40, 10), xticks=[0, 15, 30], yticks=[-40, -20, 0])
+                ax.set(xlim=(rlo, rhi), ylim=(chi, clo))
+                ax.xaxis.set_major_locator(MaxNLocator(nbins=3))
+                ax.yaxis.set_major_locator(MaxNLocator(nbins=3))
                 if degree == 0:
                     ax.set_title(f"level {level + 1}", fontsize=6, pad=1)
                 ax.tick_params(labelsize=5, pad=2, length=2, width=0.5, direction="out",
@@ -388,10 +442,10 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
                            shading="nearest", cmap=cmap, rasterized=True,
                            vmin=float(data.hilbert_context.min()), vmax=float(data.hilbert_context.max()))
         ax.set(xlim=HILBERT_CONTEXT_DISTANCE_RANGE, ylim=HILBERT_CONTEXT_CURVATURE_RANGE[::-1])
-        ax.set_xticks([0.2, 0.4, 0.6, 0.8])
-        ax.set_yticks([0, 20, 40, 60, 80])
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=4))
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=4))
         ax.tick_params(labelsize=5.5, pad=2, length=2, width=0.5, direction="out")
-        ax.set_ylabel("curvature $c$", labelpad=1)
+        ax.set_ylabel("curvature threshold $c$", labelpad=1)
         ax.set_xlabel("radius $r$", labelpad=1)
         # The paper ROI is independent of manually selected mesh-panel grades.
         rlo, rhi = data.hilbert_radius[[0, -1]]
@@ -412,12 +466,25 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
         fig.savefig(pdf, dpi=dpi, facecolor="white")
         plt.close(fig)
     data.metadata["recipe"] = _input_record(Path(__file__))
+    data.metadata["mesh_renderer"] = _input_record(Path(__file__).with_name("bifiltration_panels.py"))
+    data.metadata["rendering"]["mesh_styles"] = {
+        "rbc": asdict(RBC_MESH_STYLE), "dendrite": asdict(DS_MESH_STYLE),
+    }
+    data.metadata["rbc"]["smooth_lighting"] = False
     data.metadata["rendering"]["dpi"] = dpi
     data.metadata["dendrite"]["hilbert_value_range"] = [int(data.hilbert.min()), int(data.hilbert.max())]
     data.metadata["dendrite"]["hilbert_display_context"]["value_range"] = [int(data.hilbert_context.min()), int(data.hilbert_context.max())]
     metadata_path = stem.with_suffix(".json")
     metadata_path.write_text(json.dumps(data.metadata, indent=2) + "\n")
-    return {"png_path": png, "pdf_path": pdf, "metadata_path": metadata_path}
+    arrays_path = stem.with_suffix(".npz")
+    np.savez_compressed(
+        arrays_path, landscapes=data.landscapes, landscape_degrees=np.array([0, 1]),
+        landscape_radius=data.landscape_radius, landscape_curvature=data.landscape_curvature,
+        hilbert=data.hilbert, hilbert_radius=data.hilbert_radius, hilbert_curvature=data.hilbert_curvature,
+        hilbert_context=data.hilbert_context, hilbert_context_radius=data.hilbert_context_radius,
+        hilbert_context_curvature=data.hilbert_context_curvature,
+    )
+    return {"png_path": png, "pdf_path": pdf, "metadata_path": metadata_path, "arrays_path": arrays_path}
 
 
 def generate_geodesic_bifiltration_overview(
