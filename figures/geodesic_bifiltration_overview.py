@@ -21,6 +21,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import FancyArrowPatch, Rectangle
 from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, TextArea
 from matplotlib.ticker import MaxNLocator
+from matplotlib.transforms import Bbox
 import numpy as np
 import multipers as mp
 from scipy.sparse import coo_matrix
@@ -342,7 +343,7 @@ def _arrow(fig, start: tuple[float, float], end: tuple[float, float], color: str
 def _panel_title(fig, x: float, y: float, letter: str, title: str, color: str) -> None:
     """Center the complete heading at x, retaining a bold panel letter."""
     heading = HPacker(children=[
-        TextArea(letter, textprops={"color": color, "weight": "bold", "fontsize": 7.5}),
+        TextArea(f"({letter})", textprops={"color": color, "weight": "bold", "fontsize": 7.5}),
         TextArea(title, textprops={"color": color, "weight": "medium", "fontsize": 7.5}),
     ], align="baseline", pad=0, sep=5)
     fig.add_artist(AnchoredOffsetbox(
@@ -483,8 +484,15 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
         cb.ax.tick_params(labelsize=5.5, pad=2, length=2, width=0.5, direction="out")
         cb.set_label("components", fontsize=5.5, rotation=270, labelpad=7)
         png, pdf = stem.with_suffix(".png"), stem.with_suffix(".pdf")
-        fig.savefig(png, dpi=dpi, facecolor="white")
-        fig.savefig(pdf, dpi=dpi, facecolor="white")
+        # Trim only unused bottom space; preserve the publication width and all
+        # panel positions, with a small margin below the lowest text.
+        fig.canvas.draw()
+        bottom_trim = max(0.0, fig.get_tightbbox(fig.canvas.get_renderer()).y0 - 0.04)
+        export_box = Bbox.from_extents(0.0, bottom_trim, *FIGURE_SIZE)
+        fig.savefig(png, dpi=dpi, facecolor="white", bbox_inches=export_box, pad_inches=0)
+        fig.savefig(pdf, dpi=dpi, facecolor="white", bbox_inches=export_box, pad_inches=0)
+        data.metadata["rendering"]["bottom_trim_inches"] = bottom_trim
+        data.metadata["rendering"]["export_size_inches"] = [FIGURE_SIZE[0], FIGURE_SIZE[1] - bottom_trim]
         plt.close(fig)
     data.metadata["recipe"] = _input_record(Path(__file__))
     data.metadata["mesh_renderer"] = _input_record(Path(__file__).with_name("bifiltration_panels.py"))
