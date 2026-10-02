@@ -23,7 +23,7 @@ class TBioData(object):
         if load_obj:
             self.mesh = trimesh.load_mesh(self.obj_file)
             self.points = self.mesh.vertices
-            # Option to compute curvature in a different way for different dataset if desired for Dendritic Spines
+            self.orient_mesh()
 
     def compute_curvatures(self):
         if self.mesh is None:
@@ -37,6 +37,33 @@ class TBioData(object):
         curvatures = compute_mesh_curvatures(self.mesh, clip_percentiles=self.clip_curvature_percentiles, principal_radius=self.principal_radius)
         self.curvatures = curvatures
         return curvatures
+
+    def _mesh_signed_volume(self):
+        '''
+        Signed volume of the mesh via the divergence theorem, computed purely
+        from face winding order (no normal computation needed). Positive for a
+        closed mesh wound so its faces' normals point outward - the convention
+        igl.principal_curvature assumes when signing k1/k2 - negative if every
+        face is wound the other way round.
+        '''
+        V = np.asarray(self.mesh.vertices, dtype=float)
+        F = np.asarray(self.mesh.faces, dtype=int)
+        v0, v1, v2 = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+        return np.sum(np.einsum('ij,ij->i', v0, np.cross(v1, v2))) / 6.0
+
+    def orient_mesh(self):
+        '''
+        Different datasets can hand us meshes wound with inward-facing normals,
+        which flips the sign of the principal/mean curvature relative to the
+        outward-normal convention this codebase assumes elsewhere. Call this
+        before compute_curvatures() (not after) so the expensive curvature
+        computation only ever runs once: detects inward winding from the mesh's
+        signed volume and flips it via mesh.invert() if necessary. Idempotent -
+        a second call finds the (already-correct) mesh has positive signed
+        volume and does nothing.
+        '''
+        if self._mesh_signed_volume() < 0:
+            self.mesh.invert()
 
     def plot_mesh(self, ax=None, save=False):
         mesh = self.mesh
