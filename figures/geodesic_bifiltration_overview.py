@@ -478,15 +478,7 @@ def render_overview(data: OverviewData, output_dir: str | Path, dpi: int = 600) 
     data.metadata["dendrite"]["hilbert_display_context"]["value_range"] = [int(data.hilbert_context.min()), int(data.hilbert_context.max())]
     metadata_path = stem.with_suffix(".json")
     metadata_path.write_text(json.dumps(data.metadata, indent=2) + "\n")
-    arrays_path = stem.with_suffix(".npz")
-    np.savez_compressed(
-        arrays_path, landscapes=data.landscapes, landscape_degrees=np.array([0, 1]),
-        landscape_radius=data.landscape_radius, landscape_curvature=data.landscape_curvature,
-        hilbert=data.hilbert, hilbert_radius=data.hilbert_radius, hilbert_curvature=data.hilbert_curvature,
-        hilbert_context=data.hilbert_context, hilbert_context_radius=data.hilbert_context_radius,
-        hilbert_context_curvature=data.hilbert_context_curvature,
-    )
-    return {"png_path": png, "pdf_path": pdf, "metadata_path": metadata_path, "arrays_path": arrays_path}
+    return {"png_path": png, "pdf_path": pdf, "metadata_path": metadata_path}
 
 
 def generate_geodesic_bifiltration_overview(
