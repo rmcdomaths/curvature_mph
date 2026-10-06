@@ -51,7 +51,7 @@ def generate_component_localization_failure_examples(
         annotation_match_distance=ANNOTATION_MATCH_DISTANCE,
         annotation_display="all",
         columns=3,
-        panel_size=(2.8, 3.0),
+        panel_size=(7.0 / 3, 3.0),
         save_dir=publication_save_dir,
         figure_name="ds_component_localization_failure_examples",
         dpi=dpi,

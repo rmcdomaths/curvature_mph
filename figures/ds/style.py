@@ -8,7 +8,7 @@ HUMAN_ANNOTATION_FILL = "#f6dfc3"
 
 COMPARISON_STYLE = {
     "font.family": "sans-serif",
-    "font.size": 7.0,
+    "font.size": 8.0,
     "axes.linewidth": 0.55,
     "lines.linewidth": 1.3,
     "mathtext.fontset": "dejavusans",

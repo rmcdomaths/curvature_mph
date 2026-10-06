@@ -35,7 +35,7 @@ AnnotationDisplay = Literal["all", "missed", "none"]
 
 def set_panel_heading(ax: Axes, *, title: str, subtitle: str) -> None:
     """Draw a short panel title with a smaller descriptive second line."""
-    ax.set_title(title, fontsize=7.8, fontweight="semibold", pad=14)
+    ax.set_title(title, fontsize=8.0, fontweight="semibold", pad=14)
     ax.text2D(
         0.5,
         1.01,
@@ -43,7 +43,7 @@ def set_panel_heading(ax: Axes, *, title: str, subtitle: str) -> None:
         transform=ax.transAxes,
         ha="center",
         va="bottom",
-        fontsize=6.4,
+        fontsize=8.0,
         color="#3d3d3d",
     )
 
@@ -54,7 +54,7 @@ def add_count_summary(
     *,
     facecolor: str,
     edgecolor: str,
-    fontsize: float = 6.2,
+    fontsize: float = 8.0,
     y: float = 0.015,
     verticalalignment: str = "bottom",
 ) -> None:
@@ -107,7 +107,7 @@ def plot_localization_count_bar(
         center = left + width / 2
         if width >= 0.05:
             ax.text(center, 0.52, str(int(count)), ha="center", va="center",
-                    fontsize=5.2, color="black")
+                    fontsize=8.0, color="black")
         elif count > 0:
             outside_positions.append((center, int(count)))
         left += width
@@ -116,7 +116,7 @@ def plot_localization_count_bar(
     for center, count in reversed(outside_positions):
         label_x = min(center, label_right)
         ax.annotate(str(count), xy=(center, 0.68), xytext=(label_x, 0.92),
-                    ha="center", va="center", fontsize=5.2,
+                    ha="center", va="center", fontsize=8.0,
                     arrowprops={"arrowstyle": "-", "lw": 0.45, "color": "0.35"})
         label_right = label_x - 0.07
     if show_labels:
@@ -130,7 +130,7 @@ def plot_localization_count_bar(
                        label="Missed"),
             ],
             loc="lower center", bbox_to_anchor=(0.5, -0.08), ncol=3,
-            frameon=False, fontsize=4.7, handlelength=0.85,
+            frameon=False, fontsize=8.0, handlelength=0.85,
             handletextpad=0.3, columnspacing=0.8, borderaxespad=0,
         )
 
@@ -157,7 +157,7 @@ def add_annotation_legend(ax: Axes) -> None:
         framealpha=0.96,
         facecolor="white",
         edgecolor="#d6dce1",
-        fontsize=5.65,
+        fontsize=8.0,
         handlelength=1.15,
         handletextpad=0.4,
         labelspacing=0.24,
@@ -214,7 +214,7 @@ def add_component_legend(
         framealpha=0.96,
         facecolor="white",
         edgecolor="#d6dce1",
-        fontsize=5.65,
+        fontsize=8.0,
         handlelength=1.15,
         handletextpad=0.4,
         labelspacing=0.24,
@@ -361,7 +361,7 @@ def _plot_annotations(
         marker="*",
         c=color,
         edgecolors="#6f6b5c" if occluded else "#202020",
-        linewidths=0.42 if occluded else 0.58,
+        linewidths=0.5 if occluded else 0.58,
         alpha=0.48 if occluded else 1.0,
         depthshade=False,
         zorder=zorder,

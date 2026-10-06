@@ -369,8 +369,7 @@ def generate_dendrite_component_localization_batch(
             "source": "DSFiles.LARGE_FILE_NUMS"
             if selected_file_nums == DSFiles.LARGE_FILE_NUMS
             else "explicit selection",
-            "reference_mesh_type": DSFiles.LARGE_REFERENCE_MESH_TYPE,
-            "minimum_vertices": DSFiles.LARGE_MIN_VERTICES,
+            "selection_rule": DSFiles.LARGE_SELECTION_RULE,
         },
         "generated": generated,
         "failures": {},

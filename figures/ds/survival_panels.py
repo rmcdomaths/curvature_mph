@@ -58,11 +58,11 @@ def style_comparison_axis(
     ax.set_ylim(0, 1.02)
     ax.set_yticks((0.0, 0.5, 1.0))
     ax.xaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
-    ax.grid(axis="y", color="0.85", linewidth=0.35, zorder=0)
+    ax.grid(axis="y", color="0.85", linewidth=0.5, zorder=0)
     ax.tick_params(
         axis="both",
         which="major",
-        labelsize=6.5,
+        labelsize=8.0,
         length=2.5,
         width=0.55,
         pad=1.5,
@@ -71,13 +71,13 @@ def style_comparison_axis(
     if show_xlabel:
         ax.set_xlabel(
             r"Component-count threshold $\xi$",
-            fontsize=7.25,
+            fontsize=8.0,
             labelpad=2.5,
         )
     if show_ylabel:
         ax.set_ylabel(
             r"Fraction with $\geq \xi$ components",
-            fontsize=7.25,
+            fontsize=8.0,
             labelpad=2.5,
         )
     ax.spines["top"].set_visible(False)

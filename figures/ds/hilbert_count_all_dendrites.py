@@ -330,8 +330,7 @@ def generate_all_dendrite_hilbert_count_appendix(
         "file_nums": list(selected_file_nums),
         "cohort": {
             "source": "DSFiles.LARGE_FILE_NUMS",
-            "reference_mesh_type": DSFiles.LARGE_REFERENCE_MESH_TYPE,
-            "minimum_vertices": DSFiles.LARGE_MIN_VERTICES,
+            "selection_rule": DSFiles.LARGE_SELECTION_RULE,
         },
         "data_dir": str(data_dir),
         "mesh_type": mesh_type,

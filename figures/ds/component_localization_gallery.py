@@ -191,7 +191,7 @@ def generate_component_localization_gallery(
             bbox_to_anchor=(0.5, 0.015 / rows),
             ncol=3,
             frameon=False,
-            fontsize=6.2,
+            fontsize=8.0,
             handlelength=1.2,
             handletextpad=0.4,
             columnspacing=1.2,

@@ -52,8 +52,8 @@ def generate_curvature_percentile_selection_figure(
     ),
     display_upper_percentile: float = 99.75,
     tail_max_percentage: float = 10.0,
-    figure_size: tuple[float, float] = (7.1, 2.75),
-    dpi: int = 300,
+    figure_size: tuple[float, float] = (7.0, 2.75),
+    dpi: int = 600,
     save: bool = True,
     show: bool = False,
     close: bool = True,
@@ -123,7 +123,7 @@ def generate_curvature_percentile_selection_figure(
 
     style = {
         "font.family": "sans-serif",
-        "font.size": 7.0,
+        "font.size": 8.0,
         "axes.linewidth": 0.55,
         "lines.linewidth": 1.05,
         "mathtext.fontset": "dejavusans",
@@ -150,7 +150,7 @@ def generate_curvature_percentile_selection_figure(
                 linewidth=1.35,
                 zorder=2,
             )
-            axis.grid(color="0.88", linewidth=0.45, zorder=0)
+            axis.grid(color="0.88", linewidth=0.5, zorder=0)
             axis.spines[["top", "right"]].set_visible(False)
             axis.tick_params(length=2.5, width=0.55)
             axis.set_xlabel(f"{_curvature_label(curvature_type)} threshold")
@@ -170,7 +170,7 @@ def generate_curvature_percentile_selection_figure(
                     s=17,
                     color=color,
                     edgecolor="white",
-                    linewidth=0.4,
+                    linewidth=0.5,
                     zorder=4,
                 )
 
@@ -180,7 +180,7 @@ def generate_curvature_percentile_selection_figure(
             "a", loc="left", fontsize=8, fontweight="bold", pad=6,
         )
         full_axis.set_title(
-            "Curvature distribution", fontsize=7, fontweight="normal", pad=6,
+            "Curvature distribution", fontsize=8, fontweight="normal", pad=6,
         )
         label_box = {
             "boxstyle": "round,pad=0.25",
@@ -200,7 +200,7 @@ def generate_curvature_percentile_selection_figure(
             ha="left",
             va="top",
             color=LOWER_BOUND_COLOR,
-            fontsize=6.5,
+            fontsize=8.0,
             bbox=label_box,
             zorder=5,
         )
@@ -216,7 +216,7 @@ def generate_curvature_percentile_selection_figure(
             ha="left",
             va="top",
             color=UPPER_BOUND_COLOR,
-            fontsize=6.5,
+            fontsize=8.0,
             bbox=label_box,
             zorder=5,
         )
@@ -227,7 +227,7 @@ def generate_curvature_percentile_selection_figure(
             "b", loc="left", fontsize=8, fontweight="bold", pad=6,
         )
         tail_axis.set_title(
-            "Upper tail", fontsize=7, fontweight="normal", pad=6,
+            "Upper tail", fontsize=8, fontweight="normal", pad=6,
         )
         tail_axis.annotate(
             (
@@ -241,7 +241,7 @@ def generate_curvature_percentile_selection_figure(
             ha="left",
             va="top",
             color=UPPER_BOUND_COLOR,
-            fontsize=6.5,
+            fontsize=8.0,
             bbox=label_box,
             zorder=5,
         )

@@ -49,8 +49,12 @@ comparison settings: in particular, the mesh comparison uses radii 14, 14, and
 5 for original, smooth, and smooth-resized meshes.
 
 Reproduce this figure with `python -m figures.ds.reproduce curvature-comparison`.
-The three-column grid uses the same `DSFiles.LARGE_FILE_NUMS` cohort and panel
-order as the mesh comparison, with shared axes and a common legend. The JSON
+Both comparison grids use four columns and seven rows for the current 28-segment
+`DSFiles.LARGE_FILE_NUMS` cohort, in the same panel order, with shared axes and a
+common legend. Their export canvas is 7.0 inches (177.8 mm) wide and
+9.5 inches high, matching the approximately 17.8 cm two-column width in the
+[APS style guide](https://journals.aps.org/files/styleguide-pr.pdf) for the target
+journal, Physical Review Letters. The JSON
 sidecar records each dendrite's curves and annotation counts, resolved curvature
 bounds, and source artifacts.
 

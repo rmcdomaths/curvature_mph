@@ -126,7 +126,7 @@ def generate_d000_survival_construction(
     )
     mesh_view = (18.0, -72.0)
     mesh_zoom = 1.296
-    figure_size = (7.4, 4.2)
+    figure_size = (7.0, 4.2)
     curve_color, tail_color = "#173a5e", "#168b82"
     with plt.rc_context({"font.size": 8, "axes.linewidth": 0.6}):
         figure = plt.figure(figsize=figure_size)

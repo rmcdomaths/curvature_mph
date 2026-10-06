@@ -244,13 +244,13 @@ def generate_d000_distance_filtration_comparison(
         )
         mesh_ax.set_title(
             f"(a) Dendrite segment {file_num}",
-            fontsize=7.5,
+            fontsize=8.0,
             fontweight="semibold",
             pad=4,
         )
         survival_ax.set_title(
             "(b) Hilbert-count survival",
-            fontsize=7.5,
+            fontsize=8.0,
             fontweight="semibold",
             pad=4,
         )
@@ -279,7 +279,7 @@ def generate_d000_distance_filtration_comparison(
             loc="upper right",
             ncol=1,
             frameon=False,
-            fontsize=6.5,
+            fontsize=8.0,
             handlelength=2.0,
             handletextpad=0.6,
             borderaxespad=0.5,

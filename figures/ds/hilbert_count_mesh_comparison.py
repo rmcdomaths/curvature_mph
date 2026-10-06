@@ -107,11 +107,11 @@ def generate_mesh_type_survival_comparison(
         PAPER_HILBERT_COUNT_CONFIGURATION.exclude_flagged_spine_annotations
     ),
     survival_max_threshold: int | None = None,
-    columns: int = 3,
+    columns: int = 4,
     minimal_presentation_root: str | Path = DS_MINIMAL_PRESENTATIONS_ROOT,
     curvature_percentiles_dir: str | Path = DS_CURVATURE_PERCENTILES_DIR,
     publication_save_dir: str | Path | None = None,
-    figure_size: tuple[float, float] = (7.2, 9.5),
+    figure_size: tuple[float, float] = (7.0, 9.5),
     dpi: int = 600,
     save: bool = True,
     show: bool = False,
@@ -254,7 +254,7 @@ def generate_mesh_type_survival_comparison(
                 show_xlabel=False,
                 show_ylabel=False,
             )
-            ax.set_title(file_num, fontsize=7.5, fontweight="semibold", pad=2)
+            ax.set_title(file_num, fontsize=8.0, fontweight="semibold", pad=2)
 
         for ax in flat_axes[len(selected_file_nums) :]:
             ax.remove()
@@ -295,19 +295,19 @@ def generate_mesh_type_survival_comparison(
             bbox_to_anchor=(0.5, 0.995),
             ncol=4,
             frameon=False,
-            fontsize=6.5,
+            fontsize=8.0,
             handlelength=2.2,
             columnspacing=1.2,
         )
         figure.supylabel(
             r"Fraction with $\geq \xi$ components",
             x=0.018,
-            fontsize=7.25,
+            fontsize=8.0,
         )
         figure.supxlabel(
             r"Component-count threshold $\xi$",
             y=0.018,
-            fontsize=7.25,
+            fontsize=8.0,
         )
         figure.subplots_adjust(
             left=0.09,
@@ -335,8 +335,7 @@ def generate_mesh_type_survival_comparison(
         "file_nums": list(selected_file_nums),
         "cohort": {
             "source": "DSFiles.LARGE_FILE_NUMS",
-            "reference_mesh_type": DSFiles.LARGE_REFERENCE_MESH_TYPE,
-            "minimum_vertices": DSFiles.LARGE_MIN_VERTICES,
+            "selection_rule": DSFiles.LARGE_SELECTION_RULE,
         },
         "data_dir": str(data_dir),
         "mesh_types": list(MESH_TYPES),

@@ -113,11 +113,11 @@ def _style_survival_axis(
     ax.set_ylim(0, 1.02)
     ax.set_yticks((0.0, 0.5, 1.0))
     ax.xaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
-    ax.grid(axis="y", color="0.85", linewidth=0.35, zorder=0)
+    ax.grid(axis="y", color="0.85", linewidth=0.5, zorder=0)
     ax.tick_params(
         axis="both",
         which="major",
-        labelsize=6.5,
+        labelsize=8.0,
         length=2.5,
         width=0.55,
         pad=1.5,
@@ -126,13 +126,13 @@ def _style_survival_axis(
     if show_xlabel:
         ax.set_xlabel(
             r"Component-count threshold $\xi$",
-            fontsize=7.25,
+            fontsize=8.0,
             labelpad=2.5,
         )
     if show_ylabel:
         ax.set_ylabel(
             r"Fraction with $\geq \xi$ components",
-            fontsize=7.25,
+            fontsize=8.0,
             labelpad=2.5,
         )
     ax.spines["top"].set_visible(False)
@@ -155,20 +155,20 @@ def _style_probability_axis(
     ax.set_ylim(0, min(1.02, max(0.05, 1.1 * max_probability)))
     ax.xaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
     ax.yaxis.set_major_locator(MaxNLocator(nbins=3))
-    ax.grid(axis="y", color="0.85", linewidth=0.35, zorder=0)
+    ax.grid(axis="y", color="0.85", linewidth=0.5, zorder=0)
     ax.tick_params(
         axis="both",
         which="major",
-        labelsize=6.5,
+        labelsize=8.0,
         length=2.5,
         width=0.55,
         pad=1.5,
     )
     ax.tick_params(axis="x", labelbottom=show_xlabel)
     if show_xlabel:
-        ax.set_xlabel("Number of connected components", fontsize=7.25, labelpad=2.5)
+        ax.set_xlabel("Number of connected components", fontsize=8.0, labelpad=2.5)
     if show_ylabel:
-        ax.set_ylabel("Probability", fontsize=7.25, labelpad=2.5)
+        ax.set_ylabel("Probability", fontsize=8.0, labelpad=2.5)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     for spine_name in ("bottom", "left"):
@@ -380,7 +380,7 @@ def generate_multi_dendrite_publication_plot(
 
     style = {
         "font.family": "sans-serif",
-        "font.size": 7.0,
+        "font.size": 8.0,
         "axes.linewidth": 0.55,
         "lines.linewidth": 1.05,
         "mathtext.fontset": "dejavusans",
@@ -489,7 +489,7 @@ def generate_multi_dendrite_publication_plot(
                     width=0.8,
                     color=HILBERT_DISTRIBUTION_COLOR,
                     edgecolor=HILBERT_DISTRIBUTION_EDGE_COLOR,
-                    linewidth=0.35,
+                    linewidth=0.5,
                     zorder=2,
                 )
 
@@ -585,7 +585,7 @@ def generate_multi_dendrite_publication_plot(
             "Bifiltration slice",
             ha="center",
             va="bottom",
-            fontsize=7.25,
+            fontsize=8.0,
             fontweight="semibold",
         )
         figure.text(
@@ -598,7 +598,7 @@ def generate_multi_dendrite_publication_plot(
             ),
             ha="right",
             va="bottom",
-            fontsize=7.25,
+            fontsize=8.0,
             fontweight="semibold",
         )
         figure.canvas.draw()
@@ -608,7 +608,7 @@ def generate_multi_dendrite_publication_plot(
         xlabel_center_y = figure.transFigure.inverted().transform(
             (0.0, (xlabel_bounds.y0 + xlabel_bounds.y1) / 2)
         )[1]
-        filtration_annotation_fontsize = 7.25
+        filtration_annotation_fontsize = 8.0
         filtration_annotation_line_spacing = (
             filtration_annotation_fontsize * 1.2 / 72 / figure.get_figheight()
         )
@@ -638,7 +638,7 @@ def generate_multi_dendrite_publication_plot(
                 f"({chr(ord('a') + row)})",
                 ha="left",
                 va="top",
-                fontsize=7.5,
+                fontsize=8.0,
                 fontweight="bold",
             )
 
@@ -658,7 +658,7 @@ def generate_multi_dendrite_publication_plot(
             else Patch(
                 facecolor=HILBERT_DISTRIBUTION_COLOR,
                 edgecolor=HILBERT_DISTRIBUTION_EDGE_COLOR,
-                linewidth=0.35,
+                linewidth=0.5,
                 label="Hilbert count probability",
             )
         )
@@ -687,7 +687,7 @@ def generate_multi_dendrite_publication_plot(
         count_axes[0].legend(
             handles=legend_handles,
             loc="upper right",
-            fontsize=5.75,
+            fontsize=8.0,
             frameon=False,
             handlelength=1.6,
             handletextpad=0.45,
