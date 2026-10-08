@@ -8,7 +8,7 @@ from constants.bifiltration_types import SimplicialBifiltration
 
 
 def required_radius_at_curvature(
-    corners: list[tuple[float, float]],
+    corners: np.ndarray,
     curvature_coordinate: float,
     tolerance: float = 1e-12,
 ) -> float:
@@ -18,7 +18,7 @@ def required_radius_at_curvature(
     curvature. Superlevel coordinates are already sign-transformed. Tolerance
     applies only to curvature comparisons.
     """
-    if not corners or curvature_coordinate < corners[-1][1] - tolerance:
+    if len(corners) == 0 or curvature_coordinate < corners[-1][1] - tolerance:
         return np.inf
     if curvature_coordinate >= corners[0][1] - tolerance:
         return float(corners[0][0])
