@@ -40,15 +40,15 @@ class RBCFiles(object):
 class DSFiles:
     """Fixed dendritic-spine cohorts used by the analysis."""
 
-    LARGE_REFERENCE_MESH_TYPE: str = "smooth_resized"
-    LARGE_MIN_VERTICES: int = 500
+    LARGE_SELECTION_RULE: str = (
+        "At least one included spine annotation in each of the four trials with exclude == False."
+    )
     LARGE_FILE_NUMS: tuple[str, ...] = (
         "d000",
         "d001",
         "d002",
         "d003",
         "d004",
-        "d005",
         "d007",
         "d008",
         "d009",
@@ -57,16 +57,52 @@ class DSFiles:
         "d012",
         "d014",
         "d016",
+        "d019",
         "d020",
         "d021",
         "d022",
         "d030",
         "d031",
         "d032",
+        "d037",
+        "d040",
+        "d059",
+        "d062",
         "d063",
+        "d104",
+        "d109",
+        "d118",
     )
-    # These are the FILE_NUMS where smooth_resized mesh has at least 500 vertices
-    # obtained by find_large_file_nums with reference_mesh_type = smooth_resized with minimum_vertices = 500
+    # Obtained with find_annotation_consensus_file_nums; no vertex cutoff.
+
+    @staticmethod
+    def find_annotation_consensus_file_nums(
+        data_dir: str | Path,
+    ) -> tuple[str, ...]:
+        """Find original-mesh dendrites with an included spine in all four trials.
+
+        Agreement concerns spine presence per dendrite, not spatial identity of
+        individual annotations. Flagged annotations (exclude == True) are omitted.
+        """
+        import pandas as pd
+
+        data_dir = Path(data_dir).expanduser()
+        collection_dir = data_dir / "neuropil_recon_1"
+        file_nums = {
+            sample_dir.name
+            for sample_dir in collection_dir.iterdir()
+            if sample_dir.is_dir()
+            and sample_dir.name.startswith("d")
+            and (sample_dir / "data_org" / f"{sample_dir.name}.obj").is_file()
+        }
+        for trial in (1, 2, 3, 4):
+            annotations = pd.read_csv(data_dir / f"spine_head_analysis.trial_{trial}.csv")
+            included_file_nums = annotations.loc[
+                annotations["exclude"] == False, "sy"
+            ].str[:4]
+            file_nums.intersection_update(included_file_nums)
+
+        return tuple(sorted(file_nums))
 
     @staticmethod
     def find_large_file_nums(
