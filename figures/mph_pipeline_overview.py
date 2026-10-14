@@ -23,7 +23,7 @@ from matplotlib.collections import PolyCollection
 from matplotlib.lines import Line2D
 from matplotlib.colors import Normalize, to_rgb
 from matplotlib.patches import FancyArrowPatch, Polygon, Rectangle
-from matplotlib.ticker import FuncFormatter, LogLocator, MaxNLocator, NullFormatter
+from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, MaxNLocator, NullFormatter
 import multipers as mp
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -80,16 +80,35 @@ DS_CONTEXT_CURVATURE_RANGE = (0.0, 80.0)
 DS_CONTEXT_RESOLUTION = (160, 160)
 SURVIVAL_MAX_THRESHOLD = 25
 HILBERT_DISPLAY_MAX = 20  # Colour saturation only; matrix counts stay unchanged.
-FIGURE_SIZE = (7.0, 3.15)
+FIGURE_SIZE = (7.0, 2.95)
+# Layout in inches. Every panel in a row shares one bottom and one height; each
+# column shares one x-extent across both rows, so edges align on a single grid.
+PANEL_HEIGHT = .88
+ROW_BOTTOMS = {"rbc": 1.66, "dendrite": .30}
+DATA_X = (.17, .96)
+GRID_X = (1.22, 2.92)
+VECTOR_X = (3.50, 4.72)  # Heatmap block; its colourbar sits to the right.
+VECTOR_COLORBAR_X = 4.78
+COLORBAR_WIDTH = .05
+INSIGHT_X = (5.62, 6.90)
+TITLE_OFFSET = .07  # Panel titles and the radius arrow label sit this far above a row.
+XLABEL_OFFSET = .14  # Top of every x label sits this far below its axes.
+YLABEL_OFFSET = .22  # Right edge of every y label sits this far left of its axes.
+HEADER_Y = 2.84
+# Three type sizes: column headers/row labels/panel letters, labels/titles, ticks/legends.
+HEADER_FONTSIZE, LABEL_FONTSIZE, TICK_FONTSIZE = 8.0, 7.0, 6.0
 RBC_CURVATURE_MESH_COLOR_RANGE = (0.0, 50.0)  # Display only.
-DS_CURVATURE_MESH_COLOR_RANGE = (-5.0, 50.0)  # Display only.
+# Display only: most dendrite vertices lie near zero, so a -10 to 30 range keeps the
+# shaft visible on white while resolving the high-curvature spine heads.
+DS_CURVATURE_MESH_COLOR_RANGE = (-10.0, 50.0)
 BIFILTRATION_COLOR = "#527b9b"
 BIFILTRATION_STYLE = BifiltrationMeshStyle(
     edge_width=.035, edge_color="#23435a", vertex_size=.22,
     vertex_color="#173a5e", ambient=.68, diffuse=.32,
 )
-# Match the lower panel of the user-supplied classification figure.
-CLASS_COLORS = {"spherocyte": "#f6d746", "stomatocyte": "#f88932", "discocyte": "#c74d69"}
+# Paul Tol "bright" subset: colour-blind safe, and distinct from the magma mesh
+# colours, the viridis heatmaps, and the amber human-annotation colour.
+CLASS_COLORS = {"spherocyte": "#CCBB44", "stomatocyte": "#4477AA", "discocyte": "#EE6677"}
 # Hand-drawn layout placeholders in axes fractions, NOT fitted decision regions.
 # Applied only with synthetic data; real CSV mode never adds these polygons.
 PLACEHOLDER_REGIONS = {
@@ -411,11 +430,12 @@ def _curvature_mesh(ax, filtration: TFiltration, view: tuple) -> tuple:
 def _mesh_grid(fig, filtration: TFiltration, *, bottom: float, radii: tuple,
                curvatures: tuple, view: tuple) -> list[dict]:
     # Reserve the right gutter for the curvature direction and its full label.
-    left, width, height = 1.25, 1.80, 1.00
+    left, width, height = GRID_X[0], GRID_X[1] - GRID_X[0], PANEL_HEIGHT
     records = []
     for row, curvature in enumerate(curvatures):
         y = bottom + row * height / 3
-        _text(fig, left - .005, y + height / 6, f"{curvature:g}", ha="right", va="center", fontsize=7)
+        _text(fig, left - .02, y + height / 6, f"{curvature:g}", ha="right", va="center",
+              fontsize=TICK_FONTSIZE)
         for col, radius in enumerate(radii):
             ax = _axes(fig, left + col * width / 3, y, width / 3, height / 3)
             masks = bifiltration_masks(filtration.filtration, -curvature, radius)
@@ -431,16 +451,15 @@ def _mesh_grid(fig, filtration: TFiltration, *, bottom: float, radii: tuple,
             )
             records.append({"r": radius, "c": curvature, "simplex_counts": [int(m.sum()) for m in masks]})
             if row == 0:
-                _text(fig, left + (col + .5) * width / 3, bottom - .09,
-                      f"{radius:g}", ha="center", fontsize=7)
-    _arrow(fig, (left, bottom + height + .025), (left + width, bottom + height + .025))
-    _text(fig, left + width / 2, bottom + height + .055, "radius", ha="center", fontsize=7.5)
+                _text(fig, left + (col + .5) * width / 3, bottom - .02,
+                      f"{radius:g}", ha="center", va="top", fontsize=TICK_FONTSIZE)
+    _arrow(fig, (left, bottom + height + .035), (left + width, bottom + height + .035))
+    _text(fig, left + width / 2, bottom + height + TITLE_OFFSET, "Radius $r$",
+          ha="center", va="bottom", fontsize=LABEL_FONTSIZE)
     arrow_x = left + width + .07
     _arrow(fig, (arrow_x, bottom + .02), (arrow_x, bottom + height - .02))
-    curvature_label = (r"curvature $\kappa_1$" if filtration.filtration_specification.curvature_type == "k1"
-                       else r"curvature $\kappa_1\kappa_2$")
-    _text(fig, arrow_x + .085, bottom + height / 2, curvature_label,
-          rotation=270, ha="center", va="center", fontsize=7.5)
+    _text(fig, arrow_x + .08, bottom + height / 2, "Curvature $c$",
+          rotation=270, ha="center", va="center", fontsize=LABEL_FONTSIZE)
     return records
 
 
@@ -469,33 +488,34 @@ def _feature_panel(ax, rows: list[dict], *, is_placeholder: bool) -> dict:
         scale = "log" if np.all(values > 0) else "symlog"
         setter = ax.set_xscale if dimension == 1 else ax.set_yscale
         setter(scale, **({"linthresh": threshold} if scale == "symlog" else {}))
+        lower = float(values.min() / 1.65) if scale == "log" else 0
+        data_upper = upper = float(max(values.max() * 1.5, threshold * 2))
+        if dimension == 2:
+            # Reserve the top band for the legend so it never covers a point.
+            upper = lower * (upper / lower) ** (1 / .64) if scale == "log" else upper * 4
         if scale == "log":
-            axis.set_major_locator(LogLocator(base=10, subs=(1, 5), numticks=8))
+            # Tick only the data range, leaving the legend band unlabelled.
+            ticks = LogLocator(base=10, subs=(1, 3)).tick_values(lower, data_upper)
+            axis.set_major_locator(FixedLocator(ticks[(ticks >= lower) & (ticks <= data_upper)]))
         else:
             axis.set_major_locator(MaxNLocator(3))
         axis.set_major_formatter(FuncFormatter(lambda value, position, d=divisor: f"{value/d:g}"))
         axis.set_minor_formatter(NullFormatter())
         axis.set_minor_locator(matplotlib.ticker.NullLocator())
-        lower = float(values.min() / 1.65) if scale == "log" else 0
-        upper = float(max(values.max() * 1.5, threshold * 2))
         (ax.set_xlim if dimension == 1 else ax.set_ylim)(lower, upper)
         display[f"axis_{dimension}"] = {"scale": scale, "limits": [lower, upper],
                                         "linear_threshold": threshold if scale == "symlog" else None}
     for label, color in CLASS_COLORS.items():
         subset = [r for r in rows if r["class"] == label and not r["is_example"]]
         ax.scatter([r["loop_score_1"] for r in subset], [r["loop_score_2"] for r in subset],
-                   color=color, marker="o", s=5, alpha=.9, linewidths=0, label=label, zorder=2)
+                   color=color, marker="o", s=6, alpha=.9, linewidths=0, label=label, zorder=2)
     highlighted = next(r for r in rows if r["is_example"])
-    ax.scatter(highlighted["loop_score_1"], highlighted["loop_score_2"], marker="*", s=65,
-               facecolor="white", edgecolor="#222222", linewidth=.8, zorder=5)
+    ax.scatter(highlighted["loop_score_1"], highlighted["loop_score_2"], marker="*", s=55,
+               facecolor="white", edgecolor="#222222", linewidth=.7, zorder=5)
     ax.set(xlabel=r"$I_1\;(\times 10^3)$", ylabel=r"$I_2\;(\times 10^2)$")
-    ax.xaxis.labelpad = 1
-    ax.yaxis.labelpad = 1
-    # In this much narrower panel, upper-left leaves the example star visible.
-    ax.legend(loc="upper left", fontsize=5.5, frameon=True, fancybox=True,
-              facecolor="white", edgecolor="#d2c9cc", framealpha=.9,
-              handlelength=.65, handletextpad=.35, borderpad=.35, labelspacing=.3,
-              borderaxespad=.35, markerscale=1)
+    ax.legend(loc="upper left", ncol=1, fontsize=TICK_FONTSIZE, frameon=False,
+              handlelength=.6, handletextpad=.3, borderpad=.2, labelspacing=.15,
+              borderaxespad=.25, markerscale=1.6)
     return display
 
 
@@ -504,74 +524,109 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     paths = {ext: output_dir / f"mph-pipeline-overview.{ext}" for ext in ("png", "pdf", "json", "npz")}
-    with plt.rc_context({"font.family": "DejaVu Sans", "font.size": 7.5, "axes.labelsize": 7.5,
-                         "xtick.labelsize": 6.5, "ytick.labelsize": 6.5, "axes.linewidth": .55,
+    with plt.rc_context({"font.family": "DejaVu Sans", "font.size": LABEL_FONTSIZE,
+                         "axes.labelsize": LABEL_FONTSIZE, "axes.titlesize": LABEL_FONTSIZE,
+                         "xtick.labelsize": TICK_FONTSIZE, "ytick.labelsize": TICK_FONTSIZE,
+                         "legend.fontsize": TICK_FONTSIZE, "axes.linewidth": .55,
+                         "xtick.major.width": .55, "ytick.major.width": .55,
                          "xtick.major.pad": 1, "ytick.major.pad": 1,
                          "xtick.major.size": 2, "ytick.major.size": 2,
                          "pdf.fonttype": 42, "savefig.facecolor": "white"}):
         fig = plt.figure(figsize=FIGURE_SIZE)
-        summary_title_style = {"fontsize": 7.5, "color": "black", "fontweight": "normal"}
-        for x, label in ((.48, "Data"), (2.28, "Bifiltration"), (4.24, "Vectorisation"), (6.17, "Insight")):
-            _text(fig, x, 2.99, label, ha="center", fontsize=9, fontweight="bold")
-        for start, end in ((.87, 1.33), (3.06, 3.51), (4.99, 5.49)):
-            _arrow(fig, (start, 3.025), (end, 3.025), color="#222222",
-                   arrowstyle="simple", mutation_scale=12, linewidth=.5)
-        for y, label in ((2.24, "RBC"), (.80, "Dendrite")):
-            _text(fig, .08, y, label, color="black", fontweight="bold", fontsize=8,
-                  rotation=90, ha="center", va="center")
+        rbc_bottom, ds_bottom = ROW_BOTTOMS["rbc"], ROW_BOTTOMS["dendrite"]
+        vector_width, insight_width = VECTOR_X[1] - VECTOR_X[0], INSIGHT_X[1] - INSIGHT_X[0]
+        column_centers = [float(np.mean(x)) for x in (DATA_X, GRID_X, VECTOR_X, INSIGHT_X)]
+        column_headers = ("Data", "Bifiltration", "Vectorization", "Analysis")
+        for x, label in zip(column_centers, column_headers):
+            _text(fig, x, HEADER_Y, label, ha="center", va="center",
+                  fontsize=HEADER_FONTSIZE, fontweight="bold")
+        for left_center, right_center in zip(column_centers, column_centers[1:]):
+            middle = (left_center + right_center) / 2
+            _arrow(fig, (middle - .15, HEADER_Y), (middle + .15, HEADER_Y), color="0.6",
+                   arrowstyle="simple", mutation_scale=9, linewidth=0)
+        letter_x = (.02, GRID_X[0] - .23, VECTOR_X[0] - .35, INSIGHT_X[0] - .32)
+        for row, (name, label) in enumerate((("rbc", "RBC"), ("dendrite", "Dendrite"))):
+            bottom = ROW_BOTTOMS[name]
+            _text(fig, .08, bottom + PANEL_HEIGHT / 2, label, fontweight="bold",
+                  fontsize=HEADER_FONTSIZE, rotation=90, ha="center", va="center")
+            for col, x in enumerate(letter_x):
+                _text(fig, x, bottom + PANEL_HEIGHT + TITLE_OFFSET, f"({'abcdefgh'[4 * row + col]})",
+                      ha="left", va="bottom", fontsize=HEADER_FONTSIZE, fontweight="bold")
 
-        rbc_map, rbc_limits = _curvature_mesh(_axes(fig, .17, 1.96, .79, .68), data.rbc, RBC_VIEW)
-        ds_map, ds_limits = _curvature_mesh(_axes(fig, .17, .57, .79, .60), data.dendrite, data.ds_view)
-        for mappable, y, label in ((rbc_map, 1.78, r"$300\kappa_1$"), (ds_map, .39, r"$\kappa_1\kappa_2$")):
-            cb = fig.colorbar(mappable, cax=_axes(fig, .25, y, .64, .045), orientation="horizontal")
-            cb.set_ticks([mappable.norm.vmin, 25, mappable.norm.vmax])
+        def title(x: tuple, bottom: float, label: str) -> None:
+            _text(fig, float(np.mean(x)), bottom + PANEL_HEIGHT + TITLE_OFFSET, label,
+                  ha="center", va="bottom", fontsize=LABEL_FONTSIZE)
+
+        def place_axis_labels(ax, width: float) -> None:
+            # Fixed inch offsets align labels across panels regardless of tick-label widths.
+            ax.xaxis.set_label_coords(.5, -XLABEL_OFFSET / PANEL_HEIGHT)
+            ax.yaxis.set_label_coords(-YLABEL_OFFSET / width, .5)
+
+        def style_colorbar(cb, label: str, *, offset: float = .26, rotation: float = 270) -> None:
             cb.ax.tick_params(length=1.5, pad=1)
-            cb.set_label(label, labelpad=0)
+            cb.outline.set_linewidth(.55)
+            cb.set_label(label, rotation=rotation, ha="center", va="center")
+            cb.ax.yaxis.set_label_coords((COLORBAR_WIDTH + offset) / COLORBAR_WIDTH, .5)
+
+        # Centre each input mesh on its row; the margin clears the colourbar at the row bottom.
+        mesh_margin = .10
+        data_width = DATA_X[1] - DATA_X[0]
+        rbc_map, rbc_limits = _curvature_mesh(
+            _axes(fig, DATA_X[0], rbc_bottom + mesh_margin, data_width, PANEL_HEIGHT - 2 * mesh_margin),
+            data.rbc, RBC_VIEW)
+        ds_map, ds_limits = _curvature_mesh(
+            _axes(fig, DATA_X[0], ds_bottom + mesh_margin, data_width, PANEL_HEIGHT - 2 * mesh_margin),
+            data.dendrite, data.ds_view)
+        for mappable, bottom, label in ((rbc_map, rbc_bottom, r"$c = 300\kappa_1$"),
+                                        (ds_map, ds_bottom, r"$c = \kappa_1\kappa_2$")):
+            cb = fig.colorbar(mappable, cax=_axes(fig, DATA_X[0] + .08, bottom, data_width - .16, .045),
+                              orientation="horizontal")
+            cb.set_ticks(np.linspace(mappable.norm.vmin, mappable.norm.vmax, 3))
+            cb.ax.tick_params(length=1.5, pad=1)
+            cb.outline.set_linewidth(.55)
+            cb.set_label(label)
+            cb.ax.xaxis.set_label_coords(.5, -XLABEL_OFFSET / .045)
         data.metadata["rbc"]["rendered_slices"] = _mesh_grid(
-            fig, data.rbc, bottom=1.72, radii=RBC_RADII, curvatures=RBC_CURVATURES, view=RBC_VIEW)
-        rendered_ds = _mesh_grid(fig, data.dendrite, bottom=.28, radii=DS_RADII,
+            fig, data.rbc, bottom=rbc_bottom, radii=RBC_RADII, curvatures=RBC_CURVATURES, view=RBC_VIEW)
+        rendered_ds = _mesh_grid(fig, data.dendrite, bottom=ds_bottom, radii=DS_RADII,
                                  curvatures=DS_CURVATURES, view=data.ds_view)
         # Compare by grade; metadata checks use the opposite loop nesting order.
         expected = {(r["r"], r["c"]): r["simplex_counts"] for r in data.metadata["dendrite"]["slice_checks"]}
         assert all(r["simplex_counts"] == expected[(r["r"], r["c"])] for r in rendered_ds)
 
-        vector_center, landscape_size, hilbert_size = 4.21, .54, .78
-        landscape_center = 4.37  # Midpoint between grid right edge 3.05 and feature left edge 5.69.
         landscape_gap = .12
-        landscape_bottom = 2.00
-        landscape_left = landscape_center - (2 * landscape_size + landscape_gap) / 2
-        hilbert_left = vector_center - hilbert_size / 2
-        colorbar_left = 5.06
+        landscape_width = (vector_width - landscape_gap) / 2
         maximum = float(data.landscapes.max())
         heatmap_axes = []
-        _text(fig, landscape_center, landscape_bottom + landscape_size + .22, "Landscapes",
-              ha="center", **summary_title_style)
+        title(VECTOR_X, rbc_bottom, "Persistence landscapes")
         for level in range(2):
-            ax = _axes(fig, landscape_left + level * (landscape_size + landscape_gap),
-                       landscape_bottom, landscape_size, landscape_size)
+            ax = _axes(fig, VECTOR_X[0] + level * (landscape_width + landscape_gap),
+                       rbc_bottom, landscape_width, PANEL_HEIGHT)
             heatmap_axes.append(ax)
             image = ax.imshow(data.landscapes[level].T, origin="lower", extent=(0, 50, 50, 0),
                               cmap="viridis", vmin=0, vmax=maximum,
                               interpolation="nearest", aspect="auto", rasterized=True)
             ax.set(xticks=[0, 25, 50], yticks=[0, 25, 50])
-            if level == 1:
+            ax.tick_params(length=1.5)
+            if level == 0:
+                ax.set_ylabel("Curvature $c$")
+                place_axis_labels(ax, landscape_width)
+            else:
                 ax.tick_params(labelleft=False)
-            ax.tick_params(length=1.5, pad=1, labelsize=6)
-            ax.xaxis.labelpad = 1
-            ax.set_title(rf"$\lambda^1_{level + 1}$", fontsize=9, pad=3)
+            ax.text(.93, .94, rf"$\lambda^1_{level + 1}$", transform=ax.transAxes,
+                    ha="right", va="top", color="white", fontsize=LABEL_FONTSIZE)
             # Display-only floor: exact integrals still supply the feature point.
-            ax.text(.94, .08, rf"$I_{level + 1}={int(np.floor(data.loop_integrals[level]))}$",
-                    transform=ax.transAxes, ha="right", va="bottom", color="white", fontsize=6.5)
-        _text(fig, landscape_left - .22, landscape_bottom + landscape_size / 2, "curvature $c$", rotation=90,
-              ha="center", va="center", fontsize=7.5)
-        _text(fig, landscape_center, landscape_bottom - .23, "radius $r$", ha="center", fontsize=7.5)
-        cb = fig.colorbar(image, cax=_axes(fig, colorbar_left, landscape_bottom, .045, landscape_size))
+            ax.text(.93, .05, rf"$I_{level + 1}={int(np.floor(data.loop_integrals[level]))}$",
+                    transform=ax.transAxes, ha="right", va="bottom", color="white", fontsize=TICK_FONTSIZE)
+        _text(fig, float(np.mean(VECTOR_X)), rbc_bottom - XLABEL_OFFSET, "Radius $r$",
+              ha="center", va="top", fontsize=LABEL_FONTSIZE)
+        cb = fig.colorbar(image, cax=_axes(fig, VECTOR_COLORBAR_X, rbc_bottom, COLORBAR_WIDTH, PANEL_HEIGHT))
         cb.ax.yaxis.set_major_locator(MaxNLocator(3, integer=True))
-        cb.ax.tick_params(length=1.5, pad=1, labelsize=6)
+        style_colorbar(cb, r"$\lambda^1_k$", offset=.17, rotation=0)
 
-        hilbert_ax = _axes(fig, hilbert_left, .37, hilbert_size, hilbert_size)
+        hilbert_ax = _axes(fig, VECTOR_X[0], ds_bottom, vector_width, PANEL_HEIGHT)
         heatmap_axes.append(hilbert_ax)
-        hilbert_ax.set_title("Hilbert matrix", pad=5, **summary_title_style)
+        title(VECTOR_X, ds_bottom, "Hilbert matrix")
         hr = DS_CONTEXT_DISTANCE_RANGE
         hc = DS_CONTEXT_CURVATURE_RANGE
         image = hilbert_ax.imshow(data.hilbert_context.T, origin="lower", extent=(*hr, hc[1], hc[0]),
@@ -580,27 +635,26 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
         config = data.metadata["dendrite"]["configuration"]
         r0, r1 = config["min_dist"], config["max_dist"]
         c0, c1 = data.ds_curvature_range
-        hilbert_ax.add_patch(Rectangle((r0, c0), r1-r0, c1-c0, fill=False, edgecolor="white", linewidth=1))
+        hilbert_ax.add_patch(Rectangle((r0, c0), r1-r0, c1-c0, fill=False, edgecolor="white", linewidth=.9))
         # Natural curvature increases downwards, so c0 is the displayed top.
         hilbert_ax.annotate("ROI", (r0, c0), xytext=(1.5, -1.5), textcoords="offset points",
-                            color="white", fontsize=7, ha="left", va="top")
+                            color="white", fontsize=TICK_FONTSIZE, ha="left", va="top")
         for r in DS_RADII:
-            hilbert_ax.scatter([r]*3, DS_CURVATURES, s=4, facecolors="none", edgecolors="white", linewidths=.4)
-        hilbert_ax.set(xlabel="radius $r$", ylabel="curvature $c$", xticks=[.2, .5, .8], yticks=[0, 40, 80])
-        hilbert_ax.xaxis.labelpad = 0
+            hilbert_ax.scatter([r]*3, DS_CURVATURES, s=7, facecolors="none", edgecolors="white", linewidths=.5)
+        hilbert_ax.set(xlabel="Radius $r$", ylabel="Curvature $c$", xticks=[.2, .5, .8], yticks=[0, 40, 80])
         hilbert_ax.tick_params(length=1.5)
-        hilbert_ax.yaxis.labelpad = -1
-        hilbert_ax.yaxis.set_label_coords(-.19 / hilbert_size, .5)
-        cb = fig.colorbar(image, cax=_axes(fig, 4.72, .37, .055, .78))
+        place_axis_labels(hilbert_ax, vector_width)
+        cb = fig.colorbar(image, cax=_axes(fig, VECTOR_COLORBAR_X, ds_bottom, COLORBAR_WIDTH, PANEL_HEIGHT))
         cb.set_ticks([0, HILBERT_DISPLAY_MAX // 2, HILBERT_DISPLAY_MAX])
-        cb.set_ticklabels(["0", "10", r"$\geq 20$"])
-        cb.ax.tick_params(length=1.5, pad=1)
-        cb.set_label("Components", rotation=270, labelpad=3)
+        cb.set_ticklabels(["0", "10", r"$\geq$20"])
+        style_colorbar(cb, "Components")
 
-        feature_ax = _axes(fig, 5.69, 1.91, 1.18, .92)
+        feature_ax = _axes(fig, INSIGHT_X[0], rbc_bottom, insight_width, PANEL_HEIGHT)
+        title(INSIGHT_X, rbc_bottom, "Landscape integrals")
         data.metadata["rbc_feature_panel"]["display"] = _feature_panel(
             feature_ax, data.features, is_placeholder=data.metadata["rbc_feature_panel"]["is_placeholder"],
         )
+        place_axis_labels(feature_ax, insight_width)
         human_spine_counts = np.asarray(data.metadata["dendrite"]["human_spine_counts"], dtype=int)
         # Retain complete tails if future inputs exceed the requested display limit.
         max_threshold = max(SURVIVAL_MAX_THRESHOLD, int(data.hilbert_roi.max()) + 1,
@@ -608,76 +662,65 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
         thresholds = np.arange(max_threshold + 1)
         survival = count_survival_function(data.hilbert_roi, thresholds)
         assert survival[0] == 1 and survival[-1] == 0 and np.all(np.diff(survival) <= 0)
-        ax = _axes(fig, 5.78, .37, 1.09, .87)
+        ax = _axes(fig, INSIGHT_X[0], ds_bottom, insight_width, PANEL_HEIGHT)
+        title(INSIGHT_X, ds_bottom, "Hilbert-count survival")
         plot_human_annotation_region(ax, human_spine_counts)
-        ax.plot(thresholds, survival, color=HILBERT_SURVIVAL_LINE_COLOR, linewidth=1.3, zorder=5)
+        ax.plot(thresholds, survival, color=HILBERT_SURVIVAL_LINE_COLOR, linewidth=1.2, zorder=5)
         ax.scatter(thresholds, survival, s=2.5, color=HILBERT_SURVIVAL_MARKER_COLOR,
                    edgecolors="none", zorder=6)
         style_comparison_axis(ax, max_threshold=max_threshold,
-                              show_xlabel=True, show_ylabel=True, fontsize=6.5)
-        ax.set_xlabel(r"Count threshold $\xi$", fontsize=7.5, labelpad=1)
-        ax.set_ylabel(r"Fraction $\geq \xi$", fontsize=7.5, labelpad=1)
+                              show_xlabel=True, show_ylabel=True, fontsize=TICK_FONTSIZE)
+        ax.grid(False)
+        survival_labels = (r"Count threshold $\xi$", r"Fraction$\,\geq\xi$")
+        ax.set_xlabel(survival_labels[0], fontsize=LABEL_FONTSIZE)
+        ax.set_ylabel(survival_labels[1], fontsize=LABEL_FONTSIZE)
         ax.tick_params(length=2, pad=1)
-        hilbert_line = Line2D([], [], color=HILBERT_SURVIVAL_LINE_COLOR, linewidth=.9,
+        for spine in ("bottom", "left"):
+            ax.spines[spine].set_color("black")
+        place_axis_labels(ax, insight_width)
+        hilbert_line = Line2D([], [], color=HILBERT_SURVIVAL_LINE_COLOR, linewidth=1.2,
                               marker="o", markersize=2, markerfacecolor=HILBERT_SURVIVAL_MARKER_COLOR,
-                              markeredgewidth=0, label="Hilbert\ncount")
-        ax.legend(handles=[hilbert_line, Line2D([], [], color=HUMAN_ANNOTATION_COLOR,
-                                               linestyle="--", linewidth=.8, label="human\ncounts")],
-                  loc="upper right", frameon=False, fontsize=5.75, handlelength=.4,
-                  handletextpad=.3, borderaxespad=.2, labelspacing=.3)
-        ax.spines[["top", "right"]].set_visible(False)
+                              markeredgewidth=0, label="Hilbert count")
+        human_line = Line2D([], [], color=HUMAN_ANNOTATION_COLOR, linestyle="--", linewidth=.8,
+                            label="Human counts")
+        # Above the drop and right of the largest human count, clear of both curves.
+        ax.legend(handles=[hilbert_line, human_line], loc="upper right", frameon=False,
+                  fontsize=TICK_FONTSIZE, handlelength=.9, handletextpad=.3,
+                  borderaxespad=0, borderpad=.1, labelspacing=.25)
         data.metadata["dendrite"]["survival"] = {"thresholds": thresholds.tolist(), "values": survival.tolist()}
         data.metadata["dendrite"]["survival_axis_range"] = [0, max_threshold]
         data.metadata["dendrite"]["survival_y_axis_range"] = [0, 1.02]
-        data.metadata["dendrite"]["survival_legend_label"] = "Hilbert\ncount"
-        data.metadata["dendrite"]["survival_human_legend_label"] = "human\ncounts"
+        data.metadata["dendrite"]["survival_legend_label"] = "Hilbert count"
+        data.metadata["dendrite"]["survival_human_legend_label"] = "Human counts"
         data.metadata["dendrite"]["survival_axis_labels"] = ["Count threshold xi", "Fraction >= xi"]
         data.metadata["dendrite"]["survival_legend_position"] = "inside upper right"
-        data.metadata["display"] = {"figure_inches": FIGURE_SIZE, "dpi": dpi, "bbox_inches": None,
-                                    "rbc_curvature_color_limits": rbc_limits, "ds_curvature_color_limits": ds_limits,
-                                    "curvature_mesh_colormap": "magma_r",
-                                    "landscape_colormap": "viridis", "landscape_colorbar": "shared vertical",
-                                    "domain_labels": "vertical left row labels", "landscape_layout": "side by side",
-                                    "domain_label_color": "black", "bifiltration_face_color": BIFILTRATION_COLOR,
-                                    "data_mesh_left_inches": .17,
-                                    "bifiltration_row_value_gutter_inches": .005,
-                                    "bifiltration_style": asdict(BIFILTRATION_STYLE),
-                                    "bifiltration_smooth_lighting": True,
-                                    "bifiltration_color_semantics": "shared included geometry; pale full-mesh context",
-                                    "landscape_level_labels": "above", "parameter_axis_labels": ["radius r", "curvature c"],
-                                    "vectorisation_panel_center_x_inches": vector_center,
-                                    "landscape_pair_center_x_inches": landscape_center,
-                                    "landscape_panel_bottom_inches": landscape_bottom,
-                                    "landscape_heading_offset_inches": .22,
-                                    "landscape_radius_label_offset_inches": .23,
-                                    "landscape_panel_size_inches": landscape_size,
-                                    "hilbert_panel_size_inches": hilbert_size,
-                                    "vectorisation_panel_titles": ["Landscapes", "Hilbert matrix"],
-                                    "summary_title_style": summary_title_style,
-                                    "major_tick_label_padding_points": 1,
-                                    "pipeline_arrow_style": {"arrowstyle": "simple", "color": "#222222",
-                                                             "mutation_scale": 12, "linewidth": .5},
-                                    "bifiltration_arrow_style": {"arrowstyle": "-|>", "color": "#707070",
-                                                                  "mutation_scale": 7, "linewidth": .7},
-                                    "major_tick_lengths_points": {"heatmaps_and_colorbars": 1.5, "insight": 2},
-                                    "hilbert_colorbar_label_padding_points": 3,
-                                    "survival_style_reference": "figures.ds.hilbert_count_summary_plot",
-                                    "survival_line_color": HILBERT_SURVIVAL_LINE_COLOR,
-                                    "survival_marker_color": HILBERT_SURVIVAL_MARKER_COLOR,
-                                    "hilbert_panel_title": "Hilbert matrix",
-                                    "hilbert_color_limits": [0, HILBERT_DISPLAY_MAX],
-                                    "hilbert_colorbar_label": "vertical right",
-                                    "hilbert_roi_label_position": "top left; 1.5-point inset",
-                                    "landscape_ticks": [0, 25, 50], "integral_annotation": "floor; display only",
-                                    "landscape_colorbar_ticks": "integer automatic",
-                                    "hilbert_colorbar_ticks": [0, 10, HILBERT_DISPLAY_MAX],
-                                    "hilbert_colorbar_top_label": ">= 20",
-                                    "vectorisation_curvature_label_offset_inches": {"landscapes": .22, "hilbert": .19},
-                                    "landscape_colorbar_left_inches": colorbar_left,
-                                    "bifiltration_labels": {"radius_arrow": "top", "radius_values": "bottom",
-                                                            "curvature_arrow": "right", "curvature_values": "left",
-                                                            "rbc": "curvature kappa_1", "dendrite": "curvature kappa_1 kappa_2"},
-                                    "landscape_shared_color_limits": [0, maximum], "placeholder_text_in_art": False}
+        data.metadata["display"] = {
+            "figure_inches": FIGURE_SIZE, "dpi": dpi, "bbox_inches": None,
+            "layout_inches": {"panel_height": PANEL_HEIGHT, "row_bottoms": ROW_BOTTOMS,
+                              "data_x": DATA_X, "grid_x": GRID_X, "vector_x": VECTOR_X,
+                              "vector_colorbar_x": VECTOR_COLORBAR_X, "colorbar_width": COLORBAR_WIDTH,
+                              "insight_x": INSIGHT_X, "title_offset": TITLE_OFFSET,
+                              "xlabel_offset": XLABEL_OFFSET, "ylabel_offset": YLABEL_OFFSET},
+            "font_sizes_points": {"headers_row_labels_panel_letters": HEADER_FONTSIZE,
+                                  "labels_titles": LABEL_FONTSIZE, "ticks_legends_annotations": TICK_FONTSIZE},
+            "column_headers": column_headers, "panel_letters": "(a)-(d) RBC row, (e)-(h) dendrite row",
+            "panel_titles": ["Persistence landscapes", "Hilbert matrix", "Landscape integrals",
+                             "Hilbert-count survival"],
+            "parameter_axis_labels": ["Radius r", "Curvature c"],
+            "rbc_curvature_color_limits": rbc_limits, "ds_curvature_color_limits": ds_limits,
+            "curvature_mesh_colormap": "magma_r", "landscape_colormap": "viridis",
+            "landscape_shared_color_limits": [0, maximum], "landscape_colorbar_ticks": "integer automatic",
+            "landscape_ticks": [0, 25, 50], "integral_annotation": "floor; display only",
+            "hilbert_color_limits": [0, HILBERT_DISPLAY_MAX],
+            "hilbert_colorbar_ticks": [0, 10, HILBERT_DISPLAY_MAX], "hilbert_colorbar_top_label": ">= 20",
+            "class_colors": CLASS_COLORS, "bifiltration_face_color": BIFILTRATION_COLOR,
+            "bifiltration_style": asdict(BIFILTRATION_STYLE), "bifiltration_smooth_lighting": True,
+            "bifiltration_color_semantics": "shared included geometry; pale full-mesh context",
+            "survival_style_reference": "figures.ds.hilbert_count_summary_plot",
+            "survival_line_color": HILBERT_SURVIVAL_LINE_COLOR,
+            "survival_marker_color": HILBERT_SURVIVAL_MARKER_COLOR,
+            "placeholder_text_in_art": False,
+        }
         fig.canvas.draw()
         data.metadata["display"]["heatmap_bounds_inches"] = [
             (ax.get_position().bounds * np.array([*FIGURE_SIZE, *FIGURE_SIZE])).tolist()
