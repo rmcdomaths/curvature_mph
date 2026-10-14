@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import PolyCollection
 from matplotlib.lines import Line2D
 from matplotlib.colors import Normalize, to_rgb
-from matplotlib.patches import FancyArrowPatch, Rectangle
+from matplotlib.patches import FancyArrowPatch, Polygon, Rectangle
 from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, MaxNLocator
 import multipers as mp
 import numpy as np
@@ -73,16 +73,21 @@ RBC_RESOLUTION = (100, 100)
 DENDRITE_FILE = "d011"
 
 # Display grades and cameras do not change the vectorization/integration boxes.
-RBC_RADII = (0.0, 6.0, 12.0)
-RBC_CURVATURES = (25.0, 15.0, 5.0)  # bottom to top
+RBC_RADII = (5, 15, 25)
+RBC_CURVATURES = (30.0, 20.0, 10.0)  # bottom to top
 DS_RADII = (0.1, 0.5, 0.9)
 DS_CURVATURES = (60.0, 30.0, 5.0)  # bottom to top
-RBC_VIEW = (25.0, -60.0, 0.0)
+RBC_VIEW = (30.0, -60.0, 0.0)
 DS_CONTEXT_DISTANCE_RANGE = (0, 1)
 DS_CONTEXT_CURVATURE_RANGE = (0.0, 80.0)
 DS_CONTEXT_RESOLUTION = (160, 160)
 SURVIVAL_MAX_THRESHOLD = 25
 HILBERT_DISPLAY_MAX = 20  # Colour saturation only; matrix counts stay unchanged.
+# Rings marking the displayed bifiltration grades on the landscape and Hilbert heatmaps.
+GRADE_MARKER_SIZE = 7
+GRADE_MARKER_WIDTH = .5
+GRADE_MARKER_HALO = "#202020"
+GRADE_MARKER_HALO_WIDTH = .3
 FIGURE_SIZE = (7.0, 2.95)
 # Layout in inches. Every panel in a row shares one bottom and one height; each
 # column shares one x-extent across both rows, so edges align on a single grid.
@@ -100,6 +105,13 @@ YLABEL_OFFSET = .22  # Right edge of every y label sits this far left of its axe
 VECTOR_YLABEL_OFFSET = .15  # Closer for the narrower heatmap tick labels.
 LANDSCAPE_SIZE = .66  # Square landscape panels, vertically centred in their row.
 HEADER_Y = 2.84
+# Pipeline header: connected chevrons, each spanning its column from the panel-letter edge.
+CHEVRON_HEIGHT = .19
+CHEVRON_TIP = .09  # Horizontal depth of each point and matching notch.
+CHEVRON_GAP = .04  # White space between consecutive chevrons.
+CHEVRON_RIGHT = 6.98
+CHEVRON_COLOR = "#c6d6e3"  # Tint of BIFILTRATION_COLOR.
+CHEVRON_TEXT_COLOR = "#1d3a52"
 # Three type sizes: column headers/row labels/panel letters, labels/titles, ticks/legends.
 HEADER_FONTSIZE, LABEL_FONTSIZE, TICK_FONTSIZE = 8.0, 7.0, 6.0
 RBC_CURVATURE_MESH_COLOR_RANGE = (0.0, 50.0)  # Display only.
@@ -110,6 +122,8 @@ BIFILTRATION_COLOR = "#527b9b"
 BIFILTRATION_STYLE = BifiltrationMeshStyle(
     edge_width=.035, edge_color="#23435a", vertex_size=.22,
     vertex_color="#173a5e", ambient=.68, diffuse=.32,
+    # Inner sides seen through gaps in a slice: a pale, matte tint of the same blue.
+    interior_color="#b7cde0", interior_edge_color="#7d99b0",
 )
 # Class colours come from the shared RBC palette in constants/values.py; the pooled
 # stomatocyte colour is that palette's own '-0.50_stomatocyte' entry.
@@ -400,6 +414,46 @@ def _arrow(fig, start: tuple, end: tuple, color: str = "#707070", *,
     ))
 
 
+def _stage_chevrons(fig, edges: tuple, labels: tuple) -> list[tuple[float, float]]:
+    """Draw the pipeline stages as connected chevrons in the header band.
+
+    ``edges`` holds each stage's left edge plus the final right edge (inches).
+    Each chevron's point fills the next one's notch, separated by ``CHEVRON_GAP``.
+    Returns the (left, right) extent of each chevron body, excluding the point.
+    """
+    top, bottom = HEADER_Y + CHEVRON_HEIGHT / 2, HEADER_Y - CHEVRON_HEIGHT / 2
+    bounds = []
+    for i, label in enumerate(labels):
+        first, last = i == 0, i == len(labels) - 1
+        left = edges[i]
+        right = edges[i + 1] - (0 if last else CHEVRON_GAP + CHEVRON_TIP)
+        points = [(left, top), (right, top)]
+        points += [] if last else [(right + CHEVRON_TIP, HEADER_Y)]
+        points += [(right, bottom), (left, bottom)]
+        points += [] if first else [(left + CHEVRON_TIP, HEADER_Y)]
+        fig.add_artist(Polygon(np.divide(points, FIGURE_SIZE), closed=True, transform=fig.transFigure,
+                               facecolor=CHEVRON_COLOR, edgecolor="none", zorder=0))
+        # Centre the label on the visible body, between the notch and the point.
+        body_left = left + (0 if first else CHEVRON_TIP)
+        _text(fig, (body_left + right) / 2, HEADER_Y, label, ha="center", va="center_baseline",
+              fontsize=HEADER_FONTSIZE, fontweight="bold", color=CHEVRON_TEXT_COLOR)
+        bounds.append((left, right))
+    return bounds
+
+
+def _grade_markers(ax, radii: tuple, curvatures: tuple) -> None:
+    """Mark the displayed bifiltration grades (natural r, c) on a heatmap.
+
+    A white ring over a slightly wider dark ring stays visible on both ends of
+    viridis. Markers are unclipped so grades on an axis edge (e.g. r = 0) show fully.
+    """
+    r, c = np.meshgrid(radii, curvatures)
+    for edge, width in ((GRADE_MARKER_HALO, GRADE_MARKER_WIDTH + 2 * GRADE_MARKER_HALO_WIDTH),
+                        ("white", GRADE_MARKER_WIDTH)):
+        ax.scatter(r.ravel(), c.ravel(), s=GRADE_MARKER_SIZE, facecolors="none",
+                   edgecolors=edge, linewidths=width, clip_on=False, zorder=3)
+
+
 def _curvature_mesh(ax, filtration: TFiltration, view: tuple) -> tuple:
     """Depth-sorted curvature-coloured input mesh; colour limits are display-only."""
     data = filtration.t_bio_data
@@ -545,17 +599,10 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
         fig = plt.figure(figsize=FIGURE_SIZE)
         rbc_bottom, ds_bottom = ROW_BOTTOMS["rbc"], ROW_BOTTOMS["dendrite"]
         vector_width, insight_width = VECTOR_X[1] - VECTOR_X[0], INSIGHT_X[1] - INSIGHT_X[0]
-        column_centers = [float(np.mean(x)) for x in (DATA_X, GRID_X, VECTOR_X, INSIGHT_X)]
         column_headers = ("Data", "Bifiltration", "Vectorization", "Analysis")
-        for x, label in zip(column_centers, column_headers):
-            _text(fig, x, HEADER_Y, label, ha="center", va="center",
-                  fontsize=HEADER_FONTSIZE, fontweight="bold")
-        for left_center, right_center in zip(column_centers, column_centers[1:]):
-            middle = (left_center + right_center) / 2
-            _arrow(fig, (middle - .15, HEADER_Y), (middle + .15, HEADER_Y), color="0.6",
-                   arrowstyle="simple", mutation_scale=9, linewidth=0)
         # Letters sit at each column's left content edge; titles follow on the same baseline.
         letter_x = (.02, GRID_X[0] - .30, VECTOR_X[0] - .30, INSIGHT_X[0] - .32)
+        chevron_bounds = _stage_chevrons(fig, (*letter_x, CHEVRON_RIGHT), column_headers)
         columns = (DATA_X, GRID_X, VECTOR_X, INSIGHT_X)
         renderer = fig.canvas.get_renderer()
         letter_ends = {}
@@ -625,6 +672,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
             image = ax.imshow(data.landscapes[level].T, origin="lower", extent=(0, 50, 50, 0),
                               cmap="viridis", vmin=0, vmax=maximum,
                               interpolation="nearest", aspect="auto", rasterized=True)
+            _grade_markers(ax, RBC_RADII, RBC_CURVATURES)
             ax.set(xticks=[0, 25, 50], yticks=[0, 25, 50])
             ax.tick_params(length=1.5)
             if level == 0:
@@ -658,8 +706,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
         # Natural curvature increases downwards, so c0 is the displayed top.
         hilbert_ax.annotate("ROI", (r0, c0), xytext=(1.5, -1.5), textcoords="offset points",
                             color="white", fontsize=TICK_FONTSIZE, ha="left", va="top")
-        for r in DS_RADII:
-            hilbert_ax.scatter([r]*3, DS_CURVATURES, s=7, facecolors="none", edgecolors="white", linewidths=.5)
+        _grade_markers(hilbert_ax, DS_RADII, DS_CURVATURES)
         hilbert_ax.set(xlabel="Radius $r$", ylabel="Curvature $c$", xticks=[.2, .5, .8], yticks=[0, 40, 80])
         hilbert_ax.tick_params(length=1.5)
         place_axis_labels(hilbert_ax, vector_width, VECTOR_YLABEL_OFFSET)
@@ -723,7 +770,10 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
                               "vector_ylabel_offset": VECTOR_YLABEL_OFFSET, "landscape_size": LANDSCAPE_SIZE},
             "font_sizes_points": {"headers_row_labels_panel_letters": HEADER_FONTSIZE,
                                   "labels_titles": LABEL_FONTSIZE, "ticks_legends_annotations": TICK_FONTSIZE},
-            "column_headers": column_headers, "panel_title_placement": "left-aligned after the panel letter, shared baseline", "panel_letters": "(a)-(d) RBC row, (e)-(h) dendrite row",
+            "column_headers": column_headers,
+            "header_style": {"type": "connected chevrons", "color": CHEVRON_COLOR, "text_color": CHEVRON_TEXT_COLOR,
+                             "height": CHEVRON_HEIGHT, "tip": CHEVRON_TIP, "gap": CHEVRON_GAP,
+                             "body_bounds_inches": chevron_bounds}, "panel_title_placement": "left-aligned after the panel letter, shared baseline", "panel_letters": "(a)-(d) RBC row, (e)-(h) dendrite row",
             "panel_titles": ["Surface mesh", "Geodesic bifiltration G_{r,c}", "Persistence landscapes", "Hilbert matrix", "RBC classification features",
                              "Hilbert-count survival"],
             "parameter_axis_labels": ["Radius r", "Curvature c"],
@@ -732,6 +782,9 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
             "curvature_mesh_colormap": "magma_r", "landscape_colormap": "viridis",
             "landscape_shared_color_limits": [0, maximum], "landscape_colorbar_ticks": "integer automatic",
             "landscape_ticks": [0, 25, 50], "integral_annotation": "floor; display only",
+            "grade_markers": {"panels": ["landscapes", "hilbert"], "rbc_grades": [RBC_RADII, RBC_CURVATURES],
+                              "dendrite_grades": [DS_RADII, DS_CURVATURES],
+                              "style": "white ring with dark halo, unclipped"},
             "hilbert_color_limits": [0, HILBERT_DISPLAY_MAX],
             "hilbert_colorbar_ticks": [0, 10, HILBERT_DISPLAY_MAX], "hilbert_colorbar_top_label": ">= 20",
             "class_colors": CLASS_COLORS, "bifiltration_face_color": BIFILTRATION_COLOR,
