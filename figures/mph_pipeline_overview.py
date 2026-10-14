@@ -38,10 +38,10 @@ from constants.ds.paths import (
     DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT,
 )
 from constants.specifications import (
-    PresetFiltrationSpecifications, Routine, TLandscapeSpecification,
-    TMPHSpecification,
+    PresetFiltrationSpecifications, PresetVectorizationSpecifications, Routine,
+    TLandscapeSpecification, TMPHSpecification, compute_basic_integrals,
 )
-from figures.ds.bifiltration_panels import (
+from figures.bifiltration_panels import (
     BifiltrationMeshStyle, plot_projected_bifiltration_slice, project_vertices,
 )
 from figures.ds.survival_panels import plot_human_annotation_region, style_comparison_axis
@@ -69,7 +69,7 @@ RBC_RADIUS_BIN = 0.5
 RBC_CURVATURE_BIN = 0.5
 RBC_DISTANCE_RANGE = (0.0, 50.0)
 RBC_CURVATURE_RANGE = (0.0, 50.0)  # natural c = 300 k1; decreases upwards
-RBC_RESOLUTION = (100, 100)
+RBC_RESOLUTION = (100, 100)  # Display grid; loop scores use the feature grid instead.
 DENDRITE_FILE = "d011"
 
 # Display grades and cameras do not change the vectorization/integration boxes.
@@ -156,8 +156,8 @@ class PipelineData:
 
     rbc: TFiltration
     dendrite: TFiltration
-    landscapes: np.ndarray  # (level, distance, curvature), homological degree 1
-    loop_integrals: np.ndarray  # unscaled area-weighted integrals, levels 1 and 2
+    landscapes: np.ndarray  # (level, distance, curvature), homological degree 1, display grid
+    loop_integrals: np.ndarray  # feature definition (raw sums on the feature grid), levels 1 and 2
     hilbert_roi: np.ndarray
     hilbert_context: np.ndarray
     ds_curvature_range: tuple[float, float]
@@ -179,7 +179,8 @@ def landscape_integrals(
 
     Input axes are (level, distance, internal curvature). Positive cell area
     integrates in natural c despite its decreasing sampling order. These are
-    physical parameter-area integrals, distinct from the legacy raw grid sums.
+    physical parameter-area integrals over the display window, recorded for
+    provenance only; the loop scores use ``feature_loop_integrals``.
     """
     values = np.asarray(landscapes, dtype=float)
     if values.ndim != 3 or 0 in values.shape or not np.isfinite(values).all() or np.any(values < 0):
@@ -191,12 +192,33 @@ def landscape_integrals(
     return values.sum(axis=(1, 2)) * cell_area
 
 
+def rbc_feature_vectorization() -> TLandscapeSpecification:
+    """Landscape box of the RBC feature table, restricted to degree 1, levels 1 and 2.
+
+    Box and resolution come from the shared RBC geodesic k1 preset that generates
+    ``RBC_FEATURE_CSV``; each landscape level is independent of how many are requested.
+    """
+    preset = PresetVectorizationSpecifications("landscapes").get(
+        "k1", "geodesic", curvature_scaling=RBC_CURVATURE_SCALE, data_type="RBC")
+    return TLandscapeSpecification([1], [2], preset.distance_range, preset.curvature_range, preset.resolution)
+
+
+def feature_loop_integrals(landscapes: np.ndarray) -> np.ndarray:
+    """Degree-1 ``_all`` integrals of levels 1 and 2 via the shared feature helper.
+
+    Input axes are (level, distance, internal curvature) on the feature grid. The
+    helper uses raw grid sums without a cell-area factor, matching the feature CSV.
+    """
+    features = compute_basic_integrals({"landscape_degree_1": np.asarray(landscapes)})
+    return np.array([features[f"integral_degree-1_lambda-{level}_all"] for level in (0, 1)])
+
+
 def load_rbc_feature_csv(path: str | Path) -> list[dict]:
     """Read the two raw degree-1 loop integrals (levels 1 and 2) per cell.
 
     Required columns: filenum, cell_type, and ``RBC_FEATURE_COLUMNS``. Stomatocytes
-    I/II are pooled; other cell types (echinocytes) are skipped. Scores are unscaled
-    area integrals over this recipe's box. The sample whose zero-padded filenum
+    I/II are pooled; other cell types (echinocytes) are skipped. Scores are raw
+    landscape grid sums over the shared feature box. The sample whose zero-padded filenum
     equals ``RBC_FILE`` is the displayed mesh and is highlighted.
     """
     rows = []
@@ -291,10 +313,14 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
     rbc.filtration = rbc.filtration.quantize(c_bin_size=RBC_RADIUS_BIN, r_bin_size=RBC_CURVATURE_BIN)
     mph = TMPH(rbc, TMPHSpecification([1], quantize=False), COMPUTE)
     spec = TLandscapeSpecification([1], [2], RBC_DISTANCE_RANGE, RBC_CURVATURE_RANGE, RBC_RESOLUTION)
-    landscapes = TVectorize(mph, spec, COMPUTE).computed["landscape_degree_1"]
+    landscapes = TVectorize(mph, spec, COMPUTE).computed["landscape_degree_1"]  # display only
     if np.any(landscapes[1] > landscapes[0] + 1e-5):
         raise ValueError("Landscape levels are not ordered.")
-    integrals = landscape_integrals(landscapes, RBC_DISTANCE_RANGE, RBC_CURVATURE_RANGE)
+    display_integrals = landscape_integrals(landscapes, RBC_DISTANCE_RANGE, RBC_CURVATURE_RANGE)
+    # Loop scores follow the feature table's box and integral, not the display window.
+    feature_spec = rbc_feature_vectorization()
+    feature_landscapes = TVectorize(mph, feature_spec, COMPUTE).computed["landscape_degree_1"]
+    integrals = feature_loop_integrals(feature_landscapes)
 
     print("Computing d011 bifiltration and loading saved Hilbert counts", flush=True)
     directory = minimal_presentation_directory(
@@ -343,7 +369,7 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
     if not example_matches:
         warnings.warn(
             f"CSV scores of the displayed cell {RBC_FILE} {[highlight['loop_score_1'], highlight['loop_score_2']]} "
-            f"disagree with the integrals of the displayed landscapes {integrals.tolist()} "
+            f"disagree with the recomputed feature integrals {integrals.tolist()} "
             "(tolerance 1% + 0.5). The star is plotted at the CSV values.", stacklevel=2,
         )
     metadata = {
@@ -356,10 +382,14 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
             "filtration": vars(rbc_spec), "homological_degree": 1, "levels": [1, 2],
             "quantization": {"method": "floor", "coordinate_order": ["r", "-300 k1"],
                              "bin_widths": [RBC_RADIUS_BIN, RBC_CURVATURE_BIN], "origins": [0, 0]},
-            "vectorization": vars(spec), "module_approximation": "multipers default module approximation",
+            "display_vectorization": vars(spec), "feature_vectorization": vars(feature_spec),
+            "module_approximation": "multipers default module approximation",
             "sampling": "r lower-inclusive/upper-exclusive; natural c upper-inclusive/lower-exclusive",
-            "integral_definition": "sum(lambda) * delta_r * abs(delta_c); unscaled rectangle quadrature",
-            "loop_integrals": integrals.tolist(), "raw_grid_sums": landscapes.sum(axis=(1, 2), dtype=float).tolist(),
+            "integral_definition": "compute_basic_integrals '_all': raw sum(lambda) on the feature_vectorization "
+                                   "grid, no cell-area factor; the display window is not the integration box",
+            "loop_integrals": integrals.tolist(),
+            "display_window_area_integrals": display_integrals.tolist(),
+            "display_raw_grid_sums": landscapes.sum(axis=(1, 2), dtype=float).tolist(),
             "view": RBC_VIEW, "slice_radii": RBC_RADII, "slice_curvatures": RBC_CURVATURES,
         },
         "rbc_feature_panel": {
@@ -367,9 +397,9 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
             "feature_columns": list(RBC_FEATURE_COLUMNS),
             "interpretation": "Feature scatter over a kNN-coloured plane for display; no accuracy, "
                               "cross-validation, or predictions for new cells are computed.",
-            "feature_scaling": "none; raw parameter-area integrals (kNN uses log10 of them)",
+            "feature_scaling": "none; raw landscape grid sums over the feature box (kNN uses log10 of them)",
             "example_matching_tolerance": {"relative": .01, "absolute": .5},
-            "example_matches_displayed_landscapes": example_matches,
+            "example_matches_recomputed_features": example_matches,
             "excluded_feature": "spike score; echinocytes omitted",
             "highlight_minus_computed_integrals": [highlight[f"loop_score_{i+1}"] - float(integrals[i]) for i in range(2)],
             "rows": features,
@@ -465,7 +495,7 @@ def _curvature_mesh(ax, filtration: TFiltration, view: tuple) -> tuple:
     low, high = (RBC_CURVATURE_MESH_COLOR_RANGE if isinstance(data, TRBC)
                  else DS_CURVATURE_MESH_COLOR_RANGE)
     norm = Normalize(low, high, clip=True)
-    cmap = plt.get_cmap("magma_r")
+    cmap = plt.get_cmap("inferno_r")
     colors = cmap(norm(values))[np.asarray(data.mesh.faces)].mean(axis=1)
     normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-15)
@@ -574,7 +604,7 @@ def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int) -> dict:
                                if not (limits[0][0] <= shown(r)[0] <= limits[0][1]
                                        and limits[1][0] <= shown(r)[1] <= limits[1][1])]
     ax.set(xlabel=r"Loop integral $I_1$", ylabel=r"Loop integral $I_2$")
-    ax.legend(loc="upper right", ncol=1, fontsize=TICK_FONTSIZE - 1, frameon=True, framealpha=.85,
+    ax.legend(loc="upper right", ncol=1, fontsize=TICK_FONTSIZE, frameon=True, framealpha=.85,
               facecolor="white", edgecolor="none", handlelength=.6, handletextpad=.3, borderpad=.25,
               labelspacing=.12, borderaxespad=.2, markerscale=1.2)
     for spine in ax.spines.values():
@@ -682,7 +712,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
                 ax.tick_params(labelleft=False)
             ax.text(.93, .94, rf"$\lambda^1_{level + 1}$", transform=ax.transAxes,
                     ha="right", va="top", color="white", fontsize=LABEL_FONTSIZE)
-            # Display-only floor: exact integrals still supply the feature point.
+            # Display-only floor of the feature-box score, not of this display window.
             ax.text(.93, .05, rf"$I_{level + 1}={int(np.floor(data.loop_integrals[level]))}$",
                     transform=ax.transAxes, ha="right", va="bottom", color="white", fontsize=TICK_FONTSIZE)
         _text(fig, float(np.mean(VECTOR_X)), landscape_bottom - XLABEL_OFFSET, "Radius $r$",
@@ -779,7 +809,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
             "parameter_axis_labels": ["Radius r", "Curvature c"],
             "bifiltration_axes": "arrows along left/bottom edges; values and labels outside",
             "rbc_curvature_color_limits": rbc_limits, "ds_curvature_color_limits": ds_limits,
-            "curvature_mesh_colormap": "magma_r", "landscape_colormap": "viridis",
+            "curvature_mesh_colormap": "inferno_r", "landscape_colormap": "viridis",
             "landscape_shared_color_limits": [0, maximum], "landscape_colorbar_ticks": "integer automatic",
             "landscape_ticks": [0, 25, 50], "integral_annotation": "floor; display only",
             "grade_markers": {"panels": ["landscapes", "hilbert"], "rbc_grades": [RBC_RADII, RBC_CURVATURES],
