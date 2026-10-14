@@ -81,7 +81,7 @@ RBC_VIEW = (30.0, -60.0, 0.0)
 DS_CONTEXT_DISTANCE_RANGE = (0, 1)
 DS_CONTEXT_CURVATURE_RANGE = (0.0, 80.0)
 DS_CONTEXT_RESOLUTION = (160, 160)
-SURVIVAL_MAX_THRESHOLD = 25
+SURVIVAL_MAX_THRESHOLD = 22
 HILBERT_DISPLAY_MAX = 20  # Colour saturation only; matrix counts stay unchanged.
 # Rings marking the displayed bifiltration grades on the landscape and Hilbert heatmaps.
 GRADE_MARKER_SIZE = 7

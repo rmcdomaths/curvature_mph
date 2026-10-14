@@ -17,6 +17,9 @@ class BifiltrationMeshStyle:
 
     Zero edge width hides edges; zero vertex size hides every point, including
     isolated vertices. Lighting is specified in camera coordinates.
+    ``interior_color`` (None disables it) marks faces seen from inside the mesh,
+    i.e. through gaps in the slice; it assumes outward-oriented faces. Interior
+    faces are near-flat lit, with no highlight, to read as matte.
     """
 
     edge_width: float = 0.12
@@ -26,9 +29,14 @@ class BifiltrationMeshStyle:
     ambient: float = 0.58
     diffuse: float = 0.42
     light_direction: tuple[float, float, float] = (-0.3, 0.4, 0.8660254)
+    interior_color: str | None = None
+    interior_edge_color: str | None = None
+    interior_ambient: float = 0.85
+    interior_diffuse: float = 0.15
 
     def __post_init__(self) -> None:
-        for name in ("edge_width", "vertex_size", "ambient", "diffuse"):
+        for name in ("edge_width", "vertex_size", "ambient", "diffuse",
+                     "interior_ambient", "interior_diffuse"):
             value = getattr(self, name)
             if not np.isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and nonnegative.")
@@ -129,6 +137,15 @@ def plot_projected_bifiltration_slice(
         if not len(triangles):
             return
         xyz = vertices[triangles]
+        interior = np.zeros(len(triangles), dtype=bool)
+        if not ghost and style.interior_color is not None:
+            # Outward faces pointing away from the camera (larger depth is nearer)
+            # show their inner side. Drop those hidden behind selected outer faces
+            # so depth-sorting errors cannot expose them.
+            interior = np.cross(xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0])[:, 2] < 0
+            keep = ~interior
+            keep[interior] = _visible_vertices(xyz[interior].mean(axis=1), xyz[~interior])
+            triangles, xyz, interior = triangles[keep], xyz[keep], interior[keep]
         normals = (vertex_normals[triangles].mean(axis=1) if smooth_lighting else
                    np.cross(xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0]))
         normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-15)
@@ -145,12 +162,19 @@ def plot_projected_bifiltration_slice(
             highlight = 0.16 * np.maximum(normals @ half_vector, 0) ** 24
             colors = np.asarray(to_rgb(rgb))[None, :] * intensity[:, None]
             colors = colors * (1 - highlight[:, None]) + highlight[:, None]
+        edge_colors = np.tile(to_rgb(style.edge_color), (len(triangles), 1))
+        if np.any(interior):
+            camera_normals = normals[interior] * np.where(normals[interior, 2:] < 0, -1.0, 1.0)
+            interior_intensity = np.clip(
+                style.interior_ambient + style.interior_diffuse * np.maximum(camera_normals @ light, 0), 0, 1)
+            colors[interior] = np.asarray(to_rgb(style.interior_color))[None, :] * interior_intensity[:, None]
+            edge_colors[interior] = to_rgb(style.interior_edge_color or style.edge_color)
         if ghost:
             colors = 0.82 + 0.18 * colors
         order = np.argsort(xyz[:, :, 2].mean(axis=1), kind="stable")
         ax.add_collection(PolyCollection(
             xyz[order, :, :2], facecolors=colors[order],
-            edgecolors=style.edge_color if not ghost and style.edge_width > 0 else "none",
+            edgecolors=edge_colors[order] if not ghost and style.edge_width > 0 else "none",
             linewidths=style.edge_width if not ghost else 0,
             antialiaseds=True, rasterized=True, zorder=0 if ghost else 1,
         ))
