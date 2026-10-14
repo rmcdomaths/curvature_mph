@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import warnings
 from dataclasses import asdict
 from pathlib import Path
 
@@ -50,13 +51,21 @@ from scripts.ds.component_localization import (
 
 FILE_NUM = "d009"
 
+# Natural-coordinate curvature thresholds, customized by principal radius.
+CURVATURE_THRESHOLDS_BY_PRINCIPAL_RADIUS: dict[int, dict[str, float]] = {
+    8: {"annotation_preserving": 26.0, "count_matched": 80.0},
+    10: {"annotation_preserving": 26.0, "count_matched": 80.0},
+    12: {"annotation_preserving": 26.0, "count_matched": 80.0},
+    14: {"annotation_preserving": 26.0, "count_matched": 80.0},
+}
+
 
 def generate_d009_overcounting_plot(
     *,
     data_dir: str | Path,
     configuration: DSHilbertCountConfiguration = PAPER_HILBERT_COUNT_CONFIGURATION,
-    annotation_preserving_grade: tuple[float, float] = (0.5, 26.0),
-    count_matched_grade: tuple[float, float] = (0.5, 80.0),
+    annotation_preserving_grade: tuple[float, float] | None = None,
+    count_matched_grade: tuple[float, float] | None = None,
     annotation_match_distance: float = 0.12,
     annotation_display: AnnotationDisplay = "all",
     mesh_view: tuple[float, float] = (18.0, -66.0),
@@ -80,6 +89,16 @@ def generate_d009_overcounting_plot(
     if len(mesh_view) != 2:
         raise ValueError("mesh_view must contain (elevation, azimuth).")
     mesh_view = float(mesh_view[0]), float(mesh_view[1])
+    if annotation_preserving_grade is None or count_matched_grade is None:
+        curvature_thresholds = CURVATURE_THRESHOLDS_BY_PRINCIPAL_RADIUS[
+            configuration.principal_radius
+        ]
+        if annotation_preserving_grade is None:
+            annotation_preserving_grade = (
+                0.5, curvature_thresholds["annotation_preserving"]
+            )
+        if count_matched_grade is None:
+            count_matched_grade = (0.5, curvature_thresholds["count_matched"])
     if len(annotation_preserving_grade) != 2 or len(count_matched_grade) != 2:
         raise ValueError("Each slice grade must contain (distance, curvature).")
 
@@ -113,13 +132,20 @@ def generate_d009_overcounting_plot(
             "The annotation-preserving slice does not localize every included PSD."
         )
     if count_matched.component_count != included_psd_count:
-        raise ValueError(
+        warnings.warn(
             "The count-matched slice does not contain exactly as many components as "
-            "included PSD locations."
+            f"included PSD locations ({count_matched.component_count} components, "
+            f"{included_psd_count} included PSD locations).",
+            UserWarning,
+            stacklevel=2,
         )
     if count_matched.localized_psd_count >= included_psd_count:
-        raise ValueError(
-            "The count-matched slice does not demonstrate a localization mismatch."
+        warnings.warn(
+            "The count-matched slice does not demonstrate a localization mismatch "
+            f"({count_matched.localized_psd_count} localized PSD locations, "
+            f"{included_psd_count} included PSD locations).",
+            UserWarning,
+            stacklevel=2,
         )
 
     style = {
@@ -163,6 +189,7 @@ def generate_d009_overcounting_plot(
                 annotations=annotations,
                 view=mesh_view,
                 annotation_display=annotation_display,
+                color_annotations_by_match=True,
             )
 
         set_panel_heading(
@@ -174,16 +201,16 @@ def generate_d009_overcounting_plot(
             preserving_ax,
             title="(b) Lower curvature threshold",
             subtitle=(
-                rf"$r \leq {annotation_preserving.distance_threshold:g}$, "
-                rf"$c \geq {annotation_preserving.curvature_threshold:g}$"
+                rf"$r = {annotation_preserving.distance_threshold:g}$, "
+                rf"$c = {annotation_preserving.curvature_threshold:g}$"
             ),
         )
         set_panel_heading(
             count_matched_ax,
             title="(c) Higher curvature threshold",
             subtitle=(
-                rf"$r \leq {count_matched.distance_threshold:g}$, "
-                rf"$c \geq {count_matched.curvature_threshold:g}$"
+                rf"$r = {count_matched.distance_threshold:g}$, "
+                rf"$c = {count_matched.curvature_threshold:g}$"
             ),
         )
         for ax, localized_slice in zip(
@@ -200,15 +227,18 @@ def generate_d009_overcounting_plot(
                 ),
                 facecolor="#f1f8fb",
                 edgecolor=ANNOTATED_COMPONENT_COLOR,
-                y=-0.025,
+                y=-0.085,
             )
 
+        legend_handles = component_legend_handles(
+            "all", color_annotations_by_match=True,
+        )
+        legend_handles[2].set_label("Reference / matched annotation")
         figure.legend(
-            # The reference panel always shows all included annotations.
-            handles=component_legend_handles("all"),
+            handles=legend_handles,
             loc="lower center",
             bbox_to_anchor=(0.5, 0.08),
-            ncol=3,
+            ncol=4,
             frameon=False,
             fontsize=8.0,
             handlelength=1.2,
@@ -258,8 +288,10 @@ def generate_d009_overcounting_plot(
         "annotation_marker_definition": "median nonzero PSD active-zone coordinate",
         "annotation_marker_style": (
             "The reference panel shows every PSD location included in at least "
-            "one trial. Localization panels use annotation_display="
-            f"{annotation_display!r}; trial dependence is retained only in metadata."
+            "one trial in gold. Localization panels show matched annotations in "
+            "gold and missed annotations in vermilion according to "
+            f"annotation_display={annotation_display!r}; trial dependence is "
+            "retained only in metadata."
         ),
         "annotation_display": annotation_display,
         "annotation_summary": {

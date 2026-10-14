@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from math import ceil
 from pathlib import Path
+from typing import Literal
 
 import matplotlib
 
@@ -28,6 +29,7 @@ from figures.ds.component_localization_panels import (
     add_count_summary,
     component_legend_handles,
     plot_component_slice,
+    plot_localization_count_bar,
     set_panel_heading,
 )
 from scripts.ds.component_localization import (
@@ -67,6 +69,8 @@ def generate_component_localization_gallery(
     configuration: DSHilbertCountConfiguration = PAPER_HILBERT_COUNT_CONFIGURATION,
     annotation_match_distance: float = 0.12,
     annotation_display: AnnotationDisplay = "all",
+    count_display: Literal["box", "bar"] = "box",
+    color_annotations_by_match: bool = False,
     columns: int = 3,
     panel_size: tuple[float, float] = (2.8, 3.0),
     save_dir: str | Path = DS_DENDRITE_COMPONENT_LOCALIZATION_GALLERY_DIR,
@@ -84,6 +88,8 @@ def generate_component_localization_gallery(
         raise ValueError("columns must be positive.")
     if not np.isfinite(annotation_match_distance) or annotation_match_distance <= 0:
         raise ValueError("annotation_match_distance must be positive and finite.")
+    if count_display not in {"box", "bar"}:
+        raise ValueError("count_display must be 'box' or 'bar'.")
     data_dir = Path(data_dir).expanduser()
     save_dir = Path(save_dir)
     rows = ceil(len(examples) / columns)
@@ -112,8 +118,15 @@ def generate_component_localization_gallery(
         axes = []
         results = []
         for index, example in enumerate(examples):
+            panel_grid = (
+                grid[index // columns, index % columns].subgridspec(
+                    2, 1, height_ratios=(0.88, 0.12), hspace=0,
+                )
+                if count_display == "bar"
+                else None
+            )
             ax = figure.add_subplot(
-                grid[index // columns, index % columns],
+                panel_grid[0] if panel_grid is not None else grid[index // columns, index % columns],
                 projection="3d",
             )
             annotation_data = load_dendrite_annotations(data_dir, example.file_num)
@@ -140,13 +153,14 @@ def generate_component_localization_gallery(
                 annotations=annotation_data.table,
                 view=example.view,
                 annotation_display=annotation_display,
+                color_annotations_by_match=color_annotations_by_match,
             )
             set_panel_heading(
                 ax,
                 title=example.title or example.file_num,
                 subtitle=(
-                    rf"$r \leq {distance_threshold:g}$, "
-                    rf"$c \geq {curvature_threshold:g}$"
+                    rf"$r = {distance_threshold:g}$, "
+                    rf"$c = {curvature_threshold:g}$"
                 ),
             )
             annotation_count = len(localized_slice.annotation_matches)
@@ -159,12 +173,33 @@ def generate_component_localization_gallery(
             )
             if example.note:
                 summary += f"\n{example.note}"
-            add_count_summary(
-                ax,
-                summary,
-                facecolor="#f1f8fb",
-                edgecolor=ANNOTATED_COMPONENT_COLOR,
-            )
+            if panel_grid is None:
+                add_count_summary(
+                    ax,
+                    summary,
+                    facecolor="#f1f8fb",
+                    edgecolor=ANNOTATED_COMPONENT_COLOR,
+                )
+            else:
+                bar_ax = figure.add_subplot(panel_grid[1])
+                plot_localization_count_bar(
+                    bar_ax,
+                    matched=localized_slice.matched_component_count,
+                    unmatched=localized_slice.unmarked_component_count,
+                    missed=annotation_count - localized_slice.localized_psd_count,
+                    fontsize=7.0,
+                    horizontal_padding=0.10,
+                    bar_height=0.58,
+                )
+                bar_position = bar_ax.get_position()
+                bar_ax.set_position(
+                    [
+                        bar_position.x0,
+                        bar_position.y0 + 0.32 * bar_position.height,
+                        bar_position.width,
+                        bar_position.height,
+                    ]
+                )
             axes.append(ax)
             results.append(
                 {
@@ -186,10 +221,13 @@ def generate_component_localization_gallery(
             ax.set_axis_off()
 
         figure.legend(
-            handles=component_legend_handles(annotation_display),
+            handles=component_legend_handles(
+                annotation_display,
+                color_annotations_by_match=color_annotations_by_match,
+            ),
             loc="lower center",
             bbox_to_anchor=(0.5, 0.015 / rows),
-            ncol=3,
+            ncol=4 if color_annotations_by_match else 3,
             frameon=False,
             fontsize=8.0,
             handlelength=1.2,
@@ -224,6 +262,8 @@ def generate_component_localization_gallery(
         "filtration_configuration": asdict(configuration),
         "annotation_match_distance": annotation_match_distance,
         "annotation_display": annotation_display,
+        "count_display": count_display,
+        "color_annotations_by_match": color_annotations_by_match,
         "annotation_match_definition": (
             "An included PSD marker matches the component containing its nearest "
             "selected vertex when their Euclidean distance is at most the "

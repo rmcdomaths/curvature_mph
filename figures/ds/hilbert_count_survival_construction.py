@@ -1,4 +1,4 @@
-"""Illustrate d000's geodesic count distribution and its survival construction.
+"""Illustrate d004's geodesic count distribution and its survival construction.
 
 Run with ``python -m figures.ds.hilbert_count_survival_construction`` and set
 DENDRITIC_SPINE_DATA_DIR to the local data directory.
@@ -41,7 +41,7 @@ from scripts.ds.hilbert_matrix_from_saved_minpres import (
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
 
-def generate_d000_survival_construction(
+def generate_d004_survival_construction(
     *,
     data_dir: str | Path,
     publication_save_dir: str | Path | None = None,
@@ -80,17 +80,17 @@ def generate_d000_survival_construction(
         principal_radius=config.principal_radius,
     )
     tds = TDS(
-        file_num="d000",
+        file_num="d004",
         data_dir=data_dir,
         save_dir=presentation_dir,
         mesh_type=config.mesh_type,
         principal_radius=config.principal_radius,
         exclude_flagged_spine_annotations=config.exclude_flagged_spine_annotations,
         load_obj=False,
+        load_spine_counts=False,
     )
     sample = {
-        "file_num": "d000",
-        "human_spine_counts": tuple(int(count) for count in tds.spine_counts),
+        "file_num": "d004",
         "minimal_presentation_path": presentation_dir / f"{tds.file_num}_minpres.pkl",
         "hilbert_matrix": hilbert_matrix_from_saved_minpres(
             tds,
@@ -120,13 +120,17 @@ def generate_d000_survival_construction(
         raise ValueError("illustration_threshold must be an integer in the count support.")
     k = int(illustration_threshold)
     mesh_data = TDS(
-        file_num="d000", data_dir=data_dir, save_dir=None,
+        file_num="d004", data_dir=data_dir, save_dir=None,
         mesh_type=config.mesh_type, principal_radius=config.principal_radius,
         load_obj=True, load_spine_counts=False,
     )
-    mesh_view = (18.0, -72.0)
-    mesh_zoom = 1.296
+    mesh_view = (18.0, -35.0)
+    mesh_roll = -34.0
+    mesh_zoom = 1.5225
+    mesh_horizontal_shift = -0.033
+    mesh_heading_x = 0.137
     figure_size = (7.0, 4.2)
+    count_axis_limits = (0, int(probability.size) + 5)
     curve_color, tail_color = "#173a5e", "#168b82"
     with plt.rc_context({"font.size": 8, "axes.linewidth": 0.6}):
         figure = plt.figure(figsize=figure_size)
@@ -142,12 +146,18 @@ def generate_d000_survival_construction(
             add_lighting=True, ambient=0.58, diffuse=0.42,
             view=mesh_view, show_axes=False,
         )
+        mesh_ax.view_init(elev=mesh_view[0], azim=mesh_view[1], roll=mesh_roll)
         collection.set_rasterized(True)
         # The enlarged projection extends beyond the square 3D axes patch.
         collection.set_clip_on(False)
         mesh_ax.set_box_aspect((1, 1, 1), zoom=mesh_zoom)
+        mesh_position = mesh_ax.get_position()
+        mesh_ax.set_position((
+            mesh_position.x0 + mesh_horizontal_shift, mesh_position.y0,
+            mesh_position.width, mesh_position.height,
+        ))
         figure.text(
-            0.22, 0.90, "(a) Dendrite segment d000",
+            mesh_heading_x, 0.90, "(a) Dendrite segment d004",
             ha="center", fontsize=9,
         )
         counts = np.arange(probability.size)
@@ -159,42 +169,51 @@ def generate_d000_survival_construction(
         pmf_ax.set_ylabel(r"Probability $P(N=\xi)$")
         pmf_ax.set_xlabel(r"Component count $\xi$")
         pmf_ax.set_ylim(0, float(probability.max()) * 1.4)
-        pmf_ax.text(
-            0.04, 0.95, rf"Highlighted: $\xi \geq {k}$",
-            transform=pmf_ax.transAxes, ha="left", va="top", color=tail_color,
+        pmf_ax.annotate(
+            rf"Highlighted: $\xi \geq {k}$",
+            xy=(k, 0.95), xycoords=("data", "axes fraction"),
+            xytext=(-7, 0), textcoords="offset points",
+            ha="right", va="top", color=tail_color,
         )
         survival_ax.plot(thresholds, survival, color=curve_color, linewidth=1.5)
+        survival_ax.scatter(
+            thresholds, survival, s=6, color=curve_color,
+            linewidths=0, zorder=4, clip_on=False,
+        )
         survival_ax.scatter([k], [survival[k]], color=tail_color, s=22, zorder=5)
         survival_ax.hlines(survival[k], 0, k, color=tail_color, linestyle=":", linewidth=1)
         survival_ax.set_title("(c) Hilbert-count survival curve", loc="left", fontsize=9)
         survival_ax.set_ylabel(r"Fraction $h_S(\xi)$")
         survival_ax.set_xlabel(r"Component-count threshold $\xi$")
-        survival_ax.set_ylim(-0.025, 1.06)
-        survival_ax.text(
-            0.04, 0.10,
+        survival_ax.set_ylim(0, 1.06)
+        survival_ax.annotate(
             r"$h_S(\xi)=P(N\geq\xi)$" + "\n" + rf"$h_S({k})={survival[k]:.3f}$",
-            transform=survival_ax.transAxes, ha="left", va="bottom",
+            xy=(k, survival[k]), xytext=(-7, -10), textcoords="offset points",
+            ha="right", va="top",
             multialignment="left", linespacing=1.6, color=curve_color,
         )
         for ax in (pmf_ax, survival_ax):
             ax.axvline(k, color=tail_color, linestyle=":", linewidth=1)
-            ax.set_xlim(-0.6, probability.size)
+            ax.set_xlim(*count_axis_limits)
             ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=7))
             ax.spines[["top", "right"]].set_visible(False)
         output_dir.mkdir(parents=True, exist_ok=True)
-        stem = "ds-hilbert-count-survival-construction-d000"
+        stem = "ds-hilbert-count-survival-construction-d004"
         paths = {suffix: output_dir / f"{stem}.{suffix}" for suffix in ("png", "pdf", "json")}
         figure.savefig(paths["png"], dpi=dpi)
         figure.savefig(paths["pdf"], dpi=dpi)
         plt.close(figure)
 
     metadata = {
-        "figure": "d000_geodesic_hilbert_count_survival_construction",
-        "file_num": "d000",
+        "figure": "d004_geodesic_hilbert_count_survival_construction",
+        "file_num": "d004",
         "configuration": asdict(config),
         "data_dir": str(data_dir),
         "mesh_path": str(mesh_data.obj_file),
         "mesh_view": mesh_view, "mesh_zoom": mesh_zoom,
+        "mesh_roll": mesh_roll,
+        "mesh_horizontal_shift_figure_fraction": mesh_horizontal_shift,
+        "mesh_heading_x_figure_fraction": mesh_heading_x,
         "curve_color": curve_color, "highlight_color": tail_color,
         "hilbert_degree": 0,
         "minimal_presentation_path": str(sample["minimal_presentation_path"]),
@@ -208,10 +227,13 @@ def generate_d000_survival_construction(
         "thresholds": thresholds.tolist(),
         "survival": survival.tolist(),
         "survival_definition": "h_S(xi) = P(N >= xi) = sum(p(n) for n >= xi)",
-        "survival_rendering": "integer-threshold values connected by line segments",
+        "survival_rendering": "dots at integer thresholds; connecting line segments guide the eye",
         "illustration_threshold": k,
         "illustration_threshold_source": "median grid count" if automatic_threshold else "explicit",
         "illustration_interpretation": "Tail-sum illustration, not a spine-count estimate",
+        "count_axis_limits": count_axis_limits,
+        "probability_axis_limits": (0, float(probability.max()) * 1.4),
+        "survival_axis_limits": (0, 1.06),
         "figure_size_inches": figure_size, "output_dpi": dpi,
         "numpy_version": np.__version__, "matplotlib_version": matplotlib.__version__,
         "multipers_version": mp.__version__,
@@ -222,7 +244,7 @@ def generate_d000_survival_construction(
 
 def main() -> None:
     """Generate the focused figure using the local data environment variable."""
-    for kind, path in generate_d000_survival_construction(
+    for kind, path in generate_d004_survival_construction(
         data_dir=os.environ["DENDRITIC_SPINE_DATA_DIR"],
     ).items():
         print(f"{kind.upper()}: {path}")

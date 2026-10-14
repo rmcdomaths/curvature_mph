@@ -4,6 +4,195 @@ Recipes comparing both application domains live directly under `figures/`.
 Dendritic-spine-specific figures and their reproduction entry point are documented
 in [ds/README.md](ds/README.md).
 
+## Main-text pipeline: data to insight
+
+The new recipe is `figures/mph_pipeline_overview.py`. It leaves the older
+bifiltration overview in place. Run from the repository root:
+
+```sh
+DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
+MPLCONFIGDIR=/tmp/mplconfig \
+./.venv/bin/python -m figures.mph_pipeline_overview
+```
+
+Outputs are `mph-pipeline-overview.{pdf,png,json,npz}` in
+`DS_PUBLICATION_FIGURES_DIR`. The uncropped canvas is exactly **7.0 × 3.15 inches**;
+the PNG is 4200 × 1890 pixels at 600 dpi. Text remains vector in the PDF.
+The JSON records sources/hashes, settings, cameras, grades, feature rows,
+placeholder status and software versions. The NPZ retains both landscapes,
+their integrals, the ROI and context Hilbert matrices, and the survival curve.
+Generated artifacts remain local under the existing ignore policy.
+
+The upper row uses tracked discocyte `000136`, **geodesic distance and scaled
+maximum principal curvature `c = 300 k1`, with a superlevel filtration**.
+Curvature fitting uses radius 8 and 3% clipping, retaining the previous RBC
+overview's preprocessing. The bifiltration is floor-quantized at widths 0.5 in
+both `(r, -c)` coordinates; the slices and landscapes share that same object.
+Only homological degree 1 and landscape levels 1 and 2 are computed. Their
+display and integration box is exactly `0 <= r <= 50`, `0 <= c <= 50`.
+
+The displayed unscaled loop scores are parameter-area integrals
+`I_j = integral_0^50 integral_0^50 lambda_j^1(r,c) dc dr`. The recipe uses
+rectangle quadrature `sum(lambda_j) * delta_r * abs(delta_c)` on the multipers
+100 × 100 grid (radius lower-inclusive, upper-exclusive; natural curvature
+upper-inclusive, lower-exclusive). This is **not** the raw grid sum used by
+the older `compute_basic_integrals` feature helper. Both are recorded in JSON;
+the existing helper is unchanged. The two viridis heatmaps sit side by side
+and share a vertical colourbar, a bottom "radius r" axis, and a "curvature c"
+label. Their shared colour scale runs from zero to the maximum landscape value,
+with integer colourbar ticks.
+Landscape level labels sit above the
+panels, which show ticks at 0, 25 and 50. The Hilbert matrix uses the same
+expanded parameter-axis labels. All three heatmaps are physically square and
+the landscape pair is centred between its neighbouring columns, and the Hilbert panel is larger than
+either landscape.
+Matching 7.5-point regular black "Landscapes" and "Hilbert matrix"
+headings identify the summaries. Major tick labels use one-point padding;
+heatmap and colourbar ticks are 1.5 points long, and insight-panel ticks 2 points.
+RBC and Dendrite are vertical row labels on
+the left; the dendrite heatmap has the panel title "Hilbert matrix".
+Both domains use the same bifiltration styling: muted-blue included faces,
+thin darker-blue edges, dark isolated vertices, and pale full-mesh context.
+Smooth lighting changes shading only. Domain labels are black and filtration arrows
+neutral grey. The colour does not identify individual connected components.
+Pipeline transitions use larger dark filled arrows, visually distinct from the
+thin grey filtration-direction arrows.
+Integral labels sit inside the panels and are floored only for display; the
+feature point retains full-precision scores. Input-mesh colours use reversed
+magma, so low curvature is bright and high curvature is dark.
+Input-mesh colour scales are fixed at 0–50 for RBCs (scaled `300 k1`) and
+−5–50 for dendrites (`k1 k2`); colours saturate outside those display bounds without
+changing the curvature values used for computation.
+Landscapes use multipers module
+approximation, not an exact rank-invariant computation.
+
+The lower row uses **d011**, the live `PAPER_HILBERT_COUNT_CONFIGURATION`, and a
+single horizontal PCA camera for the complete segment. Camera projection never
+changes biological coordinates. The 3 × 3 display grades are independent of the
+paper ROI, with radius increasing rightwards and natural curvature decreasing
+upwards. Each grid has a top arrow labelled "radius", radius values below,
+curvature values on the left, and a right-side arrow labelled "curvature k1"
+(RBC) or "curvature k1 k2" (dendrite). RBC threshold numbers remain in scaled
+`300 k1` units. All nine connected-component totals are checked against the saved
+degree-0 presentation at the exact grades, including isolated vertices.
+The broader Hilbert heatmap supplies context; its white outline is the paper
+ROI, labelled in its upper-left corner, and its small open markers locate the
+nine slices. Its display colour scale is fixed at 0–20, with colourbar ticks
+0, 10, and "≥ 20"; larger counts saturate
+without changing the matrix values. The survival curve uses
+the separately sampled configured ROI matrix, with equal grid weights and
+the inclusive `count >= k` convention. Its inset legend reads "Hilbert count"
+and "human counts", each split across two lines, and
+its fraction axis starts at zero. It is not computed from the context
+heatmap or from human annotation counts. The panel follows the main result's
+muted-blue line, dark-blue markers, horizontal grid, and component-count
+threshold notation ξ, with compact typography and single-line abbreviated axis
+labels "Count threshold ξ" and "Fraction ≥ ξ".
+Integer markers are the evaluated
+thresholds; line segments guide the eye. Its count axis runs from 0 to 25
+(expanding only if needed to retain a future input's full tail). Amber dashed
+lines and top markers show the four human annotation-trial counts; the amber
+band spans their minimum and maximum. Counts use the paper configuration's
+flagged-annotation exclusion. All four source CSV hashes and trial counts are
+recorded in JSON, and the counts are also saved in NPZ. They are reference
+counts, not Hilbert estimates or spatial validation. Right-side vertical
+curvature and vertical "Components" colourbar labels face their associated plots.
+
+### Replacing the RBC placeholder with collaborator data
+
+**Until a CSV is supplied, the surrounding RBC feature cloud is synthetic.**
+Seed 24 fixes the layout. Spherocytes have low scores, stomatocytes have high
+first and low second scores, and discocytes have intermediate first and higher
+second scores. The highlighted star uses the two integrals actually computed
+for the displayed discocyte. The synthetic cloud is arranged relative to that
+point; it is not evidence of separation, classification accuracy or predictions.
+Per the requested design, placeholder text is omitted from the figure itself,
+but `rbc_feature_panel.is_placeholder` is true in JSON. The insight panel matches
+the lower panel of the supplied RBC classification reference: yellow spherocytes,
+orange stomatocytes, rose discocytes, circular markers, a white inset legend,
+and logarithmic axes with `I1` ticks in thousands and `I2` ticks in hundreds.
+Only tick formatting uses these powers of ten; the stored scores are unchanged.
+Pastel background regions are hand-drawn layout placeholders, not classifier
+outputs. Their exact axes-fraction polygons are saved in JSON and are omitted
+automatically when a real CSV is supplied. No kNN classifier or decision boundary
+is fitted. Echinocytes and their spike-score feature are not
+shown. The explanatory caption must retain this distinction while the data are
+synthetic.
+
+Copy `figures/rbc_pipeline_features.template.csv` to a local data location and
+fill one row per cell with these columns:
+
+| Column | Meaning |
+| --- | --- |
+| `sample_id` | Unique string ID; preserve leading zeros. |
+| `class` | `discocyte`, `stomatocyte`, or `spherocyte`. `stomatocyte I` and `stomatocyte II` are merged on load. |
+| `loop_score_1` | Unscaled, area-weighted first loop integral over the box above. |
+| `loop_score_2` | Corresponding second loop integral. |
+| `is_example` | `true` for exactly one discocyte: sample `000136`; `false` otherwise. |
+
+Supply all three classes. Scores must be finite and nonnegative with
+`I2 <= I1`, as follows from ordered landscapes on a common integration domain.
+Do not supply standardized scores or legacy raw grid sums without conversion.
+The example's supplied scores must agree with the computed integrals within
+1% plus 0.5 for rounding, otherwise rendering stops with the expected values.
+This prevents placing the illustrated cell at incompatible feature coordinates.
+The importer does not rescale, replace or train on supplied scores.
+If an imported axis contains zero, that axis uses symlog with a recorded linear
+threshold rather than dropping zero-score cells from the logarithmic view.
+
+```sh
+RBC_FEATURE_CSV=/path/to/collaborator_loop_scores.csv \
+DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
+MPLCONFIGDIR=/tmp/mplconfig \
+./.venv/bin/python -m figures.mph_pipeline_overview
+```
+
+Alternatively set `RBC_FEATURE_CSV` near the top of the recipe, or call:
+
+```python
+from figures.mph_pipeline_overview import generate_pipeline_overview
+
+generate_pipeline_overview(
+    data_dir="/path/to/Neuropil-selected",
+    rbc_feature_csv="/path/to/collaborator_loop_scores.csv",
+    output_dir="/tmp/pipeline-review",
+)
+```
+
+Once real data are supplied, their hash and all displayed rows replace the
+synthetic provenance. The recipe still plots features only; the collaborator's
+classification method and results remain external to this repository.
+
+### Caption draft for the current illustrative version
+
+**From surface geometry to interpretable summaries.** Upper row: a discocyte
+coloured by maximum principal curvature (`c = 300 k1`), its geodesic-curvature
+superlevel bifiltration, and its first two degree-1 multiparameter persistence
+landscapes. Their integrals over `r in [0,50]`, `c in [0,50]` define the two loop
+scores. The feature plane illustrates the three morphological classes used in
+the downstream kNN analysis: discocytes, pooled stomatocytes I/II, and
+spherocytes. The star marks the displayed discocyte's computed scores;
+surrounding points and tinted regions are synthetic placeholders pending
+collaborator data and decision regions. The feature axes are logarithmic.
+Echinocytes are handled using a separate spike score, omitted here.
+Lower row: dendrite d011 coloured by Gaussian-product curvature, its
+bifiltration, and its degree-0 Hilbert matrix, which counts connected components.
+The outlined ROI supplies the Hilbert-count survival curve: the fraction of
+its parameter-grid entries with at least `k` components. Amber dashed markers
+give the four human annotation counts, with shading spanning their range.
+Open heatmap markers
+locate the nine displayed slices. In both grids, increasing geodesic radius
+rightwards and relaxing the curvature threshold upwards grow the subcomplex;
+pale meshes provide context. Counts describe geometric components, not
+identified synapses. The two domains have distinct curvature and distance scales.
+
+Focused checks:
+
+```sh
+./.venv/bin/python -m py_compile figures/mph_pipeline_overview.py figures/tests/test_mph_pipeline_overview.py
+MPLCONFIGDIR=/tmp/mplconfig ./.venv/bin/python -m pytest -q figures/tests/test_mph_pipeline_overview.py
+```
+
 ## Geodesic bifiltrations and vectorizations
 
 ```sh

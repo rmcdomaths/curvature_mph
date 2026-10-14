@@ -5,18 +5,64 @@ Run commands from the repository root with the project's Python environment.
 The recipes are in `figures/ds/`.
 By default they are written to the existing `figures/publication/` directory, exposed as `constants.ds.paths.DS_PUBLICATION_FIGURES_DIR`.
 
+## Curvature support diagnostic for the mesh comparison
+
+Before selecting mesh-specific principal-curvature radii, measure their spatial
+support on the same `DSFiles.LARGE_FILE_NUMS` cohort:
+
+```sh
+DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
+./.venv/bin/python -m scripts.ds.precompute_curvature_neighborhood_sizes
+```
+
+The default computes all three mesh types. To compute only the missing variants:
+
+```sh
+DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
+CURVATURE_NEIGHBORHOOD_MESH_TYPES=smooth_resized,smooth \
+./.venv/bin/python -m scripts.ds.precompute_curvature_neighborhood_sizes
+```
+
+Settings are explicit in the diagnostic script: radii 2–27 for `original` and
+`smooth`, 2–8 for `smooth_resized`, up to 256 uniformly sampled vertices per dendrite,
+and PCG64 seed 0. These diagnostic ranges are independent of the sensitivity
+grid. The measurement is the maximum edge-length-weighted full-mesh shortest-path
+distance between curvature-fitting vertices, after the libigl normal filter.
+It measures graph diameter, not Euclidean width, vertex count, or exact surface
+geodesic diameter. Inputs are not physically rescaled; verify coordinate units
+across mesh variants before interpreting support in physical units.
+
+Artifacts are saved under `DS_CURVATURE_NEIGHBORHOOD_SIZES_DIR / mesh_type`:
+`per_dendrite.csv`, `summary.csv`, and `metadata.json`. Metadata retains cohort,
+sample indices, input and source hashes, settings, units, and software versions.
+Rerunning a selected mesh type regenerates its three files. The earlier
+original-only artifacts directly under `DS_CURVATURE_NEIGHBORHOOD_SIZES_DIR`
+remain untouched; their summary and per-dendrite files can serve as the original
+reference, or the default command can regenerate original in its subdirectory.
+
+To compare approximately matched support, use the original reference radius
+(currently 14) as the target and compare cohort mean diameters for each other
+mesh's available radii. The summary equally weights dendrite means. Check paired
+per-dendrite differences as well as cohort means, then inspect curvature and
+component localization at candidate radii. Whole-mesh vertex sampling does not
+establish matching specifically at spine heads. Record the selected radii and
+residual support differences when updating the mesh-comparison figure; this
+diagnostic does not change its configured radii automatically.
+
 ## Manuscript figures
 
 | Placement | Figure | Recipe in `figures/ds/` | Reproduction selection |
 | --- | --- | --- | --- |
 | Main paper | Localized components and Hilbert-count survival results | `hilbert_count_summary_plot.py` → `generate_paper_figure` | `summary` |
+| Appendix | Hilbert-count ROI and five bifiltration slices, d009 | `hilbert_count_roi.py` | `counting-roi` |
 | Appendix | d009 overcounting | `d009_overcounting.py` | `overcounting` |
 | Appendix | Localization failure examples | `component_localization_failure_examples.py` | `localization-failures` |
 | Appendix | Curvature-percentile selection | `curvature_percentile_selection.py` | `curvature-percentiles` |
 | Appendix | Curvature comparison, full large-dendrite cohort | `hilbert_count_curvature_comparison.py` → `generate_curvature_type_survival_comparison` | `curvature-comparison` |
 | Appendix | Mesh-type comparison, full large-dendrite cohort | `hilbert_count_mesh_comparison.py` | `mesh-comparison` |
 | Appendix | Distance comparison, d000 | `hilbert_count_distance_comparison.py` | `distance-d000` |
-| Appendix | Hilbert-count survival construction, d000 | `hilbert_count_survival_construction.py` | `survival-construction` |
+| Appendix | Hilbert-count survival construction, d004 | `hilbert_count_survival_construction.py` | `survival-construction` |
+| Appendix | Human-count survival construction and Hilbert comparison, d011 | `human_count_survival_construction.py` | `human-survival-construction` |
 
 ```sh
 export DENDRITIC_SPINE_DATA_DIR="/path/to/Neuropil-selected" #This path needs to be set to the folder containing the spine data
@@ -29,6 +75,9 @@ To render only one section or figure, or save a separate copy:
 ./.venv/bin/python -m figures.ds.reproduce main
 ./.venv/bin/python -m figures.ds.reproduce appendix --output-dir /tmp/paper-figures
 ./.venv/bin/python -m figures.ds.reproduce summary
+# Include every manuscript and supporting recipe:
+./.venv/bin/python -m figures.ds.reproduce all
+./.venv/bin/python -m figures.ds.reproduce supporting
 ```
 
 `--data-dir` can replace the environment variable. Each recipe module can also
@@ -38,6 +87,36 @@ are the authoritative list of manuscript outputs.
 The Hilbert-count survival curve figure in the main text uses dendrite segments
 (d014, d009, d000), in that order.
 Explicit settings are retained in `generate_paper_figure`.
+
+The Hilbert-count survival construction figure uses d004 to illustrate the
+empirical distribution of degree-0 Hilbert counts over the distance–curvature
+grid and the tail sum defining its survival curve. The highlighted threshold
+is the median grid count, used only as a worked construction example. No human
+counts or agreement metrics are shown.
+
+The human-count survival construction figure shows the d011 mesh, the four
+included annotation-trial counts, and their empirical count-survival curve beside
+the Hilbert-count survival curve under `PAPER_HILBERT_COUNT_CONFIGURATION`.
+Both count panels share the horizontal scale (0–20 for the current inputs).
+The survival-panel legend denotes the human curve by `A_S(xi)` and the Hilbert
+curve by `h_S(xi)`; the worked value `A_S(8) = 3/4 = 0.75` is shown inside that
+panel, with the general definition left to the manuscript caption.
+Both survival curves are evaluated at integer thresholds, marked by dots;
+connecting line segments guide the eye and do not define survival values
+between integers.
+Uniform dots show all four human counts. Shading to the right of the grey
+threshold guide identifies counts at least 8, including counts equal to 8.
+The survival axis starts at zero. The human curve gives equal weight to the four trials, while the
+Hilbert curve gives equal weight to distance–curvature grid entries. This
+comparison describes aggregate count agreement, not spatial correspondence.
+The 7.0-inch-wide PNG (600 dpi), PDF, and JSON sidecar are generated with:
+
+```sh
+./.venv/bin/python -m figures.ds.reproduce human-survival-construction
+```
+
+The sidecar retains both full curves, the trial counts and annotation paths,
+the illustration threshold, and the resolved scientific configuration.
 
 The shared scientific configuration is
 `constants/ds/hilbert_count_config.py:PAPER_HILBERT_COUNT_CONFIGURATION`.
@@ -50,15 +129,122 @@ comparison settings: in particular, the mesh comparison uses radii 14, 14, and
 
 Reproduce this figure with `python -m figures.ds.reproduce curvature-comparison`.
 Both comparison grids use four columns and seven rows for the current 28-segment
-`DSFiles.LARGE_FILE_NUMS` cohort, in the same panel order, with shared axes and a
-common legend. Their export canvas is 7.0 inches (177.8 mm) wide and
+`DSFiles.LARGE_FILE_NUMS` cohort, in the same panel order, with a shared y-axis and a common legend. The linear
+x-axis spans 0–40 except for d000 (0–100), whose panel shows its own numbered
+ticks and a range note. Caption wording: “The count-threshold axis spans 0–40
+for all dendrites except d000, which uses 0–100; all panels share the same
+fraction axis.” These ranges expand if needed to retain the complete curves;
+explicit `survival_max_threshold` settings and subset figures retain a common
+x-axis range. Their export canvas is 7.0 inches (177.8 mm) wide and
 9.5 inches high, matching the approximately 17.8 cm two-column width in the
 [APS style guide](https://journals.aps.org/files/styleguide-pr.pdf) for the target
 journal, Physical Review Letters. The JSON
 sidecar records each dendrite's curves and annotation counts, resolved curvature
-bounds, and source artifacts.
+bounds, per-panel axis limits, and source artifacts.
+
+Suggested caption for the curvature-percentile selection figure:
+
+> **Pooled curvature thresholds for the dendrite cohort.** The curve gives the
+> percentage of mesh vertices with Gaussian-product curvature at or above each
+> threshold, pooled across 28 original dendrite meshes (342,380 vertices;
+> principal-curvature neighborhood radius 14). Dashed lines mark the 90th and
+> 98th percentiles, corresponding to curvature thresholds 12.26 and 51.47 and
+> leaving 10% and 2% of vertices above them, respectively. (a) Full 0–100%
+> scale; the shaded band identifies the range enlarged in (b). (b) The same
+> curve and horizontal range on a 0–10% vertical scale. These percentiles set
+> the curvature bounds used for the superlevel filtration.
 
 ## Required local inputs
+
+The counting-ROI figure uses a two-row, three-column grid. The first row contains
+the Hilbert matrix, the interior-ROI slice, and the smaller-radius slice; the
+second contains the larger-radius, higher-curvature, and lower-curvature slices.
+Matching panel letters link the five slices to their exact grades marked in the
+matrix, without arrows. Each slice heading, selected geometry, and corresponding
+matrix marker use the same panel color. The heatmap represents Hilbert
+counts; panel colors identify grades, not annotation matches. The white rectangle is the configured
+counting ROI; the broader heatmap is only a display domain. The Hilbert axes box
+is square, the display ranges are explicitly configured, and natural curvature decreases
+upwards, following the superlevel filtration. Its vertical count colorbar is
+on the right. All slices use one
+camera, a subdued context mesh, and shaded selected triangles plus edges and
+vertices, including isolated vertices and edge-only components. They do not
+encode annotation matching. The radius in the axes and panel labels is the
+distance-filtration threshold; the principal-curvature fitting radius stays fixed.
+Set `HILBERT_COLORMAP` at the top of the recipe to a Matplotlib colormap name
+(default `"viridis"`). Colors use a linear scale from zero to
+`HILBERT_COUNT_COLOR_CAP` (default 100). Counts above the cap share the highest
+color, indicated by the `≥ 100` top tick. The underlying matrix and
+exact slice counts remain uncapped in provenance. Edges already represented by drawn faces
+and vertices already represented by drawn faces or edges are omitted visually;
+the full slice masks and reported counts are retained.
+
+Run `python -m figures.ds.reproduce counting-roi` or
+`python -m figures.ds.hilbert_count_roi`. The recipe reads the current
+`PAPER_HILBERT_COUNT_CONFIGURATION`, rather than duplicating its settings.
+Edit `SLICE_POSITIONS` at the top of the recipe to customize the five slice
+positions, or pass `slice_positions` when calling the generator. Positions are
+zero-based `(row, column)` pairs in the two-row, three-column grid; `(0, 0)` is
+reserved for the Hilbert matrix. Panel letters retain their slice identities.
+For example:
+
+```python
+from figures.ds.hilbert_count_roi import generate_hilbert_count_roi
+
+generate_hilbert_count_roi(
+    data_dir="/path/to/Neuropil-selected",
+    slice_positions={
+        "b": (1, 0), "c": (0, 1), "d": (1, 2),
+        "e": (0, 2), "f": (1, 1),
+    },
+)
+```
+
+Headings use the shared localization-panel style, with natural-grade inequalities
+and plain component counts placed below the slices. Distance radii are displayed
+to two decimal places, while computation and metadata retain full precision.
+The shared mesh zoom fits the dendrite to the square panel height. The footer
+identifies the dendrite segment and curvature type; mesh variant and fitting
+radius remain in provenance. The JSON records the selected panel positions,
+decreasing curvature-axis limits, square axes dimensions, and color normalization.
+
+Only custom grades are supported. Edit `SLICE_GRADES` near the top of the
+recipe to choose the exact `(distance, natural curvature)` pairs for panels b-f:
+
+```python
+SLICE_GRADES = {
+    "b": (0.50, 32.0),   # within ROI
+    "c": (0.14, 32.0),   # smaller radius
+    "d": (1.24, 32.0),   # larger radius
+    "e": (0.50, 110.0),  # higher curvature
+    "f": (0.50, 0.0),    # lower curvature
+}
+```
+
+Each pair is `(distance-filtration radius, natural curvature threshold)`;
+curvature is not a percentile and should not be sign-negated. Keep the same
+curvature as b for c/d, and the same radius as b for e/f. These example values
+fit the current paper ROI; grades are checked against the resolved ROI bounds.
+The counting ROI and principal-curvature fitting radius are not changed by this
+setting. There is no automatic grade-selection fallback.
+You can also pass this mapping as `slice_grades` to the generator, which
+overrides the in-script setting. Metadata records the exact grades and whether
+they came from the script or an explicit argument.
+
+Edit `HEATMAP_DISTANCE_RANGE` and `HEATMAP_CURVATURE_RANGE` to customize the
+fixed x/y ranges independently of the grades, or pass `heatmap_distance_range`
+and `heatmap_curvature_range` to the generator. Both use increasing bounds in
+natural coordinates; curvature is displayed decreasing upwards. Grades outside
+these display ranges retain their exact slice computation but are clipped in
+the heatmap. The ROI outline is white, and the capped viridis colorbar ends at
+`≥ 100` without an extension triangle.
+
+The 7.0-inch PNG (600 dpi), PDF, and JSON sidecar are written to
+`DS_PUBLICATION_FIGURES_DIR`. Before exporting, the recipe checks the five
+connected-component counts against degree-0 Hilbert values evaluated on exact
+singleton grids, rather than using the nearest heatmap pixel. It also checks
+the rendered simplex counts. Provenance retains the configuration, resolved
+ROI bounds, all grades and counts, source artifacts, full heatmap, and camera.
 
 - Mesh variants and the four human annotation CSV files expected by `TDS` and
   `scripts.ds.component_localization`, under `DENDRITIC_SPINE_DATA_DIR`.
@@ -73,6 +259,15 @@ The two localization appendix figures need meshes and annotation coordinates.
 Hilbert figures additionally load the minimal presentations and vectorize them
 in memory; missing presentations raise an error rather than launching precomputation.
 
+Caption wording for the d009 and localization-failure appendix figures: “The
+displayed grade uses $r$ for the distance-filtration threshold and $c$ for the
+natural-curvature threshold. Green components have a nearby included synapse
+annotation; pink components have none. Gold stars mark included annotations in
+the d009 reference panel and matched annotations in the localization panels;
+vermilion stars mark missed annotations.” The principal-curvature fitting radius
+is a separate, fixed configuration parameter. The main counting figure spells
+out its displayed radius and curvature threshold instead of using $r,c$ labels.
+
 The existing preparation scripts are
 `python -m scripts.ds.precompute_curvature_percentiles` and
 `python -m scripts.ds.precompute_minimal_presentations`. They use the same data
@@ -85,21 +280,86 @@ manuscript figure set and are not required by the reproduction command.
 
 ## Supporting figures outside the paper
 
-These remain available but are not generated by `reproduce`:
+These are available through `reproduce supporting`, `reproduce all`, or the
+individual selections below. The default `reproduce` command still renders
+only the manuscript set. Recipe settings and figure appearance are unchanged.
+
+| Supporting figure | Recipe in `figures/ds/` | Reproduction selection |
+| --- | --- | --- |
+| Cross-domain geodesic bifiltration overview | `geodesic_bifiltration_overview.py` | `bifiltration-overview` |
+| Pooled curvature density | `curvature_distribution.py` | `curvature-distribution` |
+| Full-cohort count-survival curves | `hilbert_count_all_dendrites.py` | `all-dendrites` |
+| Single-bound sensitivity | `hilbert_count_bound_sensitivity.py` | `bound-sensitivity` |
+| Configured localization gallery | `component_localization_gallery.py` | `localization-gallery` |
+| Individual localization figures for the full large-dendrite cohort | `dendrite_component_localization.py` | `localization-all` |
+
+The overview includes the tracked RBC example as well as the dendrite and
+retains its existing settings. The separate cross-domain pipeline recipe
+`figures.mph_pipeline_overview` is documented in [../README.md](../README.md)
+and remains outside the DS reproduction command.
+
+Without `--output-dir`, publication recipes retain `DS_PUBLICATION_FIGURES_DIR`,
+the gallery retains `DS_DENDRITE_COMPONENT_LOCALIZATION_GALLERY_DIR`, and the
+individual localization batch retains `DS_DENDRITE_COMPONENT_LOCALIZATION_DIR`.
+An explicit `--output-dir` sends all selected outputs to that directory.
+`localization-all` explicitly uses `DSFiles.LARGE_FILE_NUMS` and writes the
+existing batch manifest; it does not use `DENDRITE_FILE_NUMS`.
+
+Examples:
 
 ```sh
+# Linear pooled curvature density with percentile bounds and a zoom around the 98th.
+./.venv/bin/python -m figures.ds.reproduce curvature-distribution
+
 # Hilbert and human count-survival curves for every large dendrite.
-./.venv/bin/python -m figures.ds.hilbert_count_all_dendrites
+./.venv/bin/python -m figures.ds.reproduce all-dendrites
+
+# Four panels varying one distance or absolute-curvature bound at a time, d009.
+./.venv/bin/python -m figures.ds.reproduce bound-sensitivity
 
 # Individual fixed-grade localization figures for every large dendrite.
-DENDRITE_FILE_NUMS=all ./.venv/bin/python -m figures.ds.dendrite_component_localization
+./.venv/bin/python -m figures.ds.reproduce localization-all
 ```
+
+The curvature-distribution recipe needs the local meshes and the saved percentile
+artifact. It pools the artifact's recorded cohort with vertex weighting, marks
+the configured paper bounds, and displays the 0.25th–99.75th percentile range
+in the first panel. A second panel zooms to curvature values 10–100 around
+the upper bound. Both axes are linear, and both panels use the same histogram
+bins and density normalized by all pooled vertices.
+PNG (600 dpi), PDF, and JSON provenance are saved in `DS_PUBLICATION_FIGURES_DIR`.
 
 The all-dendrites survival figure writes to `figures/publication/`. Individual
 localization figures and their batch manifest use
 `constants.ds.paths.DS_DENDRITE_COMPONENT_LOCALIZATION_DIR`, under
 `outputs/ds/analyses/dendrite_component_localization/`. Set
 `DENDRITE_FILE_NUMS=d000,d009` to select segments; omitting it renders d009.
+
+The bound-sensitivity recipe writes a separate four-panel PNG/PDF and JSON
+sidecar to `DS_PUBLICATION_FIGURES_DIR`. Panel order is minimum distance radius,
+maximum distance radius, minimum curvature, and maximum curvature. The fitting
+radius remains fixed. Each panel changes only its named bound, with a common
+count-threshold axis and diverging coolwarm colors centered on each reference
+bound (red for a smaller ROI, blue for a larger ROI; reversed for maximum
+bounds); solid black reference curves with
+a white outline mark the same
+reference window in every panel. Curvature levels are absolute natural values.
+Only the reference curvature bounds are resolved from the configured
+percentiles. Edit `BOUND_RANGES` near the top of the recipe to specify absolute
+sweep intervals, and `BOUND_NUM_LEVELS` for the number of evenly spaced samples
+(default 25). `NEAR_REFERENCE_OFFSETS` adds four nearby samples inside each
+interval, and the exact reference is always included. Default ranges are
+0.37–1.33 for maximum distance, 0.08–0.67 for minimum distance, 0.26–48.26 for
+minimum curvature, and 15.47–131.47 for maximum curvature. Exact sampled values
+are retained in JSON. Alternatives are thin and partly transparent. Colorbars
+have five visually evenly spaced ticks independent of sampled levels, including
+the reference at the neutral midpoint, with a separate
+reference marker; survival axes start at zero. These levels
+are not selected by annotation agreement. Call
+`generate_hilbert_count_bound_sensitivity` with `bound_values` to override any
+panel's levels and `reference_curvature_range` to supply absolute reference
+bounds directly. Inadmissible intervals raise an error. The JSON records full
+precision bounds, grid settings, count distributions, and survival curves.
 
 ## Code organization
 

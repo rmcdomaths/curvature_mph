@@ -85,6 +85,9 @@ def plot_localization_count_bar(
     unmatched: int,
     missed: int,
     show_labels: bool = False,
+    fontsize: float = 5.2,
+    horizontal_padding: float = 0.02,
+    bar_height: float = 0.30,
 ) -> None:
     """Stack component matches, unmatched components, and missed annotations.
 
@@ -98,16 +101,16 @@ def plot_localization_count_bar(
     widths = counts / total if total else np.zeros(3)
     colors = (MATCHED_COMPONENT_COLOR, EXTRA_COMPONENT_COLOR, MISSED_ANNOTATION_COLOR)
     ax.set_axis_off()
-    ax.set_xlim(-0.02, 1.02)
+    ax.set_xlim(-horizontal_padding, 1.0 + horizontal_padding)
     ax.set_ylim(0, 1)
     left = 0.0
     outside_positions = []
     for count, width, color in zip(counts, widths, colors, strict=True):
-        ax.barh(0.52, width, left=left, height=0.30, color=color, linewidth=0)
+        ax.barh(0.52, width, left=left, height=bar_height, color=color, linewidth=0)
         center = left + width / 2
         if width >= 0.05:
             ax.text(center, 0.52, str(int(count)), ha="center", va="center",
-                    fontsize=8.0, color="black")
+                    fontsize=fontsize, color="black")
         elif count > 0:
             outside_positions.append((center, int(count)))
         left += width
@@ -116,21 +119,21 @@ def plot_localization_count_bar(
     for center, count in reversed(outside_positions):
         label_x = min(center, label_right)
         ax.annotate(str(count), xy=(center, 0.68), xytext=(label_x, 0.92),
-                    ha="center", va="center", fontsize=8.0,
+                    ha="center", va="center", fontsize=fontsize,
                     arrowprops={"arrowstyle": "-", "lw": 0.45, "color": "0.35"})
         label_right = label_x - 0.07
     if show_labels:
         ax.legend(
             handles=[
                 Patch(facecolor=MATCHED_COMPONENT_COLOR, label="Matched"),
-                Patch(facecolor=EXTRA_COMPONENT_COLOR, label="Unmatched"),
+                Patch(facecolor=EXTRA_COMPONENT_COLOR, label="Extra"),
                 Line2D([], [], marker="*", linestyle="none", markersize=5.5,
                        markerfacecolor=MISSED_ANNOTATION_COLOR,
                        markeredgecolor="#202020", markeredgewidth=0.45,
                        label="Missed"),
             ],
             loc="lower center", bbox_to_anchor=(0.5, -0.08), ncol=3,
-            frameon=False, fontsize=8.0, handlelength=0.85,
+            frameon=False, fontsize=4.7, handlelength=0.85,
             handletextpad=0.3, columnspacing=0.8, borderaxespad=0,
         )
 
@@ -167,6 +170,8 @@ def add_annotation_legend(ax: Axes) -> None:
 
 def component_legend_handles(
     annotation_display: AnnotationDisplay = "all",
+    *,
+    color_annotations_by_match: bool = False,
 ) -> tuple[Patch | Line2D, ...]:
     """Return the shared component-localization legend artists."""
     handles: tuple[Patch | Line2D, ...] = (
@@ -181,6 +186,21 @@ def component_legend_handles(
     )
     if annotation_display == "none":
         return handles
+    if color_annotations_by_match and annotation_display == "all":
+        return handles + (
+            Line2D(
+                [0], [0], marker="*", linestyle="none",
+                markerfacecolor=ANNOTATION_MARKER_COLOR,
+                markeredgecolor="#202020", markersize=6.0,
+                label="Matched annotation",
+            ),
+            Line2D(
+                [0], [0], marker="*", linestyle="none",
+                markerfacecolor=MISSED_ANNOTATION_COLOR,
+                markeredgecolor="#202020", markersize=6.0,
+                label="Missed annotation",
+            ),
+        )
     annotation_label = (
         "Missed synapse annotation"
         if annotation_display == "missed"
@@ -487,8 +507,9 @@ def plot_component_slice(
     box_zoom: float = 1.18,
     annotation_display: AnnotationDisplay = "all",
     annotation_color: str = ANNOTATION_MARKER_COLOR,
+    color_annotations_by_match: bool = False,
 ) -> None:
-    """Plot localized components with all, missed, or no synapse markers."""
+    """Plot localized components and optionally distinguish matched PSD markers."""
     if hasattr(ax, "computed_zorder"):
         ax.computed_zorder = False
     vertices = np.asarray(bifiltration.V, dtype=float)
@@ -502,14 +523,26 @@ def plot_component_slice(
             annotation_display,
         ),
     )
-    _plot_annotations(
-        ax,
-        plotted_annotations,
-        marker_size=20.0,
-        occluded=True,
-        zorder=0,
-        color=annotation_color,
-    )
+    if color_annotations_by_match:
+        matched_ids = {
+            match["synapse_id"]
+            for match in localized_slice.annotation_matches
+            if match["matched"]
+        }
+        annotation_groups = (
+            (plotted_annotations.loc[
+                plotted_annotations["synapse_id"].isin(matched_ids)
+            ], ANNOTATION_MARKER_COLOR),
+            (plotted_annotations.loc[
+                ~plotted_annotations["synapse_id"].isin(matched_ids)
+            ], MISSED_ANNOTATION_COLOR),
+        )
+    else:
+        annotation_groups = ((plotted_annotations, annotation_color),)
+    for group, color in annotation_groups:
+        _plot_annotations(
+            ax, group, marker_size=20.0, occluded=True, zorder=0, color=color,
+        )
     _, _, context_collection = plot_mesh_surface(
         mesh,
         ax=ax,
@@ -583,18 +616,11 @@ def plot_component_slice(
             zorder=4,
         )
 
-    _plot_annotations(
-        ax,
-        plotted_annotations,
-        marker_size=20.0,
-        occluded=False,
-        zorder=5,
-        color=annotation_color,
-    )
-    _plot_occluded_annotation_outlines(
-        ax,
-        plotted_annotations,
-        marker_size=20.0,
-        zorder=6,
-        color=annotation_color if annotation_color != ANNOTATION_MARKER_COLOR else None,
-    )
+    for group, color in annotation_groups:
+        _plot_annotations(
+            ax, group, marker_size=20.0, occluded=False, zorder=5, color=color,
+        )
+        _plot_occluded_annotation_outlines(
+            ax, group, marker_size=20.0, zorder=6,
+            color=color if color != ANNOTATION_MARKER_COLOR else None,
+        )

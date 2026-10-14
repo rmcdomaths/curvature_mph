@@ -50,6 +50,8 @@ def generate_component_localization_failure_examples(
         configuration=configuration,
         annotation_match_distance=ANNOTATION_MATCH_DISTANCE,
         annotation_display="all",
+        count_display="bar",
+        color_annotations_by_match=True,
         columns=3,
         panel_size=(7.0 / 3, 3.0),
         save_dir=publication_save_dir,

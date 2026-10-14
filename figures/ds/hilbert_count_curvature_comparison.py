@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 import multipers as mp
 import numpy as np
 from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator
 
 
 from constants.data_file_information import DSFiles
@@ -25,6 +26,7 @@ from constants.ds.paths import (
 )
 from figures.ds.style import COMPARISON_STYLE, HUMAN_ANNOTATION_COLOR
 from figures.ds.survival_panels import (
+    cohort_comparison_axis_maxima,
     plot_human_annotation_region,
     style_comparison_axis,
 )
@@ -176,8 +178,8 @@ def generate_curvature_type_survival_comparison(
                 f"Human annotations differ by curvature type for {file_num}."
             )
 
-    observed_maximum = max(
-        max(
+    observed_maxima = {
+        file_num: max(
             max(
                 int(np.max(loaded[file_num][curvature_type]["hilbert_matrix"]))
                 for curvature_type in CURVATURE_TYPES
@@ -185,7 +187,8 @@ def generate_curvature_type_survival_comparison(
             max(loaded[file_num][CURVATURE_TYPES[0]]["human_spine_counts"]),
         )
         for file_num in selected_file_nums
-    )
+    }
+    observed_maximum = max(observed_maxima.values())
     automatic_threshold = survival_max_threshold is None
     if automatic_threshold:
         survival_max_threshold = observed_maximum + 1
@@ -196,6 +199,17 @@ def generate_curvature_type_survival_comparison(
     ):
         raise ValueError("survival_max_threshold must be a positive integer or None.")
     survival_max_threshold = int(survival_max_threshold)
+    separate_d000_axis = (
+        automatic_threshold
+        and set(selected_file_nums) == set(DSFiles.LARGE_FILE_NUMS)
+    )
+    axis_maxima = (
+        cohort_comparison_axis_maxima(observed_maxima)
+        if separate_d000_axis
+        else {file_num: survival_max_threshold for file_num in selected_file_nums}
+    )
+    if separate_d000_axis:
+        survival_max_threshold = max(axis_maxima.values())
     thresholds = np.arange(1, survival_max_threshold + 1, dtype=int)
     survival_curves = {
         file_num: {
@@ -208,14 +222,14 @@ def generate_curvature_type_survival_comparison(
         for file_num in selected_file_nums
     }
 
-    style = COMPARISON_STYLE
+    style = {**COMPARISON_STYLE, "font.size": 9.0}
     with plt.rc_context(style):
         rows = int(np.ceil(len(selected_file_nums) / columns))
         figure, axes = plt.subplots(
             rows,
             columns,
             figsize=figure_size,
-            sharex=True,
+            sharex=False,
             sharey=True,
             squeeze=False,
         )
@@ -234,11 +248,22 @@ def generate_curvature_type_survival_comparison(
                 )
             style_comparison_axis(
                 ax,
-                max_threshold=survival_max_threshold,
+                max_threshold=axis_maxima[file_num],
                 show_xlabel=False,
                 show_ylabel=False,
+                fontsize=9.0,
             )
-            ax.set_title(file_num, fontsize=8.0, fontweight="semibold", pad=2)
+            if separate_d000_axis and file_num != "d000":
+                ax.xaxis.set_major_locator(
+                    MaxNLocator(nbins=4, integer=True, steps=(1, 2, 5, 10))
+                )
+            ax.set_title(file_num, fontsize=9.0, fontweight="semibold", pad=2)
+            if separate_d000_axis and file_num == "d000":
+                ax.tick_params(axis="x", labelbottom=True)
+                ax.text(
+                    0.04, 0.07, "x-axis: 0–100",
+                    transform=ax.transAxes, fontsize=8.0, color="0.3",
+                )
 
         for ax in flat_axes[len(selected_file_nums) :]:
             ax.remove()
@@ -275,29 +300,31 @@ def generate_curvature_type_survival_comparison(
         )
         figure.legend(
             handles=legend_handles,
+            title="Curvature type",
             loc="upper center",
             bbox_to_anchor=(0.5, 0.995),
             ncol=5,
             frameon=False,
-            fontsize=8.0,
+            fontsize=9.0,
+            title_fontsize=9.0,
             handlelength=2.2,
             columnspacing=1.2,
         )
         figure.supylabel(
             r"Fraction with $\geq \xi$ components",
             x=0.018,
-            fontsize=8.0,
+            fontsize=9.0,
         )
         figure.supxlabel(
             r"Component-count threshold $\xi$",
             y=0.018,
-            fontsize=8.0,
+            fontsize=9.0,
         )
         figure.subplots_adjust(
             left=0.09,
             right=0.985,
             bottom=0.065,
-            top=0.95,
+            top=0.925,
             hspace=0.36,
             wspace=0.12,
         )
@@ -347,10 +374,17 @@ def generate_curvature_type_survival_comparison(
         ),
         "survival_max_threshold": survival_max_threshold,
         "survival_max_threshold_source": (
-            "maximum observed Hilbert or human count plus one"
+            "maximum displayed panel threshold"
+            if separate_d000_axis
+            else "maximum observed Hilbert or human count plus one"
             if automatic_threshold
             else "explicit"
         ),
+        "x_axis_limits_by_dendrite": {
+            file_num: [0, maximum] for file_num, maximum in axis_maxima.items()
+        },
+        "x_axis_scale": "linear",
+        "d000_axis_range_note": separate_d000_axis,
         "thresholds": thresholds.tolist(),
         "probability_measure": "uniform_over_hilbert_matrix_grid_entries",
         "human_spine_counts": {

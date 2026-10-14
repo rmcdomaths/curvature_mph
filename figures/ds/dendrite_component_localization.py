@@ -199,16 +199,16 @@ def generate_dendrite_component_localization_plot(
             lower_ax,
             title="(b) Lower curvature threshold",
             subtitle=(
-                rf"$r \leq {lower_slice.distance_threshold:g}$, "
-                rf"$c \geq {lower_slice.curvature_threshold:g}$"
+                rf"$r = {lower_slice.distance_threshold:g}$, "
+                rf"$c = {lower_slice.curvature_threshold:g}$"
             ),
         )
         set_panel_heading(
             higher_ax,
             title="(c) Higher curvature threshold",
             subtitle=(
-                rf"$r \leq {higher_slice.distance_threshold:g}$, "
-                rf"$c \geq {higher_slice.curvature_threshold:g}$"
+                rf"$r = {higher_slice.distance_threshold:g}$, "
+                rf"$c = {higher_slice.curvature_threshold:g}$"
             ),
         )
         add_count_summary(

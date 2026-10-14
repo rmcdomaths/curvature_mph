@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.ticker import MaxNLocator
@@ -53,6 +53,7 @@ def style_comparison_axis(
     max_threshold: int,
     show_xlabel: bool,
     show_ylabel: bool,
+    fontsize: float = 8.0,
 ) -> None:
     ax.set_xlim(0, max_threshold)
     ax.set_ylim(0, 1.02)
@@ -62,7 +63,7 @@ def style_comparison_axis(
     ax.tick_params(
         axis="both",
         which="major",
-        labelsize=8.0,
+        labelsize=fontsize,
         length=2.5,
         width=0.55,
         pad=1.5,
@@ -71,13 +72,13 @@ def style_comparison_axis(
     if show_xlabel:
         ax.set_xlabel(
             r"Component-count threshold $\xi$",
-            fontsize=8.0,
+            fontsize=fontsize,
             labelpad=2.5,
         )
     if show_ylabel:
         ax.set_ylabel(
             r"Fraction with $\geq \xi$ components",
-            fontsize=8.0,
+            fontsize=fontsize,
             labelpad=2.5,
         )
     ax.spines["top"].set_visible(False)
@@ -85,3 +86,19 @@ def style_comparison_axis(
     for spine_name in ("bottom", "left"):
         ax.spines[spine_name].set_color("0.25")
         ax.spines[spine_name].set_linewidth(0.55)
+
+
+def cohort_comparison_axis_maxima(
+    observed_maxima: Mapping[str, int],
+) -> dict[str, int]:
+    """Use common 0–40 count axes except d000 (0–100), expanding to retain tails."""
+    other_maximum = max(
+        (count for file_num, count in observed_maxima.items() if file_num != "d000"),
+        default=0,
+    )
+    common_limit = max(40, 10 * ((other_maximum + 10) // 10))
+    return {
+        file_num: max(100, 10 * ((count + 10) // 10))
+        if file_num == "d000" else common_limit
+        for file_num, count in observed_maxima.items()
+    }

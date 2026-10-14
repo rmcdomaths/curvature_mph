@@ -33,7 +33,10 @@ from figures.ds.component_localization_panels import (
     plot_localization_count_bar,
     plot_component_slice,
 )
-from figures.ds.style import HUMAN_ANNOTATION_COLOR, MISSED_ANNOTATION_COLOR
+from figures.ds.style import (
+    HUMAN_ANNOTATION_COLOR, MISSED_ANNOTATION_COLOR,
+    HILBERT_SURVIVAL_LINE_COLOR, HILBERT_SURVIVAL_MARKER_COLOR,
+)
 from figures.ds.survival_panels import plot_human_annotation_region
 from plot.plot_meshes import fit_3d_axis_to_vertices, replace_3d_panels_with_rasters
 from preprocess.bio_data import TDS
@@ -65,8 +68,6 @@ DEFAULT_HILBERT_RESOLUTION = (
     PAPER_HILBERT_COUNT_CONFIGURATION.hilbert_resolution
 )
 DEFAULT_CURVATURE_PERCENTILES_DIR = DS_CURVATURE_PERCENTILES_DIR
-HILBERT_SURVIVAL_LINE_COLOR = "#6f879d"
-HILBERT_SURVIVAL_MARKER_COLOR = "#173a5e"
 HILBERT_DISTRIBUTION_COLOR = "#6f879d"
 HILBERT_DISTRIBUTION_EDGE_COLOR = "#173a5e"
 
@@ -687,7 +688,7 @@ def generate_multi_dendrite_publication_plot(
         count_axes[0].legend(
             handles=legend_handles,
             loc="upper right",
-            fontsize=8.0,
+            fontsize=5.75,
             frameon=False,
             handlelength=1.6,
             handletextpad=0.45,

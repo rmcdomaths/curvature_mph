@@ -175,12 +175,18 @@ def generate_curvature_percentile_selection_figure(
                 )
 
         full_axis.set_ylim(0, 100)
-        full_axis.set_ylabel("Vertices at or above threshold (%)")
-        full_axis.set_title(
-            "a", loc="left", fontsize=8, fontweight="bold", pad=6,
+        full_axis.axhspan(
+            0, tail_max_percentage, color="#eaf1f4", zorder=0,
         )
+        full_axis.text(
+            0.98, 0.055, "Shaded range shown in (b)",
+            transform=full_axis.transAxes, ha="right", va="center",
+            fontsize=7, color="#526879", zorder=5,
+        )
+        full_axis.set_ylabel("Vertices with curvature ≥ threshold (%)")
         full_axis.set_title(
-            "Curvature distribution", fontsize=8, fontweight="normal", pad=6,
+            "(a) Full scale (0–100%)", loc="left", fontsize=8,
+            fontweight="normal", pad=6,
         )
         label_box = {
             "boxstyle": "round,pad=0.25",
@@ -222,12 +228,10 @@ def generate_curvature_percentile_selection_figure(
         )
 
         tail_axis.set_ylim(0, tail_max_percentage)
-        tail_axis.set_ylabel("Vertices at or above threshold (%)")
+        tail_axis.set_ylabel("Vertices with curvature ≥ threshold (%)")
         tail_axis.set_title(
-            "b", loc="left", fontsize=8, fontweight="bold", pad=6,
-        )
-        tail_axis.set_title(
-            "Upper tail", fontsize=8, fontweight="normal", pad=6,
+            f"(b) Upper tail (0–{tail_max_percentage:g}%)",
+            loc="left", fontsize=8, fontweight="normal", pad=6,
         )
         tail_axis.annotate(
             (
@@ -284,6 +288,7 @@ def generate_curvature_percentile_selection_figure(
         "upper_curvature_threshold": upper_threshold,
         "display_upper_percentile": display_upper_percentile,
         "tail_max_percentage": tail_max_percentage,
+        "highlighted_percentage_range": [0, tail_max_percentage],
         "source_percentiles_csv": str(source_csv_path),
         "source_metadata_json": str(source_metadata_path),
         "source_artifact_metadata": curvature_percentiles.metadata,
