@@ -283,6 +283,7 @@ class TRBC(TBioData):
 
         if load_obj:
             self.compute_curvatures()
+            self.orient_mesh()
 
 
 class TDS(TBioData):

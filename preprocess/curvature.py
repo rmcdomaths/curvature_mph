@@ -9,9 +9,9 @@ def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
     ----------
     mesh : trimesh.Trimesh
         Input triangular mesh with vertices and faces.
-    principal_radius : float
-        Radius (in average edge-length units) used by libigl for
-        principal curvature estimation.
+    principal_radius : int
+        K-ring radius in mesh-edge hops for libigl principal curvature
+        estimation (useKring=True). This is not a physical-distance radius.
     clip_percentiles : float
         Percentage of the highest/lowest curvature values to snip out in case of outliers
 
@@ -27,7 +27,7 @@ def compute_mesh_curvatures(mesh, principal_radius=5, clip_percentiles=3):
 
     # Get principle curvatures pv1, pv2
     # Also save principle curvature durections pd1, pd2
-    # Principal radius determines the radius (measured in average edge length) around the vertex you use to approximate curvatre
+    # True selects a k-ring neighborhood: principal_radius counts edge hops.
     pd1, pd2, pv1, pv2, _success = igl.principal_curvature(V, F, principal_radius, True)
 
     # pv1, pv2 come back as column vectors; flatten them
