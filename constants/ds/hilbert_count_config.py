@@ -5,8 +5,8 @@ from math import isfinite
 from typing import Literal
 
 PRINCIPAL_RADII_BY_MESH = {
-    "original": range(12, 28),
-    "smooth": range(12, 28),
+    "original": range(6, 20),
+    "smooth": range(6, 20),
     "smooth_resized": range(2, 9),
 }
 

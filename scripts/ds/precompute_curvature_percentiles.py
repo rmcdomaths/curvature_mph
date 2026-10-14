@@ -1,4 +1,9 @@
-"""Compute and save curvature percentiles for the dendrite cohort."""
+"""Compute and save curvature percentiles for the dendrite cohort.
+
+Run from the repository root with
+``python -m scripts.ds.precompute_curvature_percentiles`` after setting
+``DENDRITIC_SPINE_DATA_DIR
+"""
 
 from __future__ import annotations
 
