@@ -4,10 +4,27 @@ from pathlib import Path
 from constants.functions import get_box
 from constants.functions import do_routine
 from constants.functions import mid_anchor
+from constants.functions import curvature_axis_symbol
 from constants.specifications import PLOT_RBC_CURVATURE_RANGES, PLOT_RBC_GEODESIC_DISTANCE_RANGES
 from matplotlib import pyplot as plt
+from matplotlib.ticker import FuncFormatter
 
 from constants.todo import LRtoImplement
+
+
+def mark_colorbar_max(cbar, vmax):
+    """
+    Put a tick exactly at `vmax` and label it '≥vmax' -- values above vmax are clipped to
+    the top colour, so that end of the colorbar stands for everything at or above it.
+    Ticks too close below vmax are dropped so the labels don't collide.
+    """
+    ticks = [t for t in cbar.get_ticks() if t < vmax * 0.9]
+    ticks.append(vmax)
+    formatter = cbar.ax.yaxis.get_major_formatter()
+    formatter.set_locs(ticks)
+    labels = [formatter(t) for t in ticks]
+    labels[-1] = f'≥{labels[-1]}'
+    cbar.set_ticks(ticks, labels=labels)
 
 
 class TVectorize(object):
@@ -309,7 +326,8 @@ class TVectorize(object):
             raise NotImplementedError(f'Vectorization type {self.vectorization_specification.vectorization_type} not implemented')
 
 
-    def plot(self, computed, axes=None, max_levels=10, add_title=False, save_and_close=False):
+    def plot(self, computed, axes=None, max_levels=10, add_title=False, save_and_close=True, show_colorbar=True,
+              show_integral=True, column_label='level $k$', cax=None, colorbar_pad=0.12):
 
         if self.vectorization_specification.vectorization_type == 'landscapes':
 
@@ -346,7 +364,22 @@ class TVectorize(object):
                 axes = np.array(axes, dtype=object).reshape(nrows, ncols)
                 fig = axes.flat[0].get_figure()
 
-            vmax = (full_xlim[1] - full_xlim[0]) / 5
+            vmax = (full_xlim[1] - full_xlim[0]) / 10
+
+            # Riemann-sum pixel area for the per-panel integral annotation below --
+            # same convention as compute_basic_integrals in featurization_specifications.py.
+            res_x, res_y = landscape_params.resolution
+            pixel_area = ((full_xlim[1] - full_xlim[0]) / res_x) * ((full_ylim[1] - full_ylim[0]) / res_y)
+
+            # For superlevel filtrations, the landscape is computed on negated curvature
+            # (see TFiltration.generate()), so full_ylim/view_ylim are in that negated
+            # coordinate system -- flip the tick *labels* only (not the axis limits or
+            # imshow extent, which must stay in the negated coordinate the data is
+            # actually laid out in) so displayed values read as true curvature, large at
+            # the bottom of the plot down to small/negative at the top.
+            filtration_spec = self.t_mph.t_filtration.filtration_specification
+            curvature_filtration = filtration_spec.curvature_filtration
+            curvature_symbol = curvature_axis_symbol(filtration_spec.curvature_type)
 
             for di, degree in enumerate(landscape_params.degrees):
                 for li in range(ncols):
@@ -368,6 +401,18 @@ class TVectorize(object):
                     axes[di, li].set_xlim(*view_xlim)
                     axes[di, li].set_ylim(*view_ylim)
 
+                    if show_integral:
+                        integral = float(np.sum(landscape)) * pixel_area
+                        axes[di, li].text(
+                            0.95, 0.93, f'$\\int$ = {integral:.3g}',
+                            transform=axes[di, li].transAxes, ha='right', va='top', fontsize=9,
+                            bbox=dict(facecolor='white', edgecolor='none', boxstyle='round,pad=0.4'),
+                            zorder=5,
+                        )
+
+                    if curvature_filtration == 'superlevel':
+                        axes[di, li].yaxis.set_major_formatter(FuncFormatter(lambda val, pos: f'{-val + 0.0:g}'))
+
                     # Only show tick labels on the outer edges of the grid (bottom row,
                     # left column) -- every panel shares the same xlim/ylim, so interior
                     # tick labels are redundant. Done manually (not via label_outer())
@@ -377,39 +422,55 @@ class TVectorize(object):
                         axes[di, li].tick_params(labelbottom=False)
                     if li != 0:
                         axes[di, li].tick_params(labelleft=False)
+                    axes[di, li].tick_params(labelsize=13)
+
+                    # Bare axis-unit symbols, only where that axis' tick numbers are
+                    # actually shown -- bottom row for $r$, leftmost column for curvature.
+                    if di == nrows - 1:
+                        axes[di, li].set_xlabel('$r$', fontsize=17)
+                    if li == 0:
+                        axes[di, li].set_ylabel(curvature_symbol, fontsize=22)
 
                     if di == 0:
-                        axes[di, li].set_title(f"Level {li}", fontweight='bold')
+                        axes[di, li].set_title(f"$k={li}$", fontsize=15)
 
                     if li == ncols - 1:
                         axes[di, li].yaxis.set_label_position('right')
                         # rotation=270 (default 90, flipped 180) so it reads sitting
                         # against the right-hand wall of the plot instead of upside down.
-                        axes[di, li].set_ylabel(f"Degree {degree}", fontweight='bold', rotation=270, labelpad=12)
+                        axes[di, li].set_ylabel(f"$p={degree}$", rotation=270, labelpad=19, fontsize=15)
 
-            # supylabel/supxlabel are figure-wide, so only add them when this call
-            # made its own standalone figure -- not when axes were handed in from a
-            # caller's own (possibly shared) figure. When embedded, add "Radius"/
-            # "Curvature" instead, anchored to a single axis (mid of the bottom row /
-            # left column) so they only affect this grid, not the whole shared figure.
-            if standalone_figure:
-                fig.supylabel("Curvature")
-                fig.supxlabel("Radius")
-            else:
-                idx, is_center = mid_anchor(ncols)
-                bottom_ax = axes[nrows - 1, idx]
-                bottom_ax.text(0.5 if is_center else 1.0, -0.25, 'Radius', transform=bottom_ax.transAxes,
-                               ha='center', va='top', fontsize=11)
+            # "level $k$"/"dimension $p$" name what the columns/rows vary over, shown
+            # once for the whole block; the per-panel "$k={li}$"/"$p={degree}$" labels
+            # above/right of each panel (set above) give the specific value. Anchored to
+            # a representative axis, just outside those per-panel labels. Same fontsize
+            # as the $r$/curvature axis-unit symbols, for a consistent label hierarchy.
+            idx, is_center = mid_anchor(ncols)
+            top_ax = axes[0, idx]
+            if column_label:
+                top_ax.text(0.5 if is_center else 1.0, 1.18, column_label, transform=top_ax.transAxes,
+                            ha='center', va='bottom', fontsize=17)
 
-                idx, is_center = mid_anchor(nrows)
-                left_ax = axes[idx, 0]
-                left_ax.text(-0.25, 0.5 if is_center else 0.0, 'Curvature', transform=left_ax.transAxes,
-                             ha='right', va='center', rotation=90, fontsize=11)
+            # idx, is_center = mid_anchor(nrows)
+            # right_ax = axes[idx, ncols - 1]
+            # right_ax.text(1.24, 0.5 if is_center else 0.0, 'dimension $p$', transform=right_ax.transAxes,
+            #               ha='left', va='center', rotation=270, fontsize=17)
 
             # One shared colorbar for the whole grid. pad is larger than the matplotlib
-            # default so it clears the right-hand "Degree" labels instead of overlapping them.
-            cbar = fig.colorbar(im, ax=axes.ravel().tolist(), fraction=0.025, pad=0.12)
-            cbar.set_label("Landscape value (λ_k)")
+            # default so it clears the right-hand "$p={degree}$" labels instead of overlapping them.
+            # Callers plotting several same-scale blocks side by side (e.g. a 2x2 figure of
+            # cell types) can suppress all but one to avoid redundant colorbars -- always
+            # created (never skipped) so every block reserves the same space and shrinks
+            # its axes by the same amount; when suppressed, just hide it after the fact.
+            cbar = fig.colorbar(im, ax=axes.ravel().tolist(), fraction=0.025, pad=colorbar_pad)
+            if show_colorbar:
+                # rotation=270 (default 90, flipped 180) so it reads top-to-bottom;
+                # va='bottom' keeps the rotated text clear of the tick labels.
+                cbar.set_label(r'landscape value $\lambda_k^p$', fontsize=17, rotation=270, va='bottom')
+                cbar.ax.tick_params(labelsize=13)
+                mark_colorbar_max(cbar, vmax)
+            else:
+                cbar.ax.set_visible(False)
 
             if add_title:
                 title = f"{self.t_mph.t_filtration.t_bio_data.file_num}_{self.t_mph.t_filtration.filtration_specification.name()}"
@@ -438,6 +499,16 @@ class TVectorize(object):
             box = self._get_box()
             xlim = [box[0][0], box[1][0]]
             ylim = [box[0][1], box[1][1]]
+            # Crop the view (not the imshow extent, which must span the computed box) to
+            # the spec's display range, converted to filtration coordinates like the box.
+            view_ylim = ylim
+            if hilbert_params.plot_curvature_range is not None:
+                view_box = get_box(
+                    distance_range=xlim,
+                    curvature_range=hilbert_params.plot_curvature_range,
+                    curvature_filtration=self.t_mph.t_filtration.filtration_specification.curvature_filtration,
+                )
+                view_ylim = [view_box[0][1], view_box[1][1]]
             standalone_figure = axes is None
 
             if axes is None:
@@ -456,6 +527,8 @@ class TVectorize(object):
                 axes = np.array(axes, dtype=object).reshape(ncols)
                 fig = axes.flat[0].get_figure()
 
+            curvature_symbol = curvature_axis_symbol(self.t_mph.t_filtration.filtration_specification.curvature_type)
+
             im = None
             for di, degree in enumerate(hilbert_params.degrees):
                 matrix = np.asarray(hilbert_matrices[degree])
@@ -473,15 +546,41 @@ class TVectorize(object):
                 )
 
                 axes[di].set_xlim(*xlim)
-                axes[di].set_ylim(*ylim)
-                axes[di].set_ylabel(f"Degree {degree}")
+                axes[di].set_ylim(*view_ylim)
+                axes[di].tick_params(labelsize=13)
 
-            if standalone_figure:
-                fig.supylabel("Curvature")
-                fig.supxlabel("Radius")
+                # Same as the landscapes: for superlevel filtrations the box is in negated
+                # curvature (see get_box), so flip only the tick labels to read as true curvature.
+                if self.t_mph.t_filtration.filtration_specification.curvature_filtration == 'superlevel':
+                    axes[di].yaxis.set_major_formatter(FuncFormatter(lambda val, pos: f'{-val + 0.0:g}'))
 
-            cbar = fig.colorbar(im, ax=axes.ravel().tolist(), fraction=0.025, pad=0.02)
-            cbar.set_label("Hilbert value")
+                # Same axis-unit-symbol / per-column-degree labeling convention as the
+                # landscapes plot above: bare $r$/curvature symbol on every panel (there's
+                # only one row here), curvature symbol only on the leftmost column, and the
+                # degree as a rotated label on the right of the last column. A twin axis
+                # (rather than reusing set_ylabel like the landscapes plot does) is needed
+                # here because with a single degree/column the left symbol and the right
+                # degree label would otherwise land on the very same ylabel.
+                axes[di].set_xlabel('$r$', fontsize=17)
+                if di == 0:
+                    axes[di].set_ylabel(curvature_symbol, fontsize=22)
+                if di == ncols - 1:
+                    right_ax = axes[di].twinx()
+                    right_ax.set_yticks([])
+                    right_ax.set_ylabel(f"$p={degree}$", rotation=270, labelpad=19, fontsize=15)
+
+            # `cax`, when given, is used as-is instead of the automatic ax=...
+            # shrink-and-place: needed when `axes` was built with fig.add_axes() rather
+            # than a gridspec subplot spec, where the automatic placement produces a
+            # degenerate (near-zero-height) colorbar.
+            if cax is not None:
+                cbar = fig.colorbar(im, cax=cax)
+            else:
+                cbar = fig.colorbar(im, ax=axes.ravel().tolist(), fraction=0.025, pad=colorbar_pad)
+            # Flipped 180 degrees from the default, same as the landscapes colorbar label.
+            cbar.set_label(r'Hilbert value $h^p_{m,n}$', fontsize=17, rotation=270, va='bottom')
+            cbar.ax.tick_params(labelsize=13)
+            mark_colorbar_max(cbar, plot_vmax)
 
             if add_title:
                 title = f"{self.t_mph.t_filtration.t_bio_data.file_num}_{self.t_mph.t_filtration.filtration_specification.name()}"

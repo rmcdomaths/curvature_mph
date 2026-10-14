@@ -5,7 +5,7 @@ from pathlib import Path
 class RBCFiles(object):
 
     def __init__(self, data_dir):
-        examples =  {
+        sde_examples =  {
         "-1.00_spherocyte": [43, 44],
         "-0.67_stomatocyte_II": [30, 31],
         "-0.33_stomatocyte_I": [0, 1],
@@ -15,26 +15,52 @@ class RBCFiles(object):
         "1.00_echinocyte_III": [436, 437],
         }
 
-        self.examples = {cell_type: [f'{str(number).zfill(6)}' for number in examples[cell_type]] for cell_type in examples.keys()}
+        self.sde_examples = {cell_type: [f'{str(number).zfill(6)}' for number in sde_examples[cell_type]] for cell_type in sde_examples.keys()}
 
         other_examples = {
             "A_cell_clusters": [604, 605],
-            "B_keratocytes": [673, 674],
-            "C_knizocytes": [704, 705],
-            "D_multilobate_cells": [727, 728],
-            "E_acanthocytes": [739, 740],
+            "B_keratocytes": [674, 685],
+            "C_knizocytes": [712, 724],
+            "D_multilobate_cells": [734, 738],
+            "E_acanthocytes": [788, 778],
         }
         self.other_examples = {cell_type: [f'{str(number).zfill(6)}' for number in other_examples[cell_type]] for cell_type in other_examples.keys()}
 
-        training = {cell_type: sorted(
-            [obj_file_name.split('.')[0] for obj_file_name in os.listdir(data_dir / cell_type) if obj_file_name[-4:] == '.obj']) for
-                            cell_type in os.listdir(data_dir) if cell_type in examples.keys()}
+        def list_obj_file_nums(cell_type):
+            return sorted(
+                [obj_file_name.split('.')[0] for obj_file_name in os.listdir(data_dir / cell_type) if obj_file_name[-4:] == '.obj'])
 
-        excluded = {"-0.67_stomatocyte_II": [f'{str(number).zfill(6)}' for number in [40, 41]]}
+        sde_training = {cell_type: list_obj_file_nums(cell_type)
+                         for cell_type in os.listdir(data_dir) if cell_type in sde_examples.keys()}
+        other_training = {cell_type: list_obj_file_nums(cell_type)
+                           for cell_type in os.listdir(data_dir) if cell_type in other_examples.keys()}
+
+        # Excluded before mesh/MPH/feature computation - self.sde_training/self.other_training
+        # below never list these.
+        self.exclude_from_computation = {"-0.67_stomatocyte_II": [f'{str(number).zfill(6)}' for number in [40, 41]]}
         # 40 and 41 are excluded because the mesh file is clearly corrupted
         # 38 and 42 should perhaps be excluded because they have extra surface artifacts
 
-        self.training = {cell_type: [f for f in file_nums if (cell_type not in excluded.keys()) or (f not in excluded[cell_type])] for cell_type, file_nums in training.items()}
+        # Mesh/MPH/features are still computed as normal for these - only filtered out of
+        # the features table at ML/analysis time (see ml.models.LearnRBCSpecification).
+        # Excluding them from computation would have meant never computing the features
+        # that revealed the problem in the first place.
+        self.exclude_from_training = {
+            "0.00_discocyte": [f'{str(number).zfill(6)}' for number in [182]],
+            "0.67_echinocyte_II": [f'{str(number).zfill(6)}' for number in [371, 372, 402]],
+        }
+        # 182, 371, 372, and 402: degree-1 lambda-0 landscape integral blows up to 130x-1600x
+        # the dataset median under every geodesic-distance filtration (only mildly elevated,
+        # 2x-14x, under euclidean-distance filtrations). k2 curvature plots of these 4 meshes
+        # show a genuinely tight central dimple / spicule-collar pinch, not a corrupted mesh,
+        # but severe enough to be pathological specifically for the geodesic-distance filtration.
+
+        def drop_excluded(file_nums_by_cell_type):
+            return {cell_type: [f for f in file_nums if (cell_type not in self.exclude_from_computation.keys()) or (f not in self.exclude_from_computation[cell_type])]
+                    for cell_type, file_nums in file_nums_by_cell_type.items()}
+
+        self.sde_training = drop_excluded(sde_training)
+        self.other_training = drop_excluded(other_training)
 
 
 class DSFiles:
