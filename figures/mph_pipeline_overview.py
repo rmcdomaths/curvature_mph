@@ -75,10 +75,10 @@ DENDRITE_FILE = "d011"
 # Display grades and cameras do not change the vectorization/integration boxes.
 RBC_RADII = (0.0, 6.0, 12.0)
 RBC_CURVATURES = (25.0, 15.0, 5.0)  # bottom to top
-DS_RADII = (0.1, 0.5, 0.8)
+DS_RADII = (0.1, 0.5, 0.9)
 DS_CURVATURES = (60.0, 30.0, 5.0)  # bottom to top
 RBC_VIEW = (25.0, -60.0, 0.0)
-DS_CONTEXT_DISTANCE_RANGE = (0, 0.9)
+DS_CONTEXT_DISTANCE_RANGE = (0, 1)
 DS_CONTEXT_CURVATURE_RANGE = (0.0, 80.0)
 DS_CONTEXT_RESOLUTION = (160, 160)
 SURVIVAL_MAX_THRESHOLD = 25
@@ -699,9 +699,9 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
         place_axis_labels(ax, insight_width)
         hilbert_line = Line2D([], [], color=HILBERT_SURVIVAL_LINE_COLOR, linewidth=1.2,
                               marker="o", markersize=2, markerfacecolor=HILBERT_SURVIVAL_MARKER_COLOR,
-                              markeredgewidth=0, label="Hilbert count")
+                              markeredgewidth=0, label="Hilbert\ncount")
         human_line = Line2D([], [], color=HUMAN_ANNOTATION_COLOR, linestyle="--", linewidth=.8,
-                            label="Human counts")
+                            label="Human\ncounts")
         # Above the drop and right of the largest human count, clear of both curves.
         ax.legend(handles=[hilbert_line, human_line], loc="upper right", frameon=False,
                   fontsize=TICK_FONTSIZE, handlelength=.9, handletextpad=.3,
@@ -709,8 +709,8 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
         data.metadata["dendrite"]["survival"] = {"thresholds": thresholds.tolist(), "values": survival.tolist()}
         data.metadata["dendrite"]["survival_axis_range"] = [0, max_threshold]
         data.metadata["dendrite"]["survival_y_axis_range"] = [0, 1.02]
-        data.metadata["dendrite"]["survival_legend_label"] = "Hilbert count"
-        data.metadata["dendrite"]["survival_human_legend_label"] = "Human counts"
+        data.metadata["dendrite"]["survival_legend_label"] = "Hilbert\ncount"
+        data.metadata["dendrite"]["survival_human_legend_label"] = "Human\ncounts"
         data.metadata["dendrite"]["survival_axis_labels"] = ["Count threshold xi", "Fraction >= xi"]
         data.metadata["dendrite"]["survival_legend_position"] = "inside upper right"
         data.metadata["display"] = {
