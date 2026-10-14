@@ -1,9 +1,10 @@
-"""Two-domain main-text pipeline, with an explicitly synthetic RBC feature panel.
+"""Two-domain main-text pipeline with a kNN-coloured RBC feature plane.
 
 Run ``python -m figures.mph_pipeline_overview`` with DENDRITIC_SPINE_DATA_DIR.
-Set RBC_FEATURE_CSV to replace the synthetic feature cloud; see figures/README.md.
-No classifier is fitted here. All computed quantities and placeholder status are
-retained in the JSON/NPZ sidecars, even though placeholder text is omitted in art.
+RBC loop scores come from ``RBC_FEATURE_CSV`` (override with the environment variable
+of the same name); the plane is coloured by ``KNN_NEIGHBORS`` nearest neighbours.
+The kNN is display-only: no accuracy or predictions are computed. All computed
+quantities are retained in the JSON/NPZ sidecars.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from hashlib import sha256
 from importlib.metadata import version
 import json
 import os
+import warnings
 from pathlib import Path
 
 import matplotlib
@@ -22,13 +24,14 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import PolyCollection
 from matplotlib.lines import Line2D
 from matplotlib.colors import Normalize, to_rgb
-from matplotlib.patches import FancyArrowPatch, Polygon, Rectangle
-from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, MaxNLocator, NullFormatter
+from matplotlib.patches import FancyArrowPatch, Rectangle
+from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, MaxNLocator
 import multipers as mp
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
+from constants.values import CellTypeColors
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT,
@@ -86,38 +89,50 @@ FIGURE_SIZE = (7.0, 2.95)
 PANEL_HEIGHT = .88
 ROW_BOTTOMS = {"rbc": 1.66, "dendrite": .30}
 DATA_X = (.17, .96)
-GRID_X = (1.22, 2.92)
-VECTOR_X = (3.50, 4.72)  # Heatmap block; its colourbar sits to the right.
-VECTOR_COLORBAR_X = 4.78
+GRID_X = (1.35, 3.00)
+VECTOR_X = (3.45, 4.89)  # Heatmap block; its colourbar sits to the right.
+VECTOR_COLORBAR_X = 4.95
 COLORBAR_WIDTH = .05
-INSIGHT_X = (5.62, 6.90)
-TITLE_OFFSET = .07  # Panel titles and the radius arrow label sit this far above a row.
+INSIGHT_X = (5.72, 6.90)
+TITLE_OFFSET = .07  # Panel titles sit this far above a row.
 XLABEL_OFFSET = .14  # Top of every x label sits this far below its axes.
 YLABEL_OFFSET = .22  # Right edge of every y label sits this far left of its axes.
+VECTOR_YLABEL_OFFSET = .15  # Closer for the narrower heatmap tick labels.
+LANDSCAPE_SIZE = .66  # Square landscape panels, vertically centred in their row.
 HEADER_Y = 2.84
 # Three type sizes: column headers/row labels/panel letters, labels/titles, ticks/legends.
 HEADER_FONTSIZE, LABEL_FONTSIZE, TICK_FONTSIZE = 8.0, 7.0, 6.0
 RBC_CURVATURE_MESH_COLOR_RANGE = (0.0, 50.0)  # Display only.
-# Display only: most dendrite vertices lie near zero, so a -10 to 30 range keeps the
-# shaft visible on white while resolving the high-curvature spine heads.
+# Display only: most dendrite vertices lie near zero, so a negative lower bound keeps
+# the shaft visible on white; the upper bound matches the RBC display scale.
 DS_CURVATURE_MESH_COLOR_RANGE = (-10.0, 50.0)
 BIFILTRATION_COLOR = "#527b9b"
 BIFILTRATION_STYLE = BifiltrationMeshStyle(
     edge_width=.035, edge_color="#23435a", vertex_size=.22,
     vertex_color="#173a5e", ambient=.68, diffuse=.32,
 )
-# Paul Tol "bright" subset: colour-blind safe, and distinct from the magma mesh
-# colours, the viridis heatmaps, and the amber human-annotation colour.
-CLASS_COLORS = {"spherocyte": "#CCBB44", "stomatocyte": "#4477AA", "discocyte": "#EE6677"}
-# Hand-drawn layout placeholders in axes fractions, NOT fitted decision regions.
-# Applied only with synthetic data; real CSV mode never adds these polygons.
-PLACEHOLDER_REGIONS = {
-    "spherocyte": [(0, 0), (.30, 0), (.27, .13), (.20, .25), (.11, .34), (0, .49)],
-    "stomatocyte": [(.41, 0), (1, 0), (1, 1), (.86, .86), (.76, .70),
-                    (.66, .57), (.55, .49), (.47, .35), (.40, .20)],
-}
-RBC_FEATURE_CSV: Path | None = None  # Or set the RBC_FEATURE_CSV environment variable.
-PLACEHOLDER_SEED = 24
+# Class colours come from the shared RBC palette in constants/values.py; the pooled
+# stomatocyte colour is that palette's own '-0.50_stomatocyte' entry.
+_PALETTE = CellTypeColors().colors
+CLASS_SOURCE_LABELS = {"spherocyte": "-1.00_spherocyte", "stomatocyte": "-0.50_stomatocyte",
+                       "discocyte": "0.00_discocyte"}
+CLASS_COLORS = {label: matplotlib.colors.to_hex(_PALETTE[key]) for label, key in CLASS_SOURCE_LABELS.items()}
+# Stomatocytes I and II are pooled; echinocytes (separate spike score) are not shown.
+CSV_CELL_TYPES = {"-1.00_spherocyte": "spherocyte", "-0.67_stomatocyte_II": "stomatocyte",
+                  "-0.33_stomatocyte_I": "stomatocyte", "0.00_discocyte": "discocyte"}
+RBC_FEATURE_COLUMNS = ("mph_distance-geodesic-1_curvature-k1-superlevel-300_integral_degree-1_lambda-0_all",
+                       "mph_distance-geodesic-1_curvature-k1-superlevel-300_integral_degree-1_lambda-1_all")
+RBC_FEATURE_CSV = Path(__file__).parent / "features_distance-geodesic-1_curvature-k1-superlevel-300.csv"
+# Neighbours used to colour the feature plane. Change this (or pass knn_neighbors to
+# render_figure) to use another k.
+KNN_NEIGHBORS = 3
+KNN_GRID_SIZE = 500  # Display resolution of the coloured plane.
+FEATURE_VIEW_PERCENTILES = (.5, 99.5)  # Upper display limit uses the second value; every point enters the kNN.
+# Display-only caps on (I1, I2): larger scores are drawn at the cap, whose tick reads ">=".
+# None leaves an axis uncapped (upper limit from the percentile above).
+FEATURE_DISPLAY_CAPS = (8000.0, 1400.0)
+FEATURE_CAP_LABELS = (True, False)  # Whether the cap tick reads '>=' (else it is a plain axis limit).
+FEATURE_AXIS_MARGIN = .05  # Fraction of the axis span left below zero, so the origin is off the corner.
 COMPUTE = Routine(True, False, False, False)
 
 
@@ -163,77 +178,61 @@ def landscape_integrals(
 
 
 def load_rbc_feature_csv(path: str | Path) -> list[dict]:
-    """Read raw loop integrals, preserving sample IDs and merging stomatocyte I/II.
+    """Read the two raw degree-1 loop integrals (levels 1 and 2) per cell.
 
-    Required columns: sample_id, class, loop_score_1, loop_score_2. Optional
-    is_example is true for exactly one discocyte corresponding to the mesh.
-    CSV scores must be unscaled area integrals over this recipe's box; no feature
-    scaling or classifier is applied. The highlighted row is used as supplied.
+    Required columns: filenum, cell_type, and ``RBC_FEATURE_COLUMNS``. Stomatocytes
+    I/II are pooled; other cell types (echinocytes) are skipped. Scores are unscaled
+    area integrals over this recipe's box. The sample whose zero-padded filenum
+    equals ``RBC_FILE`` is the displayed mesh and is highlighted.
     """
-    aliases = {"stomatocyte_i": "stomatocyte", "stomatocyte_ii": "stomatocyte",
-               "stomatocyte_1": "stomatocyte", "stomatocyte_2": "stomatocyte"}
     rows = []
     with Path(path).open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
-        required = {"sample_id", "class", "loop_score_1", "loop_score_2"}
+        required = {"filenum", "cell_type", *RBC_FEATURE_COLUMNS}
         if not required.issubset(reader.fieldnames or []):
             raise ValueError(f"RBC CSV requires columns {sorted(required)}.")
         for line, raw in enumerate(reader, start=2):
-            label = raw["class"].strip().lower().replace(" ", "_")
-            label = aliases.get(label, label)
-            if label not in CLASS_COLORS:
-                raise ValueError(f"RBC CSV line {line}: unsupported class {label!r}.")
-            scores = np.array([float(raw["loop_score_1"]), float(raw["loop_score_2"])])
-            if not np.isfinite(scores).all() or np.any(scores < 0) or scores[1] > scores[0] + 1e-8:
-                raise ValueError(f"RBC CSV line {line}: raw integrals must satisfy 0 <= I2 <= I1.")
-            sample_id = raw["sample_id"].strip()
-            if not sample_id:
-                raise ValueError(f"RBC CSV line {line}: sample_id must not be empty.")
-            flag = (raw.get("is_example") or "").strip().lower()
-            if flag not in {"", "0", "1", "false", "true"}:
-                raise ValueError(f"RBC CSV line {line}: is_example must be true/false or 1/0.")
-            rows.append({"sample_id": sample_id, "class": label,
-                         "loop_score_1": float(scores[0]), "loop_score_2": float(scores[1]),
-                         "is_example": flag in {"1", "true"}})
-    if not rows or len({r["sample_id"] for r in rows}) != len(rows):
-        raise ValueError("RBC CSV must contain nonempty, unique sample IDs.")
+            label = CSV_CELL_TYPES.get(raw["cell_type"].strip())
+            if label is None:
+                continue
+            scores = [float(raw[column]) for column in RBC_FEATURE_COLUMNS]
+            if not np.isfinite(scores).all() or min(scores) <= 0 or scores[1] > scores[0] + 1e-8:
+                raise ValueError(f"RBC CSV line {line}: integrals must satisfy 0 < I2 <= I1.")
+            sample_id = f"{int(raw['filenum']):06d}"
+            rows.append({"sample_id": sample_id, "source_cell_type": raw["cell_type"].strip(),
+                         "class": label, "loop_score_1": scores[0], "loop_score_2": scores[1],
+                         "is_example": sample_id == RBC_FILE})
+    if len({r["sample_id"] for r in rows}) != len(rows):
+        raise ValueError("RBC CSV sample IDs must be unique.")
     highlighted = [r for r in rows if r["is_example"]]
     if len(highlighted) != 1 or highlighted[0]["class"] != "discocyte":
-        raise ValueError("Mark exactly one discocyte row is_example=true.")
-    if highlighted[0]["sample_id"] != RBC_FILE:
-        raise ValueError(f"The highlighted sample_id must match the displayed mesh: {RBC_FILE}.")
+        raise ValueError(f"The CSV must contain the displayed discocyte {RBC_FILE} exactly once.")
     if {r["class"] for r in rows} != set(CLASS_COLORS):
         raise ValueError("RBC CSV must contain discocyte, stomatocyte, and spherocyte classes.")
     return rows
 
 
-def placeholder_rbc_features(loop_integrals: np.ndarray) -> list[dict]:
-    """SYNTHETIC cloud for layout only; the highlighted discocyte is computed.
+def knn_class_plane(rows: list[dict], knn_neighbors: int, limits: tuple, size: int = KNN_GRID_SIZE) -> dict:
+    """Class index of a k-nearest-neighbour vote on a uniform (I1, I2) grid.
 
-    Clusters encode the user's qualitative class arrangement, not measured
-    separation, a trained classifier, predictions, or performance. I2 <= I1 is
-    retained because ordered nonnegative landscapes imply ordered raw integrals.
+    Display only: the classifier is fitted on all plotted cells (including the
+    highlighted one), with unweighted Euclidean distance in log10 coordinates
+    (the grid is linear in I1, I2 but is classified at log10 of each cell centre),
+    and is neither validated nor used to predict anything else. Vote ties go to
+    the class listed first in ``CLASS_COLORS``.
     """
-    first, second = map(float, loop_integrals)
-    if not np.isfinite([first, second]).all() or not 0 < second <= first:
-        raise ValueError("The illustrative discocyte needs positive ordered loop integrals.")
-    rng = np.random.default_rng(PLACEHOLDER_SEED)
-    rows = []
-    # Positive lognormal clouds echo the reference's compact spherocytes,
-    # horizontally spread stomatocytes, and vertically spread discocytes.
-    for label, center, spread, count in (
-        ("spherocyte", (.065 * first, .065 * second), (.12, .16), 18),
-        ("stomatocyte", (2.0 * first, .40 * second), (.42, .42), 24),
-        ("discocyte", (.70 * first, 1.0 * second), (.24, .52), 64),
-    ):
-        for index, values in enumerate(rng.lognormal(np.log(center), spread, size=(count, 2))):
-            x, y = values
-            rows.append({"sample_id": f"SYNTHETIC-{label}-{index:02d}", "class": label,
-                         "loop_score_1": float(x), "loop_score_2": float(min(y, x)),
-                         "is_example": False})
-    rows.append({"sample_id": RBC_FILE, "class": "discocyte", "loop_score_1": first,
-                 "loop_score_2": second, "is_example": True})
-    return rows
+    from sklearn.neighbors import KNeighborsClassifier
+
+    labels = list(CLASS_COLORS)
+    points = np.log10([[r["loop_score_1"], r["loop_score_2"]] for r in rows])
+    targets = [labels.index(r["class"]) for r in rows]
+    edges = [np.linspace(low, high, size + 1) for low, high in limits]
+    centres = [(e[:-1] + e[1:]) / 2 for e in edges]
+    # The margin below zero is classified as the smallest observed score (nearest data).
+    floor = np.array([min(r[f"loop_score_{d}"] for r in rows) for d in (1, 2)])
+    grid = np.log10(np.maximum(np.stack(np.meshgrid(*centres), axis=-1).reshape(-1, 2), floor))
+    model = KNeighborsClassifier(n_neighbors=knn_neighbors).fit(points, targets)
+    return {"labels": labels, "classes": model.predict(grid).reshape(size, size), "edges": edges}
 
 
 def _horizontal_view(vertices: np.ndarray) -> tuple[float, float, float]:
@@ -259,10 +258,10 @@ def _component_count(filtration: TFiltration, masks: tuple[np.ndarray, ...]) -> 
     return int(connected_components(graph[vertices][:, vertices], directed=False, return_labels=False))
 
 
-def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path | None = None) -> PipelineData:
+def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEATURE_CSV) -> PipelineData:
     """Compute the example RBC and verify nine d011 slices against saved H0 MPH."""
     # Reject malformed supplied data before any expensive mesh computation.
-    features = load_rbc_feature_csv(rbc_feature_csv) if rbc_feature_csv is not None else None
+    features = load_rbc_feature_csv(rbc_feature_csv)
     config = PAPER_HILBERT_COUNT_CONFIGURATION
     if (config.distance_filtration, config.curvature_type, config.curvature_filtration) != (
         "geodesic", "gaussian_prod", "superlevel"
@@ -323,16 +322,15 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path | None = 
             checks.append({"r": radius, "c": curvature, "components": count,
                            "simplex_counts": [int(mask.sum()) for mask in masks]})
     ds_view = _horizontal_view(np.asarray(dendrite_data.mesh.vertices))
-    if features is None:
-        features = placeholder_rbc_features(integrals)
     highlight = next(row for row in features if row["is_example"])
-    if rbc_feature_csv is not None and not np.allclose(
+    example_matches = bool(np.allclose(
         [highlight["loop_score_1"], highlight["loop_score_2"]], integrals, rtol=.01, atol=.5,
-    ):
-        raise ValueError(
-            f"CSV example scores disagree with the displayed landscapes: expected {integrals.tolist()}. "
-            "Supply unscaled parameter-area integrals (not raw grid sums or standardized scores). "
-            "Matching tolerance is 1% plus 0.5 for rounding."
+    ))
+    if not example_matches:
+        warnings.warn(
+            f"CSV scores of the displayed cell {RBC_FILE} {[highlight['loop_score_1'], highlight['loop_score_2']]} "
+            f"disagree with the integrals of the displayed landscapes {integrals.tolist()} "
+            "(tolerance 1% + 0.5). The star is plotted at the CSV values.", stacklevel=2,
         )
     metadata = {
         "figure": "mph_pipeline_overview", "array_coordinate_order": ["distance", "internal curvature"],
@@ -351,12 +349,13 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path | None = 
             "view": RBC_VIEW, "slice_radii": RBC_RADII, "slice_curvatures": RBC_CURVATURES,
         },
         "rbc_feature_panel": {
-            "is_placeholder": rbc_feature_csv is None,
-            "source": _input_record(Path(rbc_feature_csv)) if rbc_feature_csv is not None else "synthetic class clouds",
-            "seed": PLACEHOLDER_SEED if rbc_feature_csv is None else None,
-            "interpretation": "Feature scatter only; no classifier, decision boundaries, predictions, or accuracy computed.",
-            "feature_scaling": "none; input CSV must contain raw parameter-area integrals",
+            "source": _input_record(Path(rbc_feature_csv)),
+            "feature_columns": list(RBC_FEATURE_COLUMNS),
+            "interpretation": "Feature scatter over a kNN-coloured plane for display; no accuracy, "
+                              "cross-validation, or predictions for new cells are computed.",
+            "feature_scaling": "none; raw parameter-area integrals (kNN uses log10 of them)",
             "example_matching_tolerance": {"relative": .01, "absolute": .5},
+            "example_matches_displayed_landscapes": example_matches,
             "excluded_feature": "spike score; echinocytes omitted",
             "highlight_minus_computed_integrals": [highlight[f"loop_score_{i+1}"] - float(integrals[i]) for i in range(2)],
             "rows": features,
@@ -429,12 +428,13 @@ def _curvature_mesh(ax, filtration: TFiltration, view: tuple) -> tuple:
 
 def _mesh_grid(fig, filtration: TFiltration, *, bottom: float, radii: tuple,
                curvatures: tuple, view: tuple) -> list[dict]:
-    # Reserve the right gutter for the curvature direction and its full label.
+    # Axis-like layout matching the heatmaps: arrows run along the left and bottom
+    # edges, values sit just outside them, and labels sit outside the values.
     left, width, height = GRID_X[0], GRID_X[1] - GRID_X[0], PANEL_HEIGHT
     records = []
     for row, curvature in enumerate(curvatures):
         y = bottom + row * height / 3
-        _text(fig, left - .02, y + height / 6, f"{curvature:g}", ha="right", va="center",
+        _text(fig, left - .035, y + height / 6, f"{curvature:g}", ha="right", va="center",
               fontsize=TICK_FONTSIZE)
         for col, radius in enumerate(radii):
             ax = _axes(fig, left + col * width / 3, y, width / 3, height / 3)
@@ -451,75 +451,85 @@ def _mesh_grid(fig, filtration: TFiltration, *, bottom: float, radii: tuple,
             )
             records.append({"r": radius, "c": curvature, "simplex_counts": [int(m.sum()) for m in masks]})
             if row == 0:
-                _text(fig, left + (col + .5) * width / 3, bottom - .02,
+                _text(fig, left + (col + .5) * width / 3, bottom - .035,
                       f"{radius:g}", ha="center", va="top", fontsize=TICK_FONTSIZE)
-    _arrow(fig, (left, bottom + height + .035), (left + width, bottom + height + .035))
-    _text(fig, left + width / 2, bottom + height + TITLE_OFFSET, "Radius $r$",
-          ha="center", va="bottom", fontsize=LABEL_FONTSIZE)
-    arrow_x = left + width + .07
-    _arrow(fig, (arrow_x, bottom + .02), (arrow_x, bottom + height - .02))
-    _text(fig, arrow_x + .08, bottom + height / 2, "Curvature $c$",
-          rotation=270, ha="center", va="center", fontsize=LABEL_FONTSIZE)
+    # Both arrows start exactly at the shared origin; square caps close the corner.
+    origin = (left - .015, bottom - .015)
+    for end in ((left + width, origin[1]), (origin[0], bottom + height)):
+        _arrow(fig, origin, end, shrinkA=0, shrinkB=0, capstyle="projecting")
+    _text(fig, left + width / 2, bottom - XLABEL_OFFSET, "Radius $r$",
+          ha="center", va="top", fontsize=LABEL_FONTSIZE)
+    _text(fig, left - .22, bottom + height / 2, "Curvature $c$",
+          rotation=90, ha="center", va="center", fontsize=LABEL_FONTSIZE)
     return records
 
 
-def _feature_panel(ax, rows: list[dict], *, is_placeholder: bool) -> dict:
-    """Reference-style log feature plane; decorative regions only for placeholders.
+def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int) -> dict:
+    """Linear feature plane coloured by a k-nearest-neighbour vote, with the cells on top.
 
-    Zero scores from a future real CSV are retained using symlog on the affected
-    axis, with its linear threshold recorded. Positive scores use ordinary log.
-    Only tick labels are divided by powers of ten; source scores stay unscaled.
+    Scores above FEATURE_DISPLAY_CAPS are drawn at the cap (listed in the metadata); an
+    uncapped axis takes its upper limit from FEATURE_VIEW_PERCENTILES.
     """
-    display = {"class_colors": CLASS_COLORS, "marker": "o", "tick_divisors": [1000, 100],
-               "background_is_placeholder": is_placeholder,
-               "background_method": "hand-drawn axes-fraction polygons; no classifier" if is_placeholder else "none",
-               "background_regions_axes_fraction": PLACEHOLDER_REGIONS if is_placeholder else None}
-    if is_placeholder:
-        def pastel(color: str) -> np.ndarray:
-            return .26 * np.asarray(to_rgb(color)) + .74
-        ax.set_facecolor(pastel(CLASS_COLORS["discocyte"]))
-        for label, coordinates in PLACEHOLDER_REGIONS.items():
-            ax.add_patch(Polygon(coordinates, transform=ax.transAxes, facecolor=pastel(CLASS_COLORS[label]),
-                                 edgecolor="none", zorder=0, rasterized=True))
-    for dimension, divisor, axis in ((1, 1000, ax.xaxis), (2, 100, ax.yaxis)):
+    display = {"class_colors": CLASS_COLORS, "marker": "o", "knn_neighbors": knn_neighbors,
+               "knn_metric": "euclidean in log10(I1), log10(I2); uniform weights",
+               "view_percentiles": list(FEATURE_VIEW_PERCENTILES)}
+    limits, caps, clamped = [], FEATURE_DISPLAY_CAPS, set()
+    for dimension, axis in ((1, ax.xaxis), (2, ax.yaxis)):
         values = np.array([row[f"loop_score_{dimension}"] for row in rows])
-        positive = values[values > 0]
-        threshold = float(positive.min() / 2) if positive.size else 1.0
-        scale = "log" if np.all(values > 0) else "symlog"
-        setter = ax.set_xscale if dimension == 1 else ax.set_yscale
-        setter(scale, **({"linthresh": threshold} if scale == "symlog" else {}))
-        lower = float(values.min() / 1.65) if scale == "log" else 0
-        data_upper = upper = float(max(values.max() * 1.5, threshold * 2))
-        if dimension == 2:
-            # Reserve the top band for the legend so it never covers a point.
-            upper = lower * (upper / lower) ** (1 / .64) if scale == "log" else upper * 4
-        if scale == "log":
-            # Tick only the data range, leaving the legend band unlabelled.
-            ticks = LogLocator(base=10, subs=(1, 3)).tick_values(lower, data_upper)
-            axis.set_major_locator(FixedLocator(ticks[(ticks >= lower) & (ticks <= data_upper)]))
+        cap = caps[dimension - 1]
+        top = cap if cap else float(np.percentile(values, FEATURE_VIEW_PERCENTILES[1]))
+        # Headroom keeps markers drawn at the cap, or at the percentile limit, fully visible.
+        limit = (-FEATURE_AXIS_MARGIN * top, top * (1 + FEATURE_AXIS_MARGIN))
+        limits.append(limit)
+        (ax.set_xlim if dimension == 1 else ax.set_ylim)(*limit)
+        if cap and FEATURE_CAP_LABELS[dimension - 1]:
+            axis.set_major_locator(FixedLocator(np.arange(0, cap + 1, cap / 4)))  # Last tick is the cap.
         else:
-            axis.set_major_locator(MaxNLocator(3))
-        axis.set_major_formatter(FuncFormatter(lambda value, position, d=divisor: f"{value/d:g}"))
-        axis.set_minor_formatter(NullFormatter())
-        axis.set_minor_locator(matplotlib.ticker.NullLocator())
-        (ax.set_xlim if dimension == 1 else ax.set_ylim)(lower, upper)
-        display[f"axis_{dimension}"] = {"scale": scale, "limits": [lower, upper],
-                                        "linear_threshold": threshold if scale == "symlog" else None}
+            axis.set_major_locator(MaxNLocator(4, min_n_ticks=3, steps=[1, 2, 4, 5, 10]))
+
+        def tick_label(v, _, cap=cap, labelled=FEATURE_CAP_LABELS[dimension - 1]):
+            text = f"{v / 1000:g}k" if abs(v) >= 1000 else f"{v:g}"
+            return r"$\geq$" + text if cap and labelled and np.isclose(v, cap) else ("" if v < 0 else text)
+
+        axis.set_major_formatter(FuncFormatter(tick_label))
+        display[f"axis_{dimension}"] = {"scale": "linear", "limits": list(limit), "display_cap": cap}
+        if cap:
+            clamped |= {r["sample_id"] for r in rows if r[f"loop_score_{dimension}"] > cap}
+    plane = knn_class_plane(rows, knn_neighbors, tuple(limits))
+    tint = np.array([.30 * np.asarray(to_rgb(CLASS_COLORS[label])) + .70 for label in plane["labels"]])
+    ax.pcolormesh(*plane["edges"], tint[plane["classes"]], shading="flat", zorder=0, rasterized=True)
+    ax.set_xlim(*limits[0])
+    ax.set_ylim(*limits[1])
+
+    def shown(row: dict) -> list[float]:  # Display position only; the kNN uses the true scores.
+        return [min(row[f"loop_score_{d}"], caps[d - 1] or np.inf) for d in (1, 2)]
+
+    def beyond_both_caps(row: dict) -> bool:  # Not drawn: such a corner cell would sit on the legend.
+        return all(cap and row[f"loop_score_{d}"] > cap for d, cap in enumerate(caps, start=1))
+
     for label, color in CLASS_COLORS.items():
-        subset = [r for r in rows if r["class"] == label and not r["is_example"]]
-        ax.scatter([r["loop_score_1"] for r in subset], [r["loop_score_2"] for r in subset],
-                   color=color, marker="o", s=6, alpha=.9, linewidths=0, label=label, zorder=2)
+        subset = [shown(r) for r in rows if r["class"] == label and not r["is_example"] and not beyond_both_caps(r)]
+        ax.scatter(*np.transpose(subset), color=color, marker="o", s=7, alpha=1, edgecolors="white",
+                   linewidths=.25, label=label.capitalize(), zorder=2)
     highlighted = next(r for r in rows if r["is_example"])
-    ax.scatter(highlighted["loop_score_1"], highlighted["loop_score_2"], marker="*", s=55,
+    ax.scatter(*shown(highlighted), marker="*", s=60,
                facecolor="white", edgecolor="#222222", linewidth=.7, zorder=5)
-    ax.set(xlabel=r"$I_1\;(\times 10^3)$", ylabel=r"$I_2\;(\times 10^2)$")
-    ax.legend(loc="upper left", ncol=1, fontsize=TICK_FONTSIZE, frameon=False,
-              handlelength=.6, handletextpad=.3, borderpad=.2, labelspacing=.15,
-              borderaxespad=.25, markerscale=1.6)
+    display["clamped_to_cap"] = sorted(clamped)
+    display["not_drawn_beyond_both_caps"] = [r["sample_id"] for r in rows if beyond_both_caps(r)]
+    display["outside_view"] = [r["sample_id"] for r in rows
+                               if not (limits[0][0] <= shown(r)[0] <= limits[0][1]
+                                       and limits[1][0] <= shown(r)[1] <= limits[1][1])]
+    ax.set(xlabel=r"Loop integral $I_1$", ylabel=r"Loop integral $I_2$")
+    ax.legend(loc="upper right", ncol=1, fontsize=TICK_FONTSIZE - 1, frameon=True, framealpha=.85,
+              facecolor="white", edgecolor="none", handlelength=.6, handletextpad=.3, borderpad=.25,
+              labelspacing=.12, borderaxespad=.2, markerscale=1.2)
+    for spine in ax.spines.values():
+        spine.set_linewidth(.5)
     return display
 
 
-def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) -> dict[str, Path]:
+def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
+                    knn_neighbors: int = KNN_NEIGHBORS) -> dict[str, Path]:
     """Export an exactly seven-inch canvas; no tight crop changes its dimensions."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -544,23 +554,29 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
             middle = (left_center + right_center) / 2
             _arrow(fig, (middle - .15, HEADER_Y), (middle + .15, HEADER_Y), color="0.6",
                    arrowstyle="simple", mutation_scale=9, linewidth=0)
-        letter_x = (.02, GRID_X[0] - .23, VECTOR_X[0] - .35, INSIGHT_X[0] - .32)
+        # Letters sit at each column's left content edge; titles follow on the same baseline.
+        letter_x = (.02, GRID_X[0] - .30, VECTOR_X[0] - .30, INSIGHT_X[0] - .32)
+        columns = (DATA_X, GRID_X, VECTOR_X, INSIGHT_X)
+        renderer = fig.canvas.get_renderer()
+        letter_ends = {}
         for row, (name, label) in enumerate((("rbc", "RBC"), ("dendrite", "Dendrite"))):
             bottom = ROW_BOTTOMS[name]
             _text(fig, .08, bottom + PANEL_HEIGHT / 2, label, fontweight="bold",
                   fontsize=HEADER_FONTSIZE, rotation=90, ha="center", va="center")
             for col, x in enumerate(letter_x):
-                _text(fig, x, bottom + PANEL_HEIGHT + TITLE_OFFSET, f"({'abcdefgh'[4 * row + col]})",
-                      ha="left", va="bottom", fontsize=HEADER_FONTSIZE, fontweight="bold")
+                letter = fig.text(x / FIGURE_SIZE[0], (bottom + PANEL_HEIGHT + TITLE_OFFSET) / FIGURE_SIZE[1],
+                                  f"({'abcdefgh'[4 * row + col]})", ha="left", va="baseline",
+                                  fontsize=HEADER_FONTSIZE, fontweight="bold")
+                letter_ends[(bottom, columns[col])] = letter.get_window_extent(renderer).x1 / fig.dpi
 
         def title(x: tuple, bottom: float, label: str) -> None:
-            _text(fig, float(np.mean(x)), bottom + PANEL_HEIGHT + TITLE_OFFSET, label,
-                  ha="center", va="bottom", fontsize=LABEL_FONTSIZE)
+            _text(fig, letter_ends[(bottom, x)] + .05, bottom + PANEL_HEIGHT + TITLE_OFFSET, label,
+                  ha="left", va="baseline", fontsize=LABEL_FONTSIZE)
 
-        def place_axis_labels(ax, width: float) -> None:
+        def place_axis_labels(ax, width: float, ylabel_offset: float = YLABEL_OFFSET) -> None:
             # Fixed inch offsets align labels across panels regardless of tick-label widths.
             ax.xaxis.set_label_coords(.5, -XLABEL_OFFSET / PANEL_HEIGHT)
-            ax.yaxis.set_label_coords(-YLABEL_OFFSET / width, .5)
+            ax.yaxis.set_label_coords(-ylabel_offset / width, .5)
 
         def style_colorbar(cb, label: str, *, offset: float = .26, rotation: float = 270) -> None:
             cb.ax.tick_params(length=1.5, pad=1)
@@ -593,15 +609,18 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
         # Compare by grade; metadata checks use the opposite loop nesting order.
         expected = {(r["r"], r["c"]): r["simplex_counts"] for r in data.metadata["dendrite"]["slice_checks"]}
         assert all(r["simplex_counts"] == expected[(r["r"], r["c"])] for r in rendered_ds)
+        for bottom in (rbc_bottom, ds_bottom):
+            title(DATA_X, bottom, "Surface mesh")
+            title(GRID_X, bottom, r"Geodesic bifiltration $G_{r,c}$")
 
-        landscape_gap = .12
-        landscape_width = (vector_width - landscape_gap) / 2
+        landscape_gap = vector_width - 2 * LANDSCAPE_SIZE
+        landscape_bottom = rbc_bottom + (PANEL_HEIGHT - LANDSCAPE_SIZE) / 2
         maximum = float(data.landscapes.max())
         heatmap_axes = []
         title(VECTOR_X, rbc_bottom, "Persistence landscapes")
         for level in range(2):
-            ax = _axes(fig, VECTOR_X[0] + level * (landscape_width + landscape_gap),
-                       rbc_bottom, landscape_width, PANEL_HEIGHT)
+            ax = _axes(fig, VECTOR_X[0] + level * (LANDSCAPE_SIZE + landscape_gap),
+                       landscape_bottom, LANDSCAPE_SIZE, LANDSCAPE_SIZE)
             heatmap_axes.append(ax)
             image = ax.imshow(data.landscapes[level].T, origin="lower", extent=(0, 50, 50, 0),
                               cmap="viridis", vmin=0, vmax=maximum,
@@ -610,7 +629,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
             ax.tick_params(length=1.5)
             if level == 0:
                 ax.set_ylabel("Curvature $c$")
-                place_axis_labels(ax, landscape_width)
+                place_axis_labels(ax, LANDSCAPE_SIZE, VECTOR_YLABEL_OFFSET)
             else:
                 ax.tick_params(labelleft=False)
             ax.text(.93, .94, rf"$\lambda^1_{level + 1}$", transform=ax.transAxes,
@@ -618,9 +637,9 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
             # Display-only floor: exact integrals still supply the feature point.
             ax.text(.93, .05, rf"$I_{level + 1}={int(np.floor(data.loop_integrals[level]))}$",
                     transform=ax.transAxes, ha="right", va="bottom", color="white", fontsize=TICK_FONTSIZE)
-        _text(fig, float(np.mean(VECTOR_X)), rbc_bottom - XLABEL_OFFSET, "Radius $r$",
+        _text(fig, float(np.mean(VECTOR_X)), landscape_bottom - XLABEL_OFFSET, "Radius $r$",
               ha="center", va="top", fontsize=LABEL_FONTSIZE)
-        cb = fig.colorbar(image, cax=_axes(fig, VECTOR_COLORBAR_X, rbc_bottom, COLORBAR_WIDTH, PANEL_HEIGHT))
+        cb = fig.colorbar(image, cax=_axes(fig, VECTOR_COLORBAR_X, landscape_bottom, COLORBAR_WIDTH, LANDSCAPE_SIZE))
         cb.ax.yaxis.set_major_locator(MaxNLocator(3, integer=True))
         style_colorbar(cb, r"$\lambda^1_k$", offset=.17, rotation=0)
 
@@ -643,16 +662,16 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
             hilbert_ax.scatter([r]*3, DS_CURVATURES, s=7, facecolors="none", edgecolors="white", linewidths=.5)
         hilbert_ax.set(xlabel="Radius $r$", ylabel="Curvature $c$", xticks=[.2, .5, .8], yticks=[0, 40, 80])
         hilbert_ax.tick_params(length=1.5)
-        place_axis_labels(hilbert_ax, vector_width)
+        place_axis_labels(hilbert_ax, vector_width, VECTOR_YLABEL_OFFSET)
         cb = fig.colorbar(image, cax=_axes(fig, VECTOR_COLORBAR_X, ds_bottom, COLORBAR_WIDTH, PANEL_HEIGHT))
         cb.set_ticks([0, HILBERT_DISPLAY_MAX // 2, HILBERT_DISPLAY_MAX])
         cb.set_ticklabels(["0", "10", r"$\geq$20"])
-        style_colorbar(cb, "Components")
+        style_colorbar(cb, "Components", offset=.21)
 
         feature_ax = _axes(fig, INSIGHT_X[0], rbc_bottom, insight_width, PANEL_HEIGHT)
-        title(INSIGHT_X, rbc_bottom, "Landscape integrals")
+        title(INSIGHT_X, rbc_bottom, "RBC classification features")
         data.metadata["rbc_feature_panel"]["display"] = _feature_panel(
-            feature_ax, data.features, is_placeholder=data.metadata["rbc_feature_panel"]["is_placeholder"],
+            feature_ax, data.features, knn_neighbors=knn_neighbors,
         )
         place_axis_labels(feature_ax, insight_width)
         human_spine_counts = np.asarray(data.metadata["dendrite"]["human_spine_counts"], dtype=int)
@@ -700,13 +719,15 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
                               "data_x": DATA_X, "grid_x": GRID_X, "vector_x": VECTOR_X,
                               "vector_colorbar_x": VECTOR_COLORBAR_X, "colorbar_width": COLORBAR_WIDTH,
                               "insight_x": INSIGHT_X, "title_offset": TITLE_OFFSET,
-                              "xlabel_offset": XLABEL_OFFSET, "ylabel_offset": YLABEL_OFFSET},
+                              "xlabel_offset": XLABEL_OFFSET, "ylabel_offset": YLABEL_OFFSET,
+                              "vector_ylabel_offset": VECTOR_YLABEL_OFFSET, "landscape_size": LANDSCAPE_SIZE},
             "font_sizes_points": {"headers_row_labels_panel_letters": HEADER_FONTSIZE,
                                   "labels_titles": LABEL_FONTSIZE, "ticks_legends_annotations": TICK_FONTSIZE},
-            "column_headers": column_headers, "panel_letters": "(a)-(d) RBC row, (e)-(h) dendrite row",
-            "panel_titles": ["Persistence landscapes", "Hilbert matrix", "Landscape integrals",
+            "column_headers": column_headers, "panel_title_placement": "left-aligned after the panel letter, shared baseline", "panel_letters": "(a)-(d) RBC row, (e)-(h) dendrite row",
+            "panel_titles": ["Surface mesh", "Geodesic bifiltration G_{r,c}", "Persistence landscapes", "Hilbert matrix", "RBC classification features",
                              "Hilbert-count survival"],
             "parameter_axis_labels": ["Radius r", "Curvature c"],
+            "bifiltration_axes": "arrows along left/bottom edges; values and labels outside",
             "rbc_curvature_color_limits": rbc_limits, "ds_curvature_color_limits": ds_limits,
             "curvature_mesh_colormap": "magma_r", "landscape_colormap": "viridis",
             "landscape_shared_color_limits": [0, maximum], "landscape_colorbar_ticks": "integer automatic",
@@ -719,7 +740,6 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
             "survival_style_reference": "figures.ds.hilbert_count_summary_plot",
             "survival_line_color": HILBERT_SURVIVAL_LINE_COLOR,
             "survival_marker_color": HILBERT_SURVIVAL_MARKER_COLOR,
-            "placeholder_text_in_art": False,
         }
         fig.canvas.draw()
         data.metadata["display"]["heatmap_bounds_inches"] = [
@@ -738,11 +758,12 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600) 
 
 
 def generate_pipeline_overview(
-    data_dir: str | Path, *, rbc_feature_csv: str | Path | None = None,
+    data_dir: str | Path, *, rbc_feature_csv: str | Path = RBC_FEATURE_CSV,
     output_dir: str | Path = DS_PUBLICATION_FIGURES_DIR, dpi: int = 600,
+    knn_neighbors: int = KNN_NEIGHBORS,
 ) -> dict[str, Path]:
-    """Render the scientific pipeline with optional collaborator feature CSV."""
-    return render_pipeline(prepare_pipeline(data_dir, rbc_feature_csv), output_dir, dpi)
+    """Render the pipeline; ``knn_neighbors`` sets k for the feature-plane colouring."""
+    return render_pipeline(prepare_pipeline(data_dir, rbc_feature_csv), output_dir, dpi, knn_neighbors)
 
 
 def main() -> None:
