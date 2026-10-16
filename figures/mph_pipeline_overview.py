@@ -98,10 +98,10 @@ GRID_X = (1.35, 3.00)
 VECTOR_X = (3.45, 4.89)  # Heatmap block; its colourbar sits to the right.
 VECTOR_COLORBAR_X = 4.95
 COLORBAR_WIDTH = .05
-INSIGHT_X = (5.72, 6.90)
+INSIGHT_X = (5.76, 6.90)
 TITLE_OFFSET = .07  # Panel titles sit this far above a row.
 XLABEL_OFFSET = .14  # Top of every x label sits this far below its axes.
-YLABEL_OFFSET = .22  # Right edge of every y label sits this far left of its axes.
+YLABEL_OFFSET = .18  # Right edge of every y label sits this far left of its axes.
 VECTOR_YLABEL_OFFSET = .15  # Closer for the narrower heatmap tick labels.
 LANDSCAPE_SIZE = .66  # Square landscape panels, vertically centred in their row.
 HEADER_Y = 2.84
@@ -117,8 +117,9 @@ HEADER_FONTSIZE, LABEL_FONTSIZE, TICK_FONTSIZE = 8.0, 7.0, 6.0
 RBC_CURVATURE_MESH_COLOR_RANGE = (0.0, 50.0)  # Display only.
 # Display only: most dendrite vertices lie near zero, so a negative lower bound keeps
 # the shaft visible on white; the upper bound matches the RBC display scale.
-DS_CURVATURE_MESH_COLOR_RANGE = (-10.0, 50.0)
+DS_CURVATURE_MESH_COLOR_RANGE = (-5.0, 65.0)
 BIFILTRATION_COLOR = "#527b9b"
+BIFILTRATION_ARROW_WIDTH = .7  # Points; parameter-axis arrows in (b) and (f).
 BIFILTRATION_STYLE = BifiltrationMeshStyle(
     edge_width=.035, edge_color="#23435a", vertex_size=.22,
     vertex_color="#173a5e", ambient=.68, diffuse=.32,
@@ -146,6 +147,10 @@ FEATURE_VIEW_PERCENTILES = (.5, 99.5)  # Upper display limit uses the second val
 # None leaves an axis uncapped (upper limit from the percentile above).
 FEATURE_DISPLAY_CAPS = (8000.0, 1400.0)
 FEATURE_CAP_LABELS = (True, False)  # Whether the cap tick reads '>=' (else it is a plain axis limit).
+# Tick values are divided by 10**exponent, which the axis label states; avoids a 'k' suffix.
+FEATURE_TICK_EXPONENTS = (3, 2)
+# Landscape integral Lambda(p, k): homological degree p, landscape level k.
+LOOP_INTEGRAL_LABELS = (r"$\Lambda(1,1)$", r"$\Lambda(1,2)$")
 FEATURE_AXIS_MARGIN = .05  # Fraction of the axis span left below zero, so the origin is off the corner.
 COMPUTE = Routine(True, False, False, False)
 
@@ -537,10 +542,13 @@ def _mesh_grid(fig, filtration: TFiltration, *, bottom: float, radii: tuple,
             if row == 0:
                 _text(fig, left + (col + .5) * width / 3, bottom - .035,
                       f"{radius:g}", ha="center", va="top", fontsize=TICK_FONTSIZE)
-    # Both arrows start exactly at the shared origin; square caps close the corner.
+    # Each shaft starts half a line width before the shared origin, closing the corner;
+    # butt caps keep the shaft ends inside the arrowheads.
     origin = (left - .015, bottom - .015)
-    for end in ((left + width, origin[1]), (origin[0], bottom + height)):
-        _arrow(fig, origin, end, shrinkA=0, shrinkB=0, capstyle="projecting")
+    pad = BIFILTRATION_ARROW_WIDTH / 72 / 2
+    for start, end in (((origin[0] - pad, origin[1]), (left + width, origin[1])),
+                       ((origin[0], origin[1] - pad), (origin[0], bottom + height))):
+        _arrow(fig, start, end, linewidth=BIFILTRATION_ARROW_WIDTH, shrinkA=0, shrinkB=0, capstyle="butt")
     _text(fig, left + width / 2, bottom - XLABEL_OFFSET, "Radius $r$",
           ha="center", va="top", fontsize=LABEL_FONTSIZE)
     _text(fig, left - .22, bottom + height / 2, "Curvature $c$",
@@ -571,12 +579,14 @@ def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int) -> dict:
         else:
             axis.set_major_locator(MaxNLocator(4, min_n_ticks=3, steps=[1, 2, 4, 5, 10]))
 
-        def tick_label(v, _, cap=cap, labelled=FEATURE_CAP_LABELS[dimension - 1]):
-            text = f"{v / 1000:g}k" if abs(v) >= 1000 else f"{v:g}"
+        def tick_label(v, _, cap=cap, labelled=FEATURE_CAP_LABELS[dimension - 1],
+                       scale=10 ** FEATURE_TICK_EXPONENTS[dimension - 1]):
+            text = f"{v / scale:g}"
             return r"$\geq$" + text if cap and labelled and np.isclose(v, cap) else ("" if v < 0 else text)
 
         axis.set_major_formatter(FuncFormatter(tick_label))
-        display[f"axis_{dimension}"] = {"scale": "linear", "limits": list(limit), "display_cap": cap}
+        display[f"axis_{dimension}"] = {"scale": "linear", "limits": list(limit), "display_cap": cap,
+                                        "tick_exponent": FEATURE_TICK_EXPONENTS[dimension - 1]}
         if cap:
             clamped |= {r["sample_id"] for r in rows if r[f"loop_score_{dimension}"] > cap}
     plane = knn_class_plane(rows, knn_neighbors, tuple(limits))
@@ -603,7 +613,8 @@ def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int) -> dict:
     display["outside_view"] = [r["sample_id"] for r in rows
                                if not (limits[0][0] <= shown(r)[0] <= limits[0][1]
                                        and limits[1][0] <= shown(r)[1] <= limits[1][1])]
-    ax.set(xlabel=r"Loop integral $\int_1$", ylabel=r"Loop integral $\int_2$")
+    ax.set(xlabel=rf"{LOOP_INTEGRAL_LABELS[0]} ($\times 10^{FEATURE_TICK_EXPONENTS[0]}$)",
+           ylabel=rf"{LOOP_INTEGRAL_LABELS[1]} ($\times 10^{FEATURE_TICK_EXPONENTS[1]}$)")
     ax.legend(loc="upper right", ncol=1, fontsize=TICK_FONTSIZE, frameon=True, framealpha=.85,
               facecolor="white", edgecolor="none", handlelength=.6, handletextpad=.3, borderpad=.25,
               labelspacing=.12, borderaxespad=.2, markerscale=1.2)
@@ -631,7 +642,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
         vector_width, insight_width = VECTOR_X[1] - VECTOR_X[0], INSIGHT_X[1] - INSIGHT_X[0]
         column_headers = ("Data", "Bifiltration", "Vectorization", "Analysis")
         # Letters sit at each column's left content edge; titles follow on the same baseline.
-        letter_x = (.02, GRID_X[0] - .30, VECTOR_X[0] - .30, INSIGHT_X[0] - .32)
+        letter_x = (.02, GRID_X[0] - .30, VECTOR_X[0] - .30, INSIGHT_X[0] - .36)
         chevron_bounds = _stage_chevrons(fig, (*letter_x, CHEVRON_RIGHT), column_headers)
         columns = (DATA_X, GRID_X, VECTOR_X, INSIGHT_X)
         renderer = fig.canvas.get_renderer()
@@ -693,7 +704,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
         landscape_gap = vector_width - 2 * LANDSCAPE_SIZE
         landscape_bottom = rbc_bottom + (PANEL_HEIGHT - LANDSCAPE_SIZE) / 2
         maximum = float(data.landscapes.max())
-        heatmap_axes = []
+        heatmap_axes, integral_labels = [], []
         title(VECTOR_X, rbc_bottom, "Persistence landscapes")
         for level in range(2):
             ax = _axes(fig, VECTOR_X[0] + level * (LANDSCAPE_SIZE + landscape_gap),
@@ -713,8 +724,14 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
             ax.text(.93, .94, rf"$\lambda^1_{level + 1}$", transform=ax.transAxes,
                     ha="right", va="top", color="white", fontsize=LABEL_FONTSIZE)
             # Display-only floor of the feature-box score, not of this display window.
-            ax.text(.93, .05, rf"$\int_{level + 1}={int(np.floor(data.loop_integrals[level]))}$",
-                    transform=ax.transAxes, ha="right", va="bottom", color="white", fontsize=TICK_FONTSIZE)
+            integral_labels.append(ax.text(
+                0, .05, rf"$\Lambda(1,{level + 1})={int(np.floor(data.loop_integrals[level]))}$",
+                transform=ax.transAxes, ha="left", va="bottom", color="white", fontsize=TICK_FONTSIZE))
+        # Shared left edge that centres the widest integral label, so both start at the same x.
+        widest = max(label.get_window_extent(renderer).width for label in integral_labels)
+        integral_left = (1 - widest / (LANDSCAPE_SIZE * fig.dpi)) / 2
+        for label in integral_labels:
+            label.set_x(integral_left)
         _text(fig, float(np.mean(VECTOR_X)), landscape_bottom - XLABEL_OFFSET, "Radius $r$",
               ha="center", va="top", fontsize=LABEL_FONTSIZE)
         cb = fig.colorbar(image, cax=_axes(fig, VECTOR_COLORBAR_X, landscape_bottom, COLORBAR_WIDTH, LANDSCAPE_SIZE))
@@ -743,7 +760,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
         cb = fig.colorbar(image, cax=_axes(fig, VECTOR_COLORBAR_X, ds_bottom, COLORBAR_WIDTH, PANEL_HEIGHT))
         cb.set_ticks([0, HILBERT_DISPLAY_MAX // 2, HILBERT_DISPLAY_MAX])
         cb.set_ticklabels(["0", "10", r"$\geq$20"])
-        style_colorbar(cb, "Components", offset=.21)
+        style_colorbar(cb, "Number of\ncomponents", offset=.24)
 
         feature_ax = _axes(fig, INSIGHT_X[0], rbc_bottom, insight_width, PANEL_HEIGHT)
         title(INSIGHT_X, rbc_bottom, "RBC classification features")

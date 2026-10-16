@@ -28,16 +28,19 @@ maximum principal curvature `c = 300 k1`, with a superlevel filtration**.
 Curvature fitting uses radius 8 and 3% clipping, retaining the previous RBC
 overview's preprocessing. The bifiltration is floor-quantized at widths 0.5 in
 both `(r, -c)` coordinates; the slices and landscapes share that same object.
-Only homological degree 1 and landscape levels 1 and 2 are computed. Their
-display and integration box is exactly `0 <= r <= 50`, `0 <= c <= 50`.
+Only homological degree 1 and landscape levels 1 and 2 are computed. The
+displayed landscapes use the window `0 <= r <= 50`, `0 <= c <= 50` on a
+100 × 100 grid. This window is for display only and is not the integration box.
 
-The displayed unscaled loop scores are parameter-area integrals
-`I_j = integral_0^50 integral_0^50 lambda_j^1(r,c) dc dr`. The recipe uses
-rectangle quadrature `sum(lambda_j) * delta_r * abs(delta_c)` on the multipers
-100 × 100 grid (radius lower-inclusive, upper-exclusive; natural curvature
-upper-inclusive, lower-exclusive). This is **not** the raw grid sum used by
-the older `compute_basic_integrals` feature helper. Both are recorded in JSON;
-the existing helper is unchanged.
+The loop scores `I_j` follow the RBC feature table exactly: the landscapes are
+recomputed on the box of the shared preset
+`PresetVectorizationSpecifications('landscapes').get('k1', 'geodesic')`
+(`0 <= r <= 100`, `-54 <= c <= 75`, 100 × 100), and integrated with
+`compute_basic_integrals` (`_all`: raw grid sum, no cell-area factor). For
+`000136` this reproduces the CSV scores. The display-window parameter-area
+integrals and raw display-grid sums are recorded in JSON for provenance only.
+The exact feature boxes and values belong in the SI; this panel only
+illustrates the pipeline.
 
 Layout is defined by inch constants at the top of the recipe: every panel in a
 row shares one bottom and one height, and each column shares one x-extent in
@@ -68,9 +71,9 @@ in a slice, are drawn in a pale, near-flat-lit tint of the same blue; inner
 faces hidden behind included outer faces are not drawn. This relies on the
 outward face orientation of both meshes. Smooth lighting changes shading only. The colour does
 not identify individual connected components.
-Integral labels are floored only for display; the
-feature point retains full-precision scores. Input-mesh colours use reversed
-magma, so low curvature is bright and high curvature is dark.
+Integral labels show the floored feature-box scores, not integrals of the
+displayed window; the feature point retains full-precision scores. Input-mesh colours use reversed
+inferno, so low curvature is bright and high curvature is dark.
 Input-mesh colour scales are fixed at 0–50 for RBCs (scaled `300 k1`) and
 −10–50 for dendrites (`k1 k2`; most vertices lie near zero, so the negative
 lower bound keeps the shaft visible on white); colours saturate outside those
@@ -123,17 +126,17 @@ to the first class in `CLASS_COLORS`). Set `KNN_NEIGHBORS` (default 3) or pass
 computed. View limits use the 0.5-99.5 percentiles of each score; cells outside
 the view are listed in the JSON (`outside_view`) but still enter the kNN.
 
-The CSV scores for cell `000136` (the displayed mesh) must match the displayed
-landscape integrals; a mismatch currently triggers a warning and is recorded as
-`example_matches_displayed_landscapes` in the JSON.
+The CSV scores for cell `000136` (the displayed mesh) must match the feature
+integrals recomputed by the recipe; a mismatch triggers a warning and is
+recorded as `example_matches_recomputed_features` in the JSON.
 
 ### Caption draft for the current illustrative version
 
 **From surface geometry to interpretable summaries.** Upper row: a discocyte
 coloured by maximum principal curvature (`c = 300 k1`), its geodesic-curvature
 superlevel bifiltration, and its first two degree-1 multiparameter persistence
-landscapes. Their integrals over `r in [0,50]`, `c in [0,50]` define the two loop
-scores. The feature plane illustrates the three morphological classes used in
+landscapes. Their integrals define the two loop scores (integration box given in
+the SI). The feature plane illustrates the three morphological classes used in
 the downstream kNN analysis: discocytes, pooled stomatocytes I/II, and
 spherocytes. The star marks the displayed discocyte's computed scores;
 surrounding points and tinted regions are synthetic placeholders pending

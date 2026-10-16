@@ -38,7 +38,7 @@ from constants.specifications import (
     PresetFiltrationSpecifications, PresetVectorizationSpecifications, Routine,
     TMPHSpecification, TLandscapeSpecification,
 )
-from figures.ds.bifiltration_panels import BifiltrationMeshStyle, plot_projected_bifiltration_slice
+from figures.bifiltration_panels import BifiltrationMeshStyle, plot_projected_bifiltration_slice
 from preprocess.bio_data import TRBC, TDS
 from scripts.ds.curvature_range_from_saved_percentiles import curvature_range_from_saved_percentiles
 from scripts.ds.hilbert_matrix_from_saved_minpres import hilbert_matrix_from_saved_minpres
