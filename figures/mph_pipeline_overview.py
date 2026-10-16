@@ -593,7 +593,7 @@ def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int) -> dict:
 
     for label, color in CLASS_COLORS.items():
         subset = [shown(r) for r in rows if r["class"] == label and not r["is_example"] and not beyond_both_caps(r)]
-        ax.scatter(*np.transpose(subset), color=color, marker="o", s=7, alpha=1, edgecolors="white",
+        ax.scatter(*np.transpose(subset), color=color, marker="o", s=5, alpha=1, edgecolors="#333333",
                    linewidths=.25, label=label.capitalize(), zorder=2)
     highlighted = next(r for r in rows if r["is_example"])
     ax.scatter(*shown(highlighted), marker="*", s=60,
@@ -603,7 +603,7 @@ def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int) -> dict:
     display["outside_view"] = [r["sample_id"] for r in rows
                                if not (limits[0][0] <= shown(r)[0] <= limits[0][1]
                                        and limits[1][0] <= shown(r)[1] <= limits[1][1])]
-    ax.set(xlabel=r"Loop integral $I_1$", ylabel=r"Loop integral $I_2$")
+    ax.set(xlabel=r"Loop integral $\int_1$", ylabel=r"Loop integral $\int_2$")
     ax.legend(loc="upper right", ncol=1, fontsize=TICK_FONTSIZE, frameon=True, framealpha=.85,
               facecolor="white", edgecolor="none", handlelength=.6, handletextpad=.3, borderpad=.25,
               labelspacing=.12, borderaxespad=.2, markerscale=1.2)
@@ -713,7 +713,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
             ax.text(.93, .94, rf"$\lambda^1_{level + 1}$", transform=ax.transAxes,
                     ha="right", va="top", color="white", fontsize=LABEL_FONTSIZE)
             # Display-only floor of the feature-box score, not of this display window.
-            ax.text(.93, .05, rf"$I_{level + 1}={int(np.floor(data.loop_integrals[level]))}$",
+            ax.text(.93, .05, rf"$\int_{level + 1}={int(np.floor(data.loop_integrals[level]))}$",
                     transform=ax.transAxes, ha="right", va="bottom", color="white", fontsize=TICK_FONTSIZE)
         _text(fig, float(np.mean(VECTOR_X)), landscape_bottom - XLABEL_OFFSET, "Radius $r$",
               ha="center", va="top", fontsize=LABEL_FONTSIZE)
@@ -723,7 +723,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
 
         hilbert_ax = _axes(fig, VECTOR_X[0], ds_bottom, vector_width, PANEL_HEIGHT)
         heatmap_axes.append(hilbert_ax)
-        title(VECTOR_X, ds_bottom, "Hilbert matrix")
+        title(VECTOR_X, ds_bottom, r"Hilbert matrix $h^0$")
         hr = DS_CONTEXT_DISTANCE_RANGE
         hc = DS_CONTEXT_CURVATURE_RANGE
         image = hilbert_ax.imshow(data.hilbert_context.T, origin="lower", extent=(*hr, hc[1], hc[0]),
