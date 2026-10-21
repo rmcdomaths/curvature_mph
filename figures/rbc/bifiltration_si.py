@@ -56,20 +56,27 @@ CURVATURE_BIN = 0.5
 DEGREES = (0, 1, 2)
 LEVELS = 3  # Landscape levels shown per degree; levels do not depend on how many are requested.
 
-# One representative tracked mesh per class: the one closest to the class median of
-# standardised log10(Lambda(1,1), Lambda(1,2)) in RBC_FEATURE_CSV.
+# One representative tracked mesh per class, the example cells of the main-text results
+# figure (``figures.rbc.classification_results``) where it shows the class.
 RBC_SI_CELLS = {
     "-1.00_spherocyte": "000044",
     "-0.67_stomatocyte_II": "000030",
     "-0.33_stomatocyte_I": "000001",
-    "0.00_discocyte": "000136",
-    "0.33_echinocyte_I": "000313",
-    "0.67_echinocyte_II": "000360",
-    "1.00_echinocyte_III": "000437",
+    "0.00_discocyte": "000194",
+    "0.33_echinocyte_I": "000336",
+    "0.67_echinocyte_II": "000408",
+    "1.00_echinocyte_III": "000567",
 }
-CELL_SELECTION_RULE = ("Tracked example closest to the class median of standardised "
-                       "log10(Lambda(1,1), Lambda(1,2)) in the feature CSV.")
-RBC_FEATURE_CSV = REPOSITORY_ROOT / "figures" / "features_distance-geodesic-1_curvature-k1-superlevel-300.csv"
+CELL_SELECTION_RULE = (
+    "Echinocytes: the main-text examples, closest to the class median spike curve "
+    "Lambda(0, k), k = 3-35, in relative L1 distance (single-component meshes only). "
+    "Discocyte: closest to the class median of per-class standardised log10(Lambda(1,1), "
+    "Lambda(1,2)). Stomatocytes and spherocyte: the earlier examples chosen by that rule "
+    "before further tracked cells were added; not necessarily the closest now.")
+# Feature tables per curvature type; k1 is the main-text setting, mean an SI comparison.
+RBC_FEATURE_CSVS = {curvature: REPOSITORY_ROOT / "figures" / f"features_distance-geodesic-1_curvature-{curvature}-superlevel-300.csv"
+                    for curvature in ("k1", "mean")}
+RBC_FEATURE_CSV = RBC_FEATURE_CSVS[CURVATURE_TYPE]
 RBC_SI_CACHE_ROOT = REPOSITORY_ROOT / "outputs" / "rbc" / "si_bifiltrations"
 COMPUTE = Routine(True, False, False, False)
 
@@ -113,15 +120,15 @@ class RBCPage:
     metadata: dict
 
 
-def filtration_specification():
-    """RBC geodesic k1-superlevel preset; its default scaling is c = 300 k1."""
-    return PresetFiltrationSpecifications(DISTANCE_FILTRATION, CURVATURE_TYPE, CURVATURE_FILTRATION).get("RBC")
+def filtration_specification(curvature_type: str = CURVATURE_TYPE):
+    """RBC geodesic superlevel preset; its default scaling is c = 300 x curvature (k1 or mean)."""
+    return PresetFiltrationSpecifications(DISTANCE_FILTRATION, curvature_type, CURVATURE_FILTRATION).get("RBC")
 
 
-def feature_landscape_specification() -> TLandscapeSpecification:
+def feature_landscape_specification(curvature_type: str = CURVATURE_TYPE) -> TLandscapeSpecification:
     """Feature box and grid of the shared RBC preset, restricted to ``LEVELS`` levels."""
     preset = PresetVectorizationSpecifications("landscapes").get(
-        CURVATURE_TYPE, DISTANCE_FILTRATION, data_type="RBC")
+        curvature_type, DISTANCE_FILTRATION, data_type="RBC")
     return TLandscapeSpecification(list(DEGREES), [LEVELS] * len(DEGREES), preset.distance_range,
                                    preset.curvature_range, preset.resolution)
 
@@ -130,17 +137,18 @@ def _input_record(path: Path) -> dict:
     return {"path": str(path.resolve()), "sha256": sha256(path.read_bytes()).hexdigest()}
 
 
-def _settings(mesh: dict) -> dict:
+def _settings(mesh: dict, curvature_type: str = CURVATURE_TYPE) -> dict:
     """Everything the cached arrays depend on; a mismatch forces recomputation."""
     return {"mesh_sha256": mesh["sha256"], "principal_radius": PRINCIPAL_RADIUS,
-            "clip_percentiles": CLIP_PERCENTILES, "filtration": vars(filtration_specification()),
+            "clip_percentiles": CLIP_PERCENTILES, "filtration": vars(filtration_specification(curvature_type)),
             "quantization": {"method": "floor", "coordinate_order": ["r", "-c"],
                              "bin_widths": [RADIUS_BIN, CURVATURE_BIN], "origins": [0, 0]},
-            "vectorization": vars(feature_landscape_specification())}
+            "vectorization": vars(feature_landscape_specification(curvature_type))}
 
 
-def _feature_csv_integrals(file_num: str, path: Path = RBC_FEATURE_CSV) -> dict[str, float]:
-    prefix = f"mph_{filtration_specification().name()}_"
+def _feature_csv_integrals(file_num: str, curvature_type: str = CURVATURE_TYPE) -> dict[str, float]:
+    path = RBC_FEATURE_CSVS[curvature_type]
+    prefix = f"mph_{filtration_specification(curvature_type).name()}_"
     with path.open(newline="", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
             if f"{int(row['filenum']):06d}" == file_num:
@@ -152,13 +160,14 @@ def _integral_keys() -> list[str]:
     return [f"integral_degree-{d}_lambda-{level}_all" for d in DEGREES for level in range(LEVELS)]
 
 
-def prepare_cell(cell_class: str, file_num: str, cache_root: Path = RBC_SI_CACHE_ROOT) -> RBCPage:
+def prepare_cell(cell_class: str, file_num: str, cache_root: Path = RBC_SI_CACHE_ROOT,
+                 curvature_type: str = CURVATURE_TYPE) -> RBCPage:
     """Quantized bifiltration and feature-box landscapes of one cell, cached on disk."""
     data = TRBC(file_num, REPOSITORY_ROOT / "data" / cell_class, None,
                 principal_radius=PRINCIPAL_RADIUS, clip_curvature_percentiles=CLIP_PERCENTILES)
     mesh = _input_record(data.obj_file)
-    settings = _settings(mesh)
-    spec = filtration_specification()
+    settings = _settings(mesh, curvature_type)
+    spec = filtration_specification(curvature_type)
     cache_dir = Path(cache_root) / cell_class / spec.name()
     paths = {"settings": cache_dir / f"{file_num}_settings.json",
              "bifiltration": cache_dir / f"{file_num}_quantized_bifiltration.pkl",
@@ -176,7 +185,7 @@ def prepare_cell(cell_class: str, file_num: str, cache_root: Path = RBC_SI_CACHE
         # Legacy quantize argument names are swapped relative to stored (r, -c).
         filtration.filtration = filtration.generate().quantize(c_bin_size=RADIUS_BIN, r_bin_size=CURVATURE_BIN)
         mph = TMPH(filtration, TMPHSpecification(list(DEGREES), quantize=False), COMPUTE)
-        landscapes = TVectorize(mph, feature_landscape_specification(), COMPUTE).computed
+        landscapes = TVectorize(mph, feature_landscape_specification(curvature_type), COMPUTE).computed
         cache_dir.mkdir(parents=True, exist_ok=True)
         with paths["bifiltration"].open("wb") as stream:
             pickle.dump(filtration.filtration, stream)
@@ -191,7 +200,7 @@ def prepare_cell(cell_class: str, file_num: str, cache_root: Path = RBC_SI_CACHE
                 "cache": {key: str(path) for key, path in paths.items()}, "loaded_from_cache": cached}
     return RBCPage(cell_class, file_num, filtration, landscapes,
                    {key: integrals[key] for key in _integral_keys()},
-                   _feature_csv_integrals(file_num), metadata)
+                   _feature_csv_integrals(file_num, curvature_type), metadata)
 
 
 def _class_label(cell_class: str) -> str:
