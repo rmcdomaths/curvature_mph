@@ -25,6 +25,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import patheffects
 from matplotlib.colors import Normalize, to_hex
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
@@ -123,6 +124,8 @@ SELECTION_CURVATURE = "k1"
 INTEGRAL_POSITION = (.5, .05, "center", "bottom")
 # Spike-curve y limit: this factor times the largest class median; bands may clip at low k.
 SPIKE_YLIM_FACTOR = 1.12
+# Spike-curve x ticks: the first level and round levels; k = 15 is marked by its line.
+SPIKE_XTICKS = (3, 10, 20, 30)
 # Spike-curve labelled y ticks and the unlabelled middle tick, beside which the y label sits.
 # k1 (y limit ~907): 0, 250, 750 with the label at 500.
 K1_SPIKE_YTICKS = ((0, 250, 750), 500)
@@ -519,7 +522,9 @@ def _mesh_colorbar(fig, mappable, x: tuple, variant: ResultsVariant):
     return cb.ax
 
 
-def _spike_panel(ax, summary: dict, variant: ResultsVariant) -> None:
+def _spike_panel(ax, summary: dict, variant: ResultsVariant, pages: dict[str, RBCPage]) -> dict:
+    """Class spike curves, with the example cells of ``pages`` marked at the shown landscape
+    levels by their whole-box integrals Lambda(0, k); returns the marked values."""
     levels = np.asarray(SPIKE_LEVELS)
     # Classes later in the shape order are drawn first, so echinocyte III lies on top;
     # every band lies below every line.
@@ -531,7 +536,24 @@ def _spike_panel(ax, summary: dict, variant: ResultsVariant) -> None:
                 label=label[0].upper() + label[1:])
     top = max(float(stats["values"][1].max()) for stats in summary.values())
     ax.set(xlim=(levels[0], levels[-1]), ylim=(0, SPIKE_YLIM_FACTOR * top))
-    ax.xaxis.set_major_locator(FixedLocator([3, 10, 20, 30]))
+    # Reference lines behind the bands at the landscape levels shown in the middle column,
+    # except one at the left axis (k = 3).
+    for level in LANDSCAPE_LEVELS["spikes"][1]:
+        if level > levels[0]:
+            ax.axvline(level, color="0.6", linewidth=LINE_WIDTH, linestyle=(0, (3, 2)), zorder=.5)
+    # Example cells of the left column in their class colours: a thin white ring separates
+    # them from their own curve, a thin dark rim from the white background. Above every
+    # line and not clipped, since k = 3 lies on the left axis. Every variant shows the cells
+    # selected on the k1 table, with that variant's integrals.
+    degree, shown_levels = LANDSCAPE_LEVELS["spikes"]
+    examples = {page.file_num: [page.integrals[_integral_key(degree, k)] for k in shown_levels]
+                for page in pages.values()}
+    for label, page in pages.items():
+        ax.plot(shown_levels, examples[page.file_num], marker="o", markersize=3.3, linestyle="none",
+                color=SPIKE_COLORS[label], markeredgecolor="white", markeredgewidth=.3, zorder=4,
+                clip_on=False, path_effects=[patheffects.Stroke(linewidth=.8, foreground="#333333"),
+                                             patheffects.Normal()])
+    ax.xaxis.set_major_locator(FixedLocator(SPIKE_XTICKS))
     # The middle tick is drawn without a number; the y label sits next to it.
     ticks, label_at = variant.spike_yticks
     ax.yaxis.set_major_locator(FixedLocator(sorted((*ticks, label_at))))
@@ -539,11 +561,14 @@ def _spike_panel(ax, summary: dict, variant: ResultsVariant) -> None:
     ax.yaxis.set_label_coords(-YLABEL_OFFSET["spike"] / (SPIKE_X[1] - SPIKE_X[0]),
                               label_at / ax.get_ylim()[1])
     ax.set(xlabel="Landscape level $k$", ylabel=r"$\Lambda(0,k)$")
-    # Anchored at the top-right corner of the axes, above the echinocyte III band.
-    ax.legend(loc="upper right", bbox_to_anchor=(1.03, 1.06), frameon=False, handlelength=.7,
-              handletextpad=.3, borderaxespad=0, labelspacing=.1)
+    # Upper right, clear of the k = 15 line and the echinocyte III band; without border
+    # padding, so the top of the first entry is level with the top of the axes.
+    ax.legend(loc="upper right", bbox_to_anchor=(1.06, 1.0), frameon=False, handlelength=.7,
+              handletextpad=.3, borderaxespad=0, borderpad=0, labelspacing=.1)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
+    return {"levels": list(shown_levels), "values": examples,
+            "source": "whole-box '_all' integrals Lambda(0, k) of the example cells (CSV-checked)"}
 
 
 def _landscape_block(fig, pages: dict[str, RBCPage], display: dict[str, np.ndarray], half: str,
@@ -664,7 +689,7 @@ def render_results(data: ResultsData, output_dir: str | Path = DS_PUBLICATION_FI
         spike_landscapes = _landscape_block(fig, data.spike_pages, data.display_landscapes["spikes"], "spikes",
                                             variant)
         spike_ax = _axes(fig, SPIKE_X[0], PANEL_BOTTOM, SPIKE_X[1] - SPIKE_X[0], PANEL_HEIGHT)
-        _spike_panel(spike_ax, data.spike_summary, variant)
+        spike_examples = _spike_panel(spike_ax, data.spike_summary, variant, data.spike_pages)
         loop_left = mesh_column(data.loop_pages, "loops")
         loop_landscapes = _landscape_block(fig, data.loop_pages, data.display_landscapes["loops"], "loops",
                                            variant)
@@ -697,7 +722,7 @@ def render_results(data: ResultsData, output_dir: str | Path = DS_PUBLICATION_FI
             "caption_parts": "each half: left meshes, middle landscapes, right plot",
             "layout": "each half reads mesh - landscapes - plot",
             "column_alignment": "row labels, colourbars and their labels centred on the mesh column",
-            "spike_colors": SPIKE_COLORS, "spike_band_alpha": .25,
+            "spike_colors": SPIKE_COLORS, "spike_band_alpha": .25, "spike_example_markers": spike_examples,
             "feature_plane": plane_display,
             "landscapes": {"spikes": spike_landscapes, "loops": loop_landscapes},
             "marked_cells": [{"class": cls, "sample": num} for cls, num in LOOP_CELLS.values()],

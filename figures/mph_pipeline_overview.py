@@ -21,9 +21,8 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.collections import PolyCollection
 from matplotlib.lines import Line2D
-from matplotlib.colors import Normalize, to_rgb
+from matplotlib.colors import to_rgb
 from matplotlib.patches import FancyArrowPatch, Polygon, Rectangle
 from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, MaxNLocator
 import multipers as mp
@@ -42,7 +41,8 @@ from constants.specifications import (
     TLandscapeSpecification, TMPHSpecification, compute_basic_integrals,
 )
 from figures.bifiltration_panels import (
-    BifiltrationMeshStyle, plot_projected_bifiltration_slice, project_vertices,
+    BIFILTRATION_COLOR, BIFILTRATION_STYLE, horizontal_view as _horizontal_view,
+    plot_curvature_mesh, plot_slice_grid,
 )
 from figures.ds.survival_panels import plot_human_annotation_region, style_comparison_axis
 from figures.ds.style import (
@@ -68,8 +68,8 @@ RBC_CURVATURE_SCALE = 300.0
 RBC_RADIUS_BIN = 0.5
 RBC_CURVATURE_BIN = 0.5
 RBC_DISTANCE_RANGE = (0.0, 50.0)
-RBC_CURVATURE_RANGE = (0.0, 50.0)  # natural c = 300 k1; decreases upwards
-RBC_RESOLUTION = (100, 100)  # Display grid; loop scores use the feature grid instead.
+RBC_CURVATURE_RANGE = (-10.0, 50.0)  # natural c = 300 k1; decreases upwards; -10 keeps the loop top
+RBC_RESOLUTION = (100, 120)  # Display grid (0.5 x 0.5 cells); loop scores use the feature grid instead.
 DENDRITE_FILE = "d011"
 
 # Display grades and cameras do not change the vectorization/integration boxes.
@@ -118,14 +118,7 @@ RBC_CURVATURE_MESH_COLOR_RANGE = (0.0, 50.0)  # Display only.
 # Display only: most dendrite vertices lie near zero, so a negative lower bound keeps
 # the shaft visible on white; the upper bound matches the RBC display scale.
 DS_CURVATURE_MESH_COLOR_RANGE = (-5.0, 65.0)
-BIFILTRATION_COLOR = "#527b9b"
 BIFILTRATION_ARROW_WIDTH = .7  # Points; parameter-axis arrows in (b) and (f).
-BIFILTRATION_STYLE = BifiltrationMeshStyle(
-    edge_width=.035, edge_color="#23435a", vertex_size=.22,
-    vertex_color="#173a5e", ambient=.68, diffuse=.32,
-    # Inner sides seen through gaps in a slice: a pale, matte tint of the same blue.
-    interior_color="#b7cde0", interior_edge_color="#7d99b0",
-)
 # Class colours come from the shared RBC palette in constants/values.py; the pooled
 # stomatocyte colour is that palette's own '-0.50_stomatocyte' entry.
 _PALETTE = CellTypeColors().colors
@@ -144,14 +137,25 @@ KNN_NEIGHBORS = 3
 KNN_GRID_SIZE = 500  # Display resolution of the coloured plane.
 FEATURE_VIEW_PERCENTILES = (.5, 99.5)  # Upper display limit uses the second value; every point enters the kNN.
 # Display-only caps on (I1, I2): larger scores are drawn at the cap, whose tick reads ">=".
-# None leaves an axis uncapped (upper limit from the percentile above).
-FEATURE_DISPLAY_CAPS = (8000.0, 1400.0)
-FEATURE_CAP_LABELS = (True, False)  # Whether the cap tick reads '>=' (else it is a plain axis limit).
+# None leaves an axis uncapped (upper limit from the percentile above). The caps clear
+# every cell except discocyte 000182 (~2.3e5, ~2.0e5), which lies beyond both caps and is
+# not drawn (listed in the metadata); including it would compress all other cells. The I2
+# cap leaves headroom so that no drawn cell lies under the upper-right legend.
+FEATURE_DISPLAY_CAPS = (14000.0, 2600.0)
+FEATURE_CAP_LABELS = (False, False)  # Whether the cap tick reads '>=' (else it is a plain axis limit).
 # Tick values are divided by 10**exponent, which the axis label states; avoids a 'k' suffix.
 FEATURE_TICK_EXPONENTS = (3, 2)
 # Landscape integral Lambda(p, k): homological degree p, landscape level k.
 LOOP_INTEGRAL_LABELS = (r"$\Lambda(1,1)$", r"$\Lambda(1,2)$")
-FEATURE_AXIS_MARGIN = .05  # Fraction of the axis span left below zero, so the origin is off the corner.
+FEATURE_AXIS_MARGIN = .05  # Fraction of the axis span left above the cap (and below zero, see below).
+# Lower axis limits on (I1, I2); None leaves FEATURE_AXIS_MARGIN of the span below zero.
+# I1 starts at 0 (smallest score 36.4); I2 starts at 20, below its smallest score (33.4),
+# so no empty band near zero. Both smallest scores are spherocytes.
+FEATURE_LOWER_LIMITS = (0.0, 20.0)
+# Display only: both feature axes are square-root scaled (signed, so the margin below zero
+# is defined), which separates the small spherocyte scores without logarithmic axes.
+# Ticks are fixed because evenly spaced linear ticks crowd the top of a root axis.
+FEATURE_TICKS = ((0, 500, 2000, 5000, 10000), (0, 50, 200, 500, 1000, 2000))
 COMPUTE = Routine(True, False, False, False)
 
 
@@ -218,10 +222,10 @@ def feature_loop_integrals(landscapes: np.ndarray) -> np.ndarray:
     return np.array([features[f"integral_degree-1_lambda-{level}_all"] for level in (0, 1)])
 
 
-def load_rbc_feature_csv(path: str | Path) -> list[dict]:
+def load_rbc_feature_csv(path: str | Path, columns: tuple[str, str] = RBC_FEATURE_COLUMNS) -> list[dict]:
     """Read the two raw degree-1 loop integrals (levels 1 and 2) per cell.
 
-    Required columns: filenum, cell_type, and ``RBC_FEATURE_COLUMNS``. Stomatocytes
+    Required columns: filenum, cell_type, and ``columns`` (default ``RBC_FEATURE_COLUMNS``). Stomatocytes
     I/II are pooled; other cell types (echinocytes) are skipped. Scores are raw
     landscape grid sums over the shared feature box. The sample whose zero-padded filenum
     equals ``RBC_FILE`` is the displayed mesh and is highlighted.
@@ -229,14 +233,14 @@ def load_rbc_feature_csv(path: str | Path) -> list[dict]:
     rows = []
     with Path(path).open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
-        required = {"filenum", "cell_type", *RBC_FEATURE_COLUMNS}
+        required = {"filenum", "cell_type", *columns}
         if not required.issubset(reader.fieldnames or []):
             raise ValueError(f"RBC CSV requires columns {sorted(required)}.")
         for line, raw in enumerate(reader, start=2):
             label = CSV_CELL_TYPES.get(raw["cell_type"].strip())
             if label is None:
                 continue
-            scores = [float(raw[column]) for column in RBC_FEATURE_COLUMNS]
+            scores = [float(raw[column]) for column in columns]
             if not np.isfinite(scores).all() or min(scores) <= 0 or scores[1] > scores[0] + 1e-8:
                 raise ValueError(f"RBC CSV line {line}: integrals must satisfy 0 < I2 <= I1.")
             sample_id = f"{int(raw['filenum']):06d}"
@@ -253,42 +257,36 @@ def load_rbc_feature_csv(path: str | Path) -> list[dict]:
     return rows
 
 
+def _signed_sqrt(values):
+    return np.sign(values) * np.sqrt(np.abs(values))
+
+
+def _signed_square(values):
+    return np.sign(values) * np.square(values)
+
+
 def knn_class_plane(rows: list[dict], knn_neighbors: int, limits: tuple, size: int = KNN_GRID_SIZE) -> dict:
-    """Class index of a k-nearest-neighbour vote on a uniform (I1, I2) grid.
+    """Class index of a k-nearest-neighbour vote on a grid uniform in signed sqrt(I1), sqrt(I2).
 
     Display only: the classifier is fitted on all plotted cells (including the
     highlighted one), with unweighted Euclidean distance in log10 coordinates
-    (the grid is linear in I1, I2 but is classified at log10 of each cell centre),
-    and is neither validated nor used to predict anything else. Vote ties go to
-    the class listed first in ``CLASS_COLORS``.
+    (the grid matches the square-root display axes but is classified at log10 of
+    each cell centre), and is neither validated nor used to predict anything else.
+    Vote ties go to the class listed first in ``CLASS_COLORS``.
     """
     from sklearn.neighbors import KNeighborsClassifier
 
     labels = list(CLASS_COLORS)
     points = np.log10([[r["loop_score_1"], r["loop_score_2"]] for r in rows])
     targets = [labels.index(r["class"]) for r in rows]
-    edges = [np.linspace(low, high, size + 1) for low, high in limits]
-    centres = [(e[:-1] + e[1:]) / 2 for e in edges]
+    root_edges = [np.linspace(_signed_sqrt(low), _signed_sqrt(high), size + 1) for low, high in limits]
+    edges = [_signed_square(e) for e in root_edges]
+    centres = [_signed_square((e[:-1] + e[1:]) / 2) for e in root_edges]
     # The margin below zero is classified as the smallest observed score (nearest data).
     floor = np.array([min(r[f"loop_score_{d}"] for r in rows) for d in (1, 2)])
     grid = np.log10(np.maximum(np.stack(np.meshgrid(*centres), axis=-1).reshape(-1, 2), floor))
     model = KNeighborsClassifier(n_neighbors=knn_neighbors).fit(points, targets)
     return {"labels": labels, "classes": model.predict(grid).reshape(size, size), "edges": edges}
-
-
-def _horizontal_view(vertices: np.ndarray) -> tuple[float, float, float]:
-    """Rigid camera only: put the first PCA direction along the horizontal shaft."""
-    _, _, basis = np.linalg.svd(vertices - vertices.mean(axis=0), full_matrices=False)
-    toward = np.cross(basis[0], basis[1])
-    if toward[2] < 0:
-        toward = -toward
-    elev = float(np.degrees(np.arcsin(np.clip(toward[2], -1, 1))))
-    azim = float(np.degrees(np.arctan2(toward[1], toward[0])))
-    projected = project_vertices(vertices, (elev, azim, 0))
-    horizontal = (vertices - vertices.mean(axis=0)) @ basis[0]
-    direction = horizontal @ projected[:, :2]
-    roll = float(np.degrees(np.arctan2(direction[1], direction[0])))
-    return elev, azim, roll
 
 
 def _component_count(filtration: TFiltration, masks: tuple[np.ndarray, ...]) -> int:
@@ -493,100 +491,65 @@ def _curvature_mesh(ax, filtration: TFiltration, view: tuple) -> tuple:
     """Depth-sorted curvature-coloured input mesh; colour limits are display-only."""
     data = filtration.t_bio_data
     spec = filtration.filtration_specification
-    vertices = project_vertices(np.asarray(data.mesh.vertices), view)
-    triangles = vertices[np.asarray(data.mesh.faces)]
     values = np.asarray(data.curvatures[spec.curvature_type]) * spec.scale_curvature
     # Saturate colours outside the display range without changing filtration values.
     low, high = (RBC_CURVATURE_MESH_COLOR_RANGE if isinstance(data, TRBC)
                  else DS_CURVATURE_MESH_COLOR_RANGE)
-    norm = Normalize(low, high, clip=True)
-    cmap = plt.get_cmap("inferno_r")
-    colors = cmap(norm(values))[np.asarray(data.mesh.faces)].mean(axis=1)
-    normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
-    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-15)
-    colors[:, :3] *= (.68 + .32 * np.abs(normals @ np.array([-.3, .4, .866])))[:, None]
-    order = np.argsort(triangles[:, :, 2].mean(axis=1), kind="stable")
-    ax.add_collection(PolyCollection(triangles[order, :, :2], facecolors=colors[order],
-                                     edgecolors="none", rasterized=True))
-    lo, hi = vertices[:, :2].min(axis=0), vertices[:, :2].max(axis=0)
-    margin = .03 * (hi - lo)
-    ax.set(xlim=(lo[0] - margin[0], hi[0] + margin[0]), ylim=(lo[1] - margin[1], hi[1] + margin[1]), aspect="equal")
-    ax.axis("off")
-    return matplotlib.cm.ScalarMappable(norm=norm, cmap=cmap), (float(low), float(high))
+    mappable = plot_curvature_mesh(ax, data.mesh.vertices, data.mesh.faces, values, view, (low, high))
+    return mappable, (float(low), float(high))
 
 
 def _mesh_grid(fig, filtration: TFiltration, *, bottom: float, radii: tuple,
                curvatures: tuple, view: tuple) -> list[dict]:
     # Axis-like layout matching the heatmaps: arrows run along the left and bottom
     # edges, values sit just outside them, and labels sit outside the values.
-    left, width, height = GRID_X[0], GRID_X[1] - GRID_X[0], PANEL_HEIGHT
-    records = []
-    for row, curvature in enumerate(curvatures):
-        y = bottom + row * height / 3
-        _text(fig, left - .035, y + height / 6, f"{curvature:g}", ha="right", va="center",
-              fontsize=TICK_FONTSIZE)
-        for col, radius in enumerate(radii):
-            ax = _axes(fig, left + col * width / 3, y, width / 3, height / 3)
-            masks = bifiltration_masks(filtration.filtration, -curvature, radius)
-            # Faces/edges already represent their incident vertices. Draw only
-            # residual isolated points, retaining all original masks in checks.
-            covered = np.zeros(len(masks[0]), dtype=bool)
-            covered[filtration.filtration.T[masks[2]].ravel()] = True
-            covered[filtration.filtration.E[masks[1]].ravel()] = True
-            display_masks = (masks[0] & ~covered, masks[1], masks[2])
-            plot_projected_bifiltration_slice(
-                ax, filtration.filtration, display_masks, color=BIFILTRATION_COLOR,
-                view=view, smooth_lighting=True, style=BIFILTRATION_STYLE,
-            )
-            records.append({"r": radius, "c": curvature, "simplex_counts": [int(m.sum()) for m in masks]})
-            if row == 0:
-                _text(fig, left + (col + .5) * width / 3, bottom - .035,
-                      f"{radius:g}", ha="center", va="top", fontsize=TICK_FONTSIZE)
-    # Each shaft starts half a line width before the shared origin, closing the corner;
-    # butt caps keep the shaft ends inside the arrowheads.
-    origin = (left - .015, bottom - .015)
-    pad = BIFILTRATION_ARROW_WIDTH / 72 / 2
-    for start, end in (((origin[0] - pad, origin[1]), (left + width, origin[1])),
-                       ((origin[0], origin[1] - pad), (origin[0], bottom + height))):
-        _arrow(fig, start, end, linewidth=BIFILTRATION_ARROW_WIDTH, shrinkA=0, shrinkB=0, capstyle="butt")
-    _text(fig, left + width / 2, bottom - XLABEL_OFFSET, "Radius $r$",
-          ha="center", va="top", fontsize=LABEL_FONTSIZE)
-    _text(fig, left - .22, bottom + height / 2, "Curvature $c$",
-          rotation=90, ha="center", va="center", fontsize=LABEL_FONTSIZE)
+    records, _ = plot_slice_grid(
+        fig, filtration.filtration, rect=(GRID_X[0], bottom, GRID_X[1] - GRID_X[0], PANEL_HEIGHT),
+        radii=radii, curvatures=curvatures, view=view, style=BIFILTRATION_STYLE,
+        arrow_width=BIFILTRATION_ARROW_WIDTH, tick_fontsize=TICK_FONTSIZE, label_fontsize=LABEL_FONTSIZE,
+        xlabel_offset=XLABEL_OFFSET, ylabel_offset=.22,
+    )
     return records
 
 
-def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int) -> dict:
-    """Linear feature plane coloured by a k-nearest-neighbour vote, with the cells on top.
+def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int, star_size: float = 60,
+                   caps: tuple = FEATURE_DISPLAY_CAPS, lower_limits: tuple = FEATURE_LOWER_LIMITS,
+                   ticks: tuple = FEATURE_TICKS, tick_exponents: tuple = FEATURE_TICK_EXPONENTS,
+                   cap_labels: tuple = FEATURE_CAP_LABELS) -> dict:
+    """Square-root feature plane coloured by a k-nearest-neighbour vote, with the cells on top.
 
-    Scores above FEATURE_DISPLAY_CAPS are drawn at the cap (listed in the metadata); an
-    uncapped axis takes its upper limit from FEATURE_VIEW_PERCENTILES.
+    Scores above ``caps`` (default FEATURE_DISPLAY_CAPS) are drawn at the cap (listed in the
+    metadata); an uncapped axis takes its upper limit from FEATURE_VIEW_PERCENTILES. The axis
+    keywords default to this figure's k1 settings; other feature tables pass their own.
     """
     display = {"class_colors": CLASS_COLORS, "marker": "o", "knn_neighbors": knn_neighbors,
                "knn_metric": "euclidean in log10(I1), log10(I2); uniform weights",
                "view_percentiles": list(FEATURE_VIEW_PERCENTILES)}
-    limits, caps, clamped = [], FEATURE_DISPLAY_CAPS, set()
+    limits, clamped = [], set()
     for dimension, axis in ((1, ax.xaxis), (2, ax.yaxis)):
         values = np.array([row[f"loop_score_{dimension}"] for row in rows])
         cap = caps[dimension - 1]
         top = cap if cap else float(np.percentile(values, FEATURE_VIEW_PERCENTILES[1]))
-        # Headroom keeps markers drawn at the cap, or at the percentile limit, fully visible.
-        limit = (-FEATURE_AXIS_MARGIN * top, top * (1 + FEATURE_AXIS_MARGIN))
+        # Margins are fractions of the displayed (square-root) span; the upper one keeps
+        # markers drawn at the cap, or at the percentile limit, fully visible.
+        lower = lower_limits[dimension - 1]
+        if lower is None:
+            lower = float(_signed_square(-FEATURE_AXIS_MARGIN * np.sqrt(top)))
+        limit = (lower, float(_signed_square((1 + FEATURE_AXIS_MARGIN) * np.sqrt(top))))
         limits.append(limit)
+        (ax.set_xscale if dimension == 1 else ax.set_yscale)("function", functions=(_signed_sqrt, _signed_square))
         (ax.set_xlim if dimension == 1 else ax.set_ylim)(*limit)
-        if cap and FEATURE_CAP_LABELS[dimension - 1]:
-            axis.set_major_locator(FixedLocator(np.arange(0, cap + 1, cap / 4)))  # Last tick is the cap.
-        else:
-            axis.set_major_locator(MaxNLocator(4, min_n_ticks=3, steps=[1, 2, 4, 5, 10]))
+        axis.set_major_locator(FixedLocator([t for t in ticks[dimension - 1] if limit[0] <= t <= limit[1]]))
 
-        def tick_label(v, _, cap=cap, labelled=FEATURE_CAP_LABELS[dimension - 1],
-                       scale=10 ** FEATURE_TICK_EXPONENTS[dimension - 1]):
+        def tick_label(v, _, cap=cap, labelled=cap_labels[dimension - 1],
+                       scale=10 ** tick_exponents[dimension - 1]):
             text = f"{v / scale:g}"
             return r"$\geq$" + text if cap and labelled and np.isclose(v, cap) else ("" if v < 0 else text)
 
         axis.set_major_formatter(FuncFormatter(tick_label))
-        display[f"axis_{dimension}"] = {"scale": "linear", "limits": list(limit), "display_cap": cap,
-                                        "tick_exponent": FEATURE_TICK_EXPONENTS[dimension - 1]}
+        display[f"axis_{dimension}"] = {"scale": "signed square root", "limits": list(limit), "display_cap": cap,
+                                        "ticks": [t for t in ticks[dimension - 1] if limit[0] <= t <= limit[1]],
+                                        "tick_exponent": tick_exponents[dimension - 1]}
         if cap:
             clamped |= {r["sample_id"] for r in rows if r[f"loop_score_{dimension}"] > cap}
     plane = knn_class_plane(rows, knn_neighbors, tuple(limits))
@@ -605,16 +568,16 @@ def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int) -> dict:
         subset = [shown(r) for r in rows if r["class"] == label and not r["is_example"] and not beyond_both_caps(r)]
         ax.scatter(*np.transpose(subset), color=color, marker="o", s=5, alpha=1, edgecolors="#333333",
                    linewidths=.25, label=label.capitalize(), zorder=2)
-    highlighted = next(r for r in rows if r["is_example"])
-    ax.scatter(*shown(highlighted), marker="*", s=60,
-               facecolor="white", edgecolor="#222222", linewidth=.7, zorder=5)
+    for highlighted in (r for r in rows if r["is_example"]):  # Starred cells; one in this figure.
+        ax.scatter(*shown(highlighted), marker="*", s=star_size,
+                   facecolor="white", edgecolor="#222222", linewidth=.7 * np.sqrt(star_size / 60), zorder=5)
     display["clamped_to_cap"] = sorted(clamped)
     display["not_drawn_beyond_both_caps"] = [r["sample_id"] for r in rows if beyond_both_caps(r)]
     display["outside_view"] = [r["sample_id"] for r in rows
                                if not (limits[0][0] <= shown(r)[0] <= limits[0][1]
                                        and limits[1][0] <= shown(r)[1] <= limits[1][1])]
-    ax.set(xlabel=rf"{LOOP_INTEGRAL_LABELS[0]} ($\times 10^{FEATURE_TICK_EXPONENTS[0]}$)",
-           ylabel=rf"{LOOP_INTEGRAL_LABELS[1]} ($\times 10^{FEATURE_TICK_EXPONENTS[1]}$)")
+    ax.set(xlabel=rf"{LOOP_INTEGRAL_LABELS[0]} ($\times 10^{tick_exponents[0]}$)",
+           ylabel=rf"{LOOP_INTEGRAL_LABELS[1]} ($\times 10^{tick_exponents[1]}$)")
     ax.legend(loc="upper right", ncol=1, fontsize=TICK_FONTSIZE, frameon=True, framealpha=.85,
               facecolor="white", edgecolor="none", handlelength=.6, handletextpad=.3, borderpad=.25,
               labelspacing=.12, borderaxespad=.2, markerscale=1.2)
@@ -710,7 +673,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
             ax = _axes(fig, VECTOR_X[0] + level * (LANDSCAPE_SIZE + landscape_gap),
                        landscape_bottom, LANDSCAPE_SIZE, LANDSCAPE_SIZE)
             heatmap_axes.append(ax)
-            image = ax.imshow(data.landscapes[level].T, origin="lower", extent=(0, 50, 50, 0),
+            image = ax.imshow(data.landscapes[level].T, origin="lower", extent=(*RBC_DISTANCE_RANGE, RBC_CURVATURE_RANGE[1], RBC_CURVATURE_RANGE[0]),
                               cmap="viridis", vmin=0, vmax=maximum,
                               interpolation="nearest", aspect="auto", rasterized=True)
             _grade_markers(ax, RBC_RADII, RBC_CURVATURES)
