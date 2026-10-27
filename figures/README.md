@@ -29,8 +29,8 @@ Curvature fitting uses radius 8 and 3% clipping, retaining the previous RBC
 overview's preprocessing. The bifiltration is floor-quantized at widths 0.5 in
 both `(r, -c)` coordinates; the slices and landscapes share that same object.
 Only homological degree 1 and landscape levels 1 and 2 are computed. The
-displayed landscapes use the window `0 <= r <= 50`, `0 <= c <= 50` on a
-100 × 100 grid. This window is for display only and is not the integration box.
+displayed landscapes use the window `0 <= r <= 50`, `-10 <= c <= 50` on a
+100 × 120 grid (0.5 × 0.5 cells); the negative margin keeps the top of the loop. This window is for display only and is not the integration box.
 
 The loop scores `I_j` follow the RBC feature table exactly: the landscapes are
 recomputed on the box of the shared preset
@@ -112,6 +112,40 @@ flagged-annotation exclusion. All four source CSV hashes and trial counts are
 recorded in JSON, and the counts are also saved in NPZ. They are reference
 counts, not Hilbert estimates or spatial validation.
 
+### SI bifiltration pages for every RBC class
+
+`figures/rbc/bifiltration_si.py` renders one 7.0 × 3.7-inch half-page figure per SDE class (two fit on one SI page):
+mesh and the 3 × 3 landscapes beside a 6 × 4 slice grid, `r = 0, 4, 8, 15, 25, 40` and
+`c = 5, 18, 35, 55`. Landscapes are shown on `LANDSCAPE_DISPLAY_WINDOW` (`0 <= r <= 50`,
+`0 <= c <= 50`); each panel's number is the floor of its feature-table `_all` integral, which sums
+over the full feature box rather than the displayed window:
+
+```sh
+MPLCONFIGDIR=/tmp/mplconfig ./.venv/bin/python -m figures.rbc.bifiltration_si
+# Drafts of a subset: RBC_SI_CLASSES=0.00_discocyte,1.00_echinocyte_III
+```
+
+Outputs are `si-rbc-bifiltration-{class}-{cell}.{png,pdf,json}` in
+`DS_PUBLICATION_FIGURES_DIR`. Each class shows one tracked example (`RBC_SI_CELLS`):
+the cells of the main-text results figure for the echinocytes, the discocyte,
+stomatocyte II and spherocyte, plus stomatocyte I 000001 (see `CELL_SELECTION_RULE`). Settings
+match the feature table exactly: geodesic distance, `c = 300 k1` superlevel,
+principal radius 8, 3% clipping, 0.5 × 0.5 floor quantization, and the preset
+feature box `0 <= r <= 100`, `-54 <= c <= 75` on 100 × 100. The recomputed `_all`
+integrals must reproduce the CSV (`integrals_match_csv` in the JSON; a mismatch warns).
+The quantized bifiltration and degree-0/1/2 landscapes are cached in
+`outputs/rbc/si_bifiltrations/` and recomputed when the mesh or settings change.
+The previously saved bimodules under `outputs/rbc/{class}/` do not reproduce the CSV and are not used.
+
+Panels: (a) the mesh with the main figure's colour scale (0–50) and camera; (b) a 6 × 4 grid
+of slices of the same quantized bifiltration with `r = 0, 4, 8, 15, 25, 40` and
+`c = 55, 35, 18, 5` (bottom to top), identical for every class; rows above a cell's maximum
+curvature are empty; (c) 3 × 3 landscapes (rows: degree p = 0, 1, 2; columns: levels k = 1–3)
+on `LANDSCAPE_DISPLAY_WINDOW`, labelled `Λ=` with the feature-box integral `Λ(p, k)` (floored below
+10⁴, otherwise two significant digits in powers of ten).
+One linear colour scale is shared by all panels and classes, saturating at 10, so
+that degree-0 and degree-2 level-1 landscapes (heights ~70–100) do not hide the rest.
+
 ### RBC feature panel
 
 Panel (d) plots the degree-1 loop integrals `I1`, `I2` (levels 1 and 2, `_all`
@@ -120,11 +154,16 @@ columns) from `figures/features_distance-geodesic-1_curvature-k1-superlevel-300.
 not shown. Colours come from `constants/values.py` (`CellTypeColors`).
 
 The background is a **display-only** k-nearest-neighbour vote (uniform weights,
-Euclidean distance in `log10 I1, log10 I2`, fitted on all plotted cells; ties go
-to the first class in `CLASS_COLORS`). Set `KNN_NEIGHBORS` (default 3) or pass
+Euclidean distance after a Yeo-Johnson `PowerTransformer` of the raw `I1, I2`,
+as in the collaborator's classifier; scaler and kNN are fitted on all plotted cells;
+ties go to the first class in `CLASS_COLORS`). Set `KNN_NEIGHBORS` (default 3, a
+placeholder until the collaborator's k is known) or pass
 `knn_neighbors` to `generate_pipeline_overview`. No accuracy or predictions are
 computed. View limits use the 0.5-99.5 percentiles of each score; cells outside
 the view are listed in the JSON (`outside_view`) but still enter the kNN.
+Both feature axes are square-root scaled (display only, `FEATURE_TICKS`), so the
+small spherocyte scores are not compressed into the origin; the background grid
+is uniform in the square-root coordinates.
 
 The CSV scores for cell `000136` (the displayed mesh) must match the feature
 integrals recomputed by the recipe; a mismatch triggers a warning and is
@@ -158,6 +197,98 @@ Focused checks:
 ```sh
 ./.venv/bin/python -m py_compile figures/mph_pipeline_overview.py figures/tests/test_mph_pipeline_overview.py
 MPLCONFIGDIR=/tmp/mplconfig ./.venv/bin/python -m pytest -q figures/tests/test_mph_pipeline_overview.py
+```
+
+## Main-text RBC results: spikes and loops
+
+`figures/rbc/classification_results.py` renders a single 7.0 × 1.95-inch row
+(PNG 4200 × 1170 at 600 dpi, vector text in the PDF):
+
+```sh
+MPLCONFIGDIR=/tmp/mplconfig ./.venv/bin/python -m figures.rbc.classification_results
+```
+
+Outputs are `rbc-classification-results.{pdf,png,json,npz}` in
+`DS_PUBLICATION_FIGURES_DIR`. All values come from the feature CSV (override with
+`RBC_FEATURE_CSV`) and from the cached SI bifiltrations and landscapes in
+`outputs/rbc/si_bifiltrations/`. Run `figures.rbc.bifiltration_si` first if the
+cache is missing. No classifier is trained or evaluated; cross-validated accuracies
+belong in the text and caption, and confusion matrices in the SI.
+
+Both halves read mesh – landscapes – plot. Landscape numbers are the floored
+whole-box integrals `Λ(p,k)` (bottom right), checked against the CSV for all six cells; each
+3 × 2 block has one linear colour scale, and the JSON records the fraction of
+each landscape's mass inside its display window. The drawn landscapes are
+display-only: the shown levels are resampled at 240 × 240 on each display window
+from the same cached quantized bifiltration (cached in
+`outputs/rbc/classification_results/` as `*_display_*`), instead of the
+classification features' 100 × 100 grid on the whole feature box. Integrals,
+the CSV check and the window mass fractions still use the feature-box landscapes.
+
+- (a) Echinocytes III, II and I (000567, 000408, 000336): per class, the tracked
+  mesh whose spike curve `Λ(0,k)`, `k = 3–35`, is closest to the class median in
+  relative L1 distance (selected in code; the JSON records every distance).
+  `EXCLUDED_CELLS` skips the disconnected meshes echinocyte II 000421 (an
+  18-vertex fragment) and echinocyte III 000485 (a 2168-vertex second
+  component). The SI pages show the same cells. Shown: the mesh and the degree-0 landscapes
+  `λ^0_3` (first spike level of (b)) and `λ^0_15` (classes still well apart; at
+  `k = 20` the echinocyte III example is near the common plateau).
+  They are recomputed to level 15 from the cached SI bifiltrations and cached in
+  `outputs/rbc/classification_results/`; levels 1–3 must reproduce the SI cache.
+  Window `0 <= r <= 17`, `10 <= c <= 80`, fitted to the spike signal
+  (`r <= 16`, `15 <= c <= 61`); outside it lie a tail of echinocyte I `λ^0_3` to
+  `r = 20` (1.4% of its mass), 0.1% of echinocyte II `λ^0_3` below `c = 10`, and a
+  thin `r < 2` column from the persisting cell body; the JSON records the shares. The window extends past the feature box
+  (`c <= 75`) so the integral sits in an empty band; no shown vertex exceeds
+  `c = 62.5`, so the landscapes are exactly zero there and are drawn as such.
+- (b) Spike curves: per-class median (line) and 25th–75th percentile band of the
+  degree-0 integrals `Λ(0,k)` for levels `k = 3–35`. Levels are 1-based: level
+  `k` is CSV column `lambda-(k-1)`. Levels 1–2 reflect the cell body and the
+  rims, not spikes, and are omitted. The constant tail comes from unconnected
+  high-curvature vertices at small radius. Its class-dependent height follows the
+  curvature of the 50 highest-curvature points. Stomatocytes I/II are pooled.
+  Echinocyte III is drawn on top. The y limit is 1.12 × the largest median, so
+  the echinocyte III band is clipped at the lowest levels (display only).
+  The x ticks are 3, 10, 20 and 30; a light dashed line behind the bands marks the
+  shown landscape level `k = 15` (`k = 3` is the left axis). In the k1 figure,
+  dots in the class colours (thin white ring, thin dark rim) mark the example cells of (a) at `k = 3`
+  and `15` (their whole-box integrals; `spike_example_markers` in the JSON). The
+  mean variant omits them: its examples are selected on the k1 table, and two of
+  its six values lie outside the class quartile band.
+  The y ticks are 0, 250 and 750 (mean: 0, 200, 600); the y label sits beside the
+  axis at an unlabelled middle tick (500; mean: 400); the saved width
+  widens this plot (left edge moved left). Degree-0
+  landscape colourbars use fixed ticks 0, 2, 4 and 6 (up to the colour maximum).
+- (c) Discocyte 000194, stomatocyte II 000030 and spherocyte 000044: the mesh and
+  the degree-1 landscapes `λ^1_1` and `λ^1_2` in the pipeline's display window
+  `0 <= r <= 50`, `-10 <= c <= 50`. The window holds 99% of `λ^1_1` and 90–96%
+  of `λ^1_2` for the discocyte and stomatocyte. The discocyte is the tracked cell
+  closest to the class median of per-class standardised `log10(Λ(1,1), Λ(1,2))`;
+  the stomatocyte and spherocyte are the earlier examples, kept although newly
+  tracked cells now lie closer to their class medians.
+- (d) The pipeline figure's display-only kNN loop-feature plane (same function,
+  caps and k) on square-root axes, with its legend. The three cells of (c) are
+  starred. Discocyte 000182 lies beyond both display caps and is not drawn.
+
+### SI comparison: mean curvature
+
+The same recipe also renders `si-rbc-classification-results-mean.{pdf,png,json,npz}`
+(`MEAN_RESULTS`) from `features_distance-geodesic-1_curvature-mean-superlevel-300.csv`:
+the geodesic, superlevel `c = 300 (κ1 + κ2)/2` (mean curvature) filtration with the same principal radius,
+clipping, quantization and preset feature box (`-60 <= c <= 48`). By default the
+command renders both figures; `RBC_RESULTS_CURVATURES=mean` (or `k1`) selects one.
+The example cells are those of the k1 figure (selected from the k1 table) so the two
+figures are directly comparable. Mean-curvature bifiltrations and landscapes are
+recomputed for these cells, cached per filtration in `outputs/rbc/si_bifiltrations/`
+and `outputs/rbc/classification_results/`, and their integrals are checked against
+the mean CSV. Display settings are refitted, not inherited: the spike window is
+`0 <= r <= 17`, `-10 <= c <= 60` (signal `r <= 16`, `2 <= c <= 41`; echinocyte I `λ^0_3` reaches `r = 21`, 1.3% of its mass), the loop window
+`0 <= r <= 50`, `-15 <= c <= 45`, the mesh colours span `c = 0–30` (no shown vertex
+exceeds `c = 41.4`), and the feature-plane caps are `(4200, 750)` with lower limits
+`(0, 40)`; 000182 again lies beyond both caps. The headers are those of the k1 figure.
+
+```sh
+MPLCONFIGDIR=/tmp/mplconfig ./.venv/bin/python -m pytest -q tests/test_rbc_classification_results.py
 ```
 
 ## Geodesic bifiltrations and vectorizations

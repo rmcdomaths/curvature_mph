@@ -279,7 +279,7 @@ def generate_all_dendrite_hilbert_count_appendix(
                     markersize=2.5,
                     linewidth=1.15,
                     markeredgewidth=0,
-                    label="Hilbert-count survival",
+                    label="Hilbert-count survival curve",
                 ),
                 Line2D(
                     [0],
@@ -287,7 +287,7 @@ def generate_all_dendrite_hilbert_count_appendix(
                     color=HUMAN_SURVIVAL_COLOR,
                     linewidth=1.05,
                     drawstyle="steps-pre",
-                    label="Human-count survival",
+                    label="Human annotation survival curve",
                 ),
             ),
             loc="upper center",

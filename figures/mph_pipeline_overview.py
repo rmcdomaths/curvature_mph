@@ -132,8 +132,12 @@ RBC_FEATURE_COLUMNS = ("mph_distance-geodesic-1_curvature-k1-superlevel-300_inte
                        "mph_distance-geodesic-1_curvature-k1-superlevel-300_integral_degree-1_lambda-1_all")
 RBC_FEATURE_CSV = Path(__file__).parent / "features_distance-geodesic-1_curvature-k1-superlevel-300.csv"
 # Neighbours used to colour the feature plane. Change this (or pass knn_neighbors to
-# render_figure) to use another k.
+# render_figure) to use another k. Provisional: the collaborator's classifier selects k
+# itself; 3 is a placeholder until the reported k is known.
 KNN_NEIGHBORS = 3
+# Feature scaling of the collaborator's kNN (ml/models.py, scaling_method='power'),
+# fitted on the raw integrals before the Euclidean kNN.
+KNN_SCALING = "yeo-johnson"
 KNN_GRID_SIZE = 500  # Display resolution of the coloured plane.
 FEATURE_VIEW_PERCENTILES = (.5, 99.5)  # Upper display limit uses the second value; every point enters the kNN.
 # Display-only caps on (I1, I2): larger scores are drawn at the cap, whose tick reads ">=".
@@ -268,24 +272,30 @@ def _signed_square(values):
 def knn_class_plane(rows: list[dict], knn_neighbors: int, limits: tuple, size: int = KNN_GRID_SIZE) -> dict:
     """Class index of a k-nearest-neighbour vote on a grid uniform in signed sqrt(I1), sqrt(I2).
 
-    Display only: the classifier is fitted on all plotted cells (including the
-    highlighted one), with unweighted Euclidean distance in log10 coordinates
-    (the grid matches the square-root display axes but is classified at log10 of
-    each cell centre), and is neither validated nor used to predict anything else.
+    Display only: as in the collaborator's classifier, a ``KNN_SCALING`` power
+    transform (standardised) is fitted to the raw integrals and the kNN uses
+    unweighted Euclidean distance in the transformed coordinates. Unlike there, both
+    are fitted on all plotted cells (including the highlighted one), not a training
+    split, and nothing is validated or predicted. The grid matches the square-root
+    display axes; each cell centre is transformed with the same fitted scaler.
     Vote ties go to the class listed first in ``CLASS_COLORS``.
     """
     from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.preprocessing import PowerTransformer
 
     labels = list(CLASS_COLORS)
-    points = np.log10([[r["loop_score_1"], r["loop_score_2"]] for r in rows])
+    raw_points = np.array([[r["loop_score_1"], r["loop_score_2"]] for r in rows])
     targets = [labels.index(r["class"]) for r in rows]
     root_edges = [np.linspace(_signed_sqrt(low), _signed_sqrt(high), size + 1) for low, high in limits]
     edges = [_signed_square(e) for e in root_edges]
     centres = [_signed_square((e[:-1] + e[1:]) / 2) for e in root_edges]
     # The margin below zero is classified as the smallest observed score (nearest data).
     floor = np.array([min(r[f"loop_score_{d}"] for r in rows) for d in (1, 2)])
-    grid = np.log10(np.maximum(np.stack(np.meshgrid(*centres), axis=-1).reshape(-1, 2), floor))
-    model = KNeighborsClassifier(n_neighbors=knn_neighbors).fit(points, targets)
+    raw_grid = np.maximum(np.stack(np.meshgrid(*centres), axis=-1).reshape(-1, 2), floor)
+    scaler = PowerTransformer(method=KNN_SCALING).fit(raw_points)
+    model = KNeighborsClassifier(n_neighbors=knn_neighbors, metric="euclidean").fit(
+        scaler.transform(raw_points), targets)
+    grid = scaler.transform(raw_grid)
     return {"labels": labels, "classes": model.predict(grid).reshape(size, size), "edges": edges}
 
 
@@ -400,7 +410,8 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
             "feature_columns": list(RBC_FEATURE_COLUMNS),
             "interpretation": "Feature scatter over a kNN-coloured plane for display; no accuracy, "
                               "cross-validation, or predictions for new cells are computed.",
-            "feature_scaling": "none; raw landscape grid sums over the feature box (kNN uses log10 of them)",
+            "feature_scaling": f"none; raw landscape grid sums over the feature box (kNN uses a {KNN_SCALING} "
+                               "power transform of them)",
             "example_matching_tolerance": {"relative": .01, "absolute": .5},
             "example_matches_recomputed_features": example_matches,
             "excluded_feature": "spike score; echinocytes omitted",
@@ -523,7 +534,9 @@ def _feature_panel(ax, rows: list[dict], *, knn_neighbors: int, star_size: float
     keywords default to this figure's k1 settings; other feature tables pass their own.
     """
     display = {"class_colors": CLASS_COLORS, "marker": "o", "knn_neighbors": knn_neighbors,
-               "knn_metric": "euclidean in log10(I1), log10(I2); uniform weights",
+               "knn_scaling": f"PowerTransformer(method={KNN_SCALING!r}, standardize=True) on raw (I1, I2), "
+                               "fitted on all plotted cells",
+               "knn_metric": "euclidean in power-transformed (I1, I2); uniform weights",
                "view_percentiles": list(FEATURE_VIEW_PERCENTILES)}
     limits, clamped = [], set()
     for dimension, axis in ((1, ax.xaxis), (2, ax.yaxis)):
@@ -739,7 +752,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
         survival = count_survival_function(data.hilbert_roi, thresholds)
         assert survival[0] == 1 and survival[-1] == 0 and np.all(np.diff(survival) <= 0)
         ax = _axes(fig, INSIGHT_X[0], ds_bottom, insight_width, PANEL_HEIGHT)
-        title(INSIGHT_X, ds_bottom, "Hilbert-count survival")
+        title(INSIGHT_X, ds_bottom, "Hilbert-count survival curve")
         plot_human_annotation_region(ax, human_spine_counts)
         ax.plot(thresholds, survival, color=HILBERT_SURVIVAL_LINE_COLOR, linewidth=1.2, zorder=5)
         ax.scatter(thresholds, survival, s=2.5, color=HILBERT_SURVIVAL_MARKER_COLOR,
@@ -785,7 +798,7 @@ def render_pipeline(data: PipelineData, output_dir: str | Path, dpi: int = 600,
                              "height": CHEVRON_HEIGHT, "tip": CHEVRON_TIP, "gap": CHEVRON_GAP,
                              "body_bounds_inches": chevron_bounds}, "panel_title_placement": "left-aligned after the panel letter, shared baseline", "panel_letters": "(a)-(d) RBC row, (e)-(h) dendrite row",
             "panel_titles": ["Surface mesh", "Geodesic bifiltration G_{r,c}", "Persistence landscapes", "Hilbert matrix", "RBC classification features",
-                             "Hilbert-count survival"],
+                             "Hilbert-count survival curve"],
             "parameter_axis_labels": ["Radius r", "Curvature c"],
             "bifiltration_axes": "arrows along left/bottom edges; values and labels outside",
             "rbc_curvature_color_limits": rbc_limits, "ds_curvature_color_limits": ds_limits,

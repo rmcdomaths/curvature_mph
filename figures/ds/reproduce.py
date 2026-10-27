@@ -43,20 +43,21 @@ APPENDIX_FIGURES = {
     "human-survival-construction": (
         "human_count_survival_construction", "generate_human_count_survival_construction",
     ),
+    "bifiltration-pages": ("bifiltration_si", "generate_ds_bifiltration_si"),
 }
 PAPER_FIGURES = {**MAIN_FIGURES, **APPENDIX_FIGURES}
 SUPPORTING_FIGURES = {
     "bifiltration-overview": (
         "geodesic_bifiltration_overview", "generate_geodesic_bifiltration_overview",
     ),
-    "curvature-distribution": (
-        "curvature_distribution", "generate_curvature_distribution_figure",
-    ),
     "all-dendrites": (
         "hilbert_count_all_dendrites", "generate_all_dendrite_hilbert_count_appendix",
     ),
     "bound-sensitivity": (
         "hilbert_count_bound_sensitivity", "generate_hilbert_count_bound_sensitivity",
+    ),
+    "roi-bound-sensitivity": (
+        "hilbert_count_roi_bound_sensitivity", "generate_hilbert_count_roi_bound_sensitivity",
     ),
     "localization-gallery": (
         "component_localization_gallery", "generate_component_localization_gallery",
@@ -93,13 +94,12 @@ def reproduce(
     else:
         raise ValueError(f"Unknown figure selection: {selection!r}")
 
-    if any(name != "curvature-percentiles" for name in recipes):
-        data_dir = data_dir or os.environ.get("DENDRITIC_SPINE_DATA_DIR")
-        if data_dir is None:
-            raise ValueError("Set DENDRITIC_SPINE_DATA_DIR or pass --data-dir.")
-        data_dir = Path(data_dir).expanduser()
-        if not data_dir.is_dir():
-            raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
+    data_dir = data_dir or os.environ.get("DENDRITIC_SPINE_DATA_DIR")
+    if data_dir is None:
+        raise ValueError("Set DENDRITIC_SPINE_DATA_DIR or pass --data-dir.")
+    data_dir = Path(data_dir).expanduser()
+    if not data_dir.is_dir():
+        raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
 
     for name, (module_name, function_name) in recipes.items():
         module = importlib.import_module(f"figures.ds.{module_name}")
@@ -109,9 +109,7 @@ def reproduce(
             LOCALIZATION_OUTPUT_DIRS.get(name, DS_PUBLICATION_FIGURES_DIR)
         ).expanduser()
         output_argument = "save_dir" if name in LOCALIZATION_OUTPUT_DIRS else "publication_save_dir"
-        kwargs = {output_argument: destination}
-        if name != "curvature-percentiles":
-            kwargs["data_dir"] = data_dir
+        kwargs = {output_argument: destination, "data_dir": data_dir}
         if name == "localization-all":
             kwargs["file_nums"] = DSFiles.LARGE_FILE_NUMS
         print(f"Rendering {name}", flush=True)

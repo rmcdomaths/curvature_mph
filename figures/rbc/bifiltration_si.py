@@ -3,7 +3,7 @@
 Run ``python -m figures.rbc.bifiltration_si`` from the repository root. Each page
 shows the curvature-coloured input mesh, the 3 x 3 degree-0/1/2 persistence
 landscapes (levels 1-3) on the RBC feature box, and a shared grid of
-bifiltration slices. Grades, quantization, colour limits and the curvature
+bifiltration slices. Each page is a half-page figure, so two fit on one SI page. Grades, quantization, colour limits and the curvature
 scaling are identical for every class; only the camera follows each cell's shape.
 The quantized bifiltration and landscapes are cached under ``RBC_SI_CACHE_ROOT``
 because multiparameter persistence in degrees 0-2 takes several minutes per cell.
@@ -26,8 +26,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import patheffects
-from matplotlib.colors import PowerNorm
-from matplotlib.patches import Rectangle
+from matplotlib.colors import Normalize
 import numpy as np
 
 from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT
@@ -81,30 +80,35 @@ RBC_SI_CACHE_ROOT = REPOSITORY_ROOT / "outputs" / "rbc" / "si_bifiltrations"
 COMPUTE = Routine(True, False, False, False)
 
 # Display grades, identical for every class. Natural c = 300 k1, bottom to top.
-SLICE_RADII = (0, 2, 4, 8, 15, 25, 40)
-SLICE_CURVATURES = (55, 45, 35, 25, 18, 12, 5)
+SLICE_RADII = (0, 4, 8, 15, 25, 40)
+SLICE_CURVATURES = (55, 35, 18, 5)
 VIEW = (30.0, -60.0, 0.0)  # Shared camera of the main-text RBC panel; display only.
 MESH_COLOR_RANGE = (0.0, 50.0)  # Display only; colours saturate outside.
 # Shared landscape colour scale for all panels and classes. Degree-0 and degree-2
 # level-1 landscapes (heights ~70-100) saturate so that the remaining landscapes
-# (heights mostly 0.5-13) stay visible; the square-root norm lifts single-bin heights.
+# (heights mostly 0.5-13) stay visible. Linear colour scale.
 LANDSCAPE_VMAX = 10.0
-LANDSCAPE_GAMMA = 0.5
+# Displayed part of the feature box, natural ((r0, r1), (c0, c1)); display only. The integral
+# labels are the feature-table '_all' values, i.e. sums over the full feature box.
+LANDSCAPE_DISPLAY_WINDOW = ((0.0, 50.0), (0.0, 50.0))
 SLICE_STYLE = BIFILTRATION_STYLE
 
-# Page layout in inches (7.0-inch PRL two-column width).
-FIGURE_SIZE = (7.0, 9.5)
-HEADER_FONTSIZE, LABEL_FONTSIZE, TICK_FONTSIZE = 8.0, 7.0, 6.0
-TITLE_OFFSET = .07
-GRID_RECT = (.62, .42, 6.30, 5.50)  # left, bottom, width, height
-LANDSCAPE_SIZE = .85
-LANDSCAPE_GAP = .08
-LANDSCAPE_LEFT = 3.55
-LANDSCAPE_BOTTOM = 6.37
-LANDSCAPE_COLORBAR_X = 6.55
+# Half-page layout in inches (7.0-inch width): mesh and landscapes on the left, slices on the right.
+FIGURE_SIZE = (7.0, 3.7)
+LABEL_FONTSIZE, TICK_FONTSIZE = 7.0, 6.0
+INTEGRAL_FONTSIZE = 5.5  # fits the widest label, e.g. 2.6 x 10^5, in a 0.5-inch panel
+TITLE_Y = 3.58  # baseline of the (a) and (b) titles
+GRID_RECT = (2.90, .34, 4.02, 3.08)  # left, bottom, width, height
+SLICE_XLABEL_OFFSET = .13  # radius-label offset below the grid, shared with the landscapes
+LANDSCAPE_SIZE = .50
+LANDSCAPE_GAP = .05
+LANDSCAPE_LEFT = .42
+LANDSCAPE_BOTTOM = GRID_RECT[1]  # tick labels level with the slice grid's
+COLORBAR_X = 2.20  # shared by the mesh and landscape colour bars
 COLORBAR_WIDTH = .05
-MESH_RECT = (.15, 6.80, 2.55, 2.25)
-MESH_COLORBAR_RECT = (.55, 6.52, 1.75, .045)
+COLORBAR_LABEL_X = 4.2  # both colour-bar labels, in colour-bar axes widths
+MESH_RECT = (.02, 2.46, 2.12, 1.02)
+MESH_COLORBAR_RECT = (COLORBAR_X, 2.54, COLORBAR_WIDTH, .86)
 
 
 @dataclass
@@ -219,14 +223,28 @@ def _check_feature_integrals(page: RBCPage) -> bool:
     return matches
 
 
+def _integral_label(value: float) -> str:
+    """Display-only: floor below 10^4, two significant digits in powers of ten above."""
+    if value < 1e4:
+        return rf"$\Lambda\!=\!{int(np.floor(value))}$"
+    mantissa, exponent = f"{value:.1e}".split("e")
+    # Negative spaces keep the label inside a 0.5-inch panel.
+    return rf"$\Lambda\!=\!{mantissa}\!\times\!10^{{{int(exponent)}}}$"
+
+
 def _landscape_panels(fig, page: RBCPage) -> dict:
-    """3 x 3 landscapes (rows: degree; columns: level) on the full feature box."""
+    """3 x 3 landscapes (rows: degree p; columns: level k), cropped to the display window.
+
+    Each panel is labelled with the floor of its integral over the full feature box.
+    """
     spec = feature_landscape_specification()
     (r0, r1), (c0, c1) = spec.distance_range, spec.curvature_range
+    (wr0, wr1), (wc0, wc1) = LANDSCAPE_DISPLAY_WINDOW
     size = np.asarray(FIGURE_SIZE)
-    norm = PowerNorm(LANDSCAPE_GAMMA, vmin=0, vmax=LANDSCAPE_VMAX, clip=True)
+    norm = Normalize(vmin=0, vmax=LANDSCAPE_VMAX, clip=True)
     stroke = [patheffects.withStroke(linewidth=.8, foreground="#202020")]
     block_height = 3 * LANDSCAPE_SIZE + 2 * LANDSCAPE_GAP
+    top = LANDSCAPE_BOTTOM + block_height
     image = None
     for row, degree in enumerate(DEGREES):
         bottom = LANDSCAPE_BOTTOM + (len(DEGREES) - 1 - row) * (LANDSCAPE_SIZE + LANDSCAPE_GAP)
@@ -237,45 +255,49 @@ def _landscape_panels(fig, page: RBCPage) -> dict:
             image = ax.imshow(page.landscapes[f"landscape_degree_{degree}"][level].T, origin="lower",
                               extent=(r0, r1, c1, c0), cmap="viridis", norm=norm,
                               interpolation="nearest", aspect="auto", rasterized=True)
-            # Region of parameter space covered by the slice grid below.
-            ax.add_patch(Rectangle((min(SLICE_RADII), min(SLICE_CURVATURES)),
-                                   max(SLICE_RADII) - min(SLICE_RADII), max(SLICE_CURVATURES) - min(SLICE_CURVATURES),
-                                   fill=False, edgecolor="white", linewidth=.5, linestyle=(0, (2, 1.5)), zorder=3))
-            ax.set(xlim=(r0, r1), ylim=(c1, c0), xticks=[0, 40, 80], yticks=[-50, 0, 50])
+            ax.set(xlim=(wr0, wr1), ylim=(wc1, wc0), xticks=[0, 20, 40], yticks=[0, 20, 40])
             ax.tick_params(length=1.5, pad=1, labelsize=TICK_FONTSIZE,
                            labelbottom=row == len(DEGREES) - 1, labelleft=level == 0)
             for spine in ax.spines.values():
                 spine.set_linewidth(.5)
-            ax.text(.94, .93, rf"$\lambda^{degree}_{level + 1}$", transform=ax.transAxes, ha="right", va="top",
-                    color="white", fontsize=LABEL_FONTSIZE, path_effects=stroke)
             value = page.integrals[f"integral_degree-{degree}_lambda-{level}_all"]
-            # Display-only floor; full precision is kept in the JSON.
-            ax.text(.05, .05, rf"$\Lambda({degree},{level + 1})={int(np.floor(value))}$", transform=ax.transAxes,
-                    ha="left", va="bottom", color="white", fontsize=TICK_FONTSIZE, path_effects=stroke)
+            # Display-only rounding; full precision is kept in the JSON.
+            ax.text(.97, .94, _integral_label(value), transform=ax.transAxes, ha="right", va="top",
+                    color="white", fontsize=INTEGRAL_FONTSIZE, path_effects=stroke)
+            if row == 0:
+                fig.text((left + LANDSCAPE_SIZE / 2) / size[0], (top + .04) / size[1], f"$k={level + 1}$",
+                         ha="center", va="bottom", fontsize=TICK_FONTSIZE)
+            if level == LEVELS - 1:
+                fig.text((left + LANDSCAPE_SIZE + .04) / size[0], (bottom + LANDSCAPE_SIZE / 2) / size[1],
+                         f"$p={degree}$", rotation=270, ha="left", va="center", fontsize=TICK_FONTSIZE)
             if row == len(DEGREES) - 1 and level == 1:
-                ax.set_xlabel("Radius $r$", fontsize=LABEL_FONTSIZE, labelpad=1.5)
+                # Same baseline as the slice-grid radius label.
+                fig.text((left + LANDSCAPE_SIZE / 2) / size[0], (GRID_RECT[1] - SLICE_XLABEL_OFFSET) / size[1],
+                         "Radius $r$", ha="center", va="top", fontsize=LABEL_FONTSIZE)
             if row == 1 and level == 0:
                 ax.set_ylabel("Curvature $c$", fontsize=LABEL_FONTSIZE, labelpad=1)
-    cax = fig.add_axes((LANDSCAPE_COLORBAR_X / size[0], LANDSCAPE_BOTTOM / size[1],
+    cax = fig.add_axes((COLORBAR_X / size[0], LANDSCAPE_BOTTOM / size[1],
                         COLORBAR_WIDTH / size[0], block_height / size[1]))
     cb = fig.colorbar(image, cax=cax)
-    ticks = [0, 1, 2.5, 5, LANDSCAPE_VMAX]
+    ticks = [0, LANDSCAPE_VMAX / 2, LANDSCAPE_VMAX]
     cb.set_ticks(ticks)
     cb.set_ticklabels([f"{t:g}" for t in ticks[:-1]] + [rf"$\geq${LANDSCAPE_VMAX:g}"])
     cb.ax.tick_params(length=1.5, pad=1, labelsize=TICK_FONTSIZE)
     cb.outline.set_linewidth(.5)
-    cb.set_label(r"$\lambda^p_k$", fontsize=LABEL_FONTSIZE, rotation=0, labelpad=4, va="center")
+    cb.set_label(r"Landscape value $\lambda^p_k$", fontsize=TICK_FONTSIZE, rotation=270, va="bottom")
+    cb.ax.yaxis.set_label_coords(COLORBAR_LABEL_X, .5)
     return {"box": {"distance_range": [r0, r1], "curvature_range": [c0, c1], "resolution": list(spec.resolution)},
-            "colormap": "viridis", "norm": f"PowerNorm(gamma={LANDSCAPE_GAMMA})",
+            "display_window": {"distance_range": [wr0, wr1], "curvature_range": [wc0, wc1]},
+            "colormap": "viridis", "norm": "linear",
             "color_limits": [0, LANDSCAPE_VMAX], "colorbar_ticks": ticks,
             "saturation": "values above vmax are drawn at vmax; arrays are unchanged",
-            "integral_annotation": "floor of compute_basic_integrals '_all' (raw grid sum over the plotted box)",
-            "slice_grid_outline": {"r": [min(SLICE_RADII), max(SLICE_RADII)],
-                                   "c": [min(SLICE_CURVATURES), max(SLICE_CURVATURES)]}}
+            "integral_annotation": "Lambda = compute_basic_integrals '_all' over the full feature box, not only "
+                                   "the displayed window; floored below 1e4, else two significant digits",
+            "markers": None}
 
 
 def render_page(page: RBCPage, output_dir: str | Path = DS_PUBLICATION_FIGURES_DIR, dpi: int = 600) -> dict[str, Path]:
-    """Export one exactly 7.0 x 9.5-inch page; no tight crop changes its dimensions."""
+    """Export one exactly 7.0 x 3.7-inch half page; no tight crop changes its dimensions."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     # Class name without its SDE value: dots in filenames trouble LaTeX graphicx.
@@ -285,8 +307,6 @@ def render_page(page: RBCPage, output_dir: str | Path = DS_PUBLICATION_FIGURES_D
     with plt.rc_context({"font.family": "DejaVu Sans", "font.size": LABEL_FONTSIZE,
                          "axes.linewidth": .5, "pdf.fonttype": 42, "savefig.facecolor": "white"}):
         fig = plt.figure(figsize=FIGURE_SIZE)
-        fig.text(.02, 1 - .12 / size[1], f"{_class_label(page.cell_class)} (cell {page.file_num})",
-                 ha="left", va="top", fontsize=HEADER_FONTSIZE, fontweight="bold")
 
         def title(x: float, y: float, letter: str, label: str) -> None:
             fig.text(x / size[0], y / size[1], rf"$\bf{{({letter})}}$ {label}", ha="left", va="baseline",
@@ -299,22 +319,23 @@ def render_page(page: RBCPage, output_dir: str | Path = DS_PUBLICATION_FIGURES_D
                                        np.asarray(data.curvatures[spec.curvature_type]) * spec.scale_curvature,
                                        VIEW, MESH_COLOR_RANGE)
         cb = fig.colorbar(mappable, cax=fig.add_axes(tuple(np.divide(MESH_COLORBAR_RECT, np.tile(size, 2)))),
-                          orientation="horizontal")
+                          orientation="vertical")
         cb.set_ticks(np.linspace(*MESH_COLOR_RANGE, 3))
         cb.ax.tick_params(length=1.5, pad=1, labelsize=TICK_FONTSIZE)
         cb.outline.set_linewidth(.5)
-        cb.set_label(rf"$c = {spec.scale_curvature:g}\kappa_1$", fontsize=LABEL_FONTSIZE, labelpad=1.5)
-        landscape_top = LANDSCAPE_BOTTOM + 3 * LANDSCAPE_SIZE + 2 * LANDSCAPE_GAP
-        title(.02, landscape_top + TITLE_OFFSET, "a", "Surface mesh")
-        title(LANDSCAPE_LEFT - .42, landscape_top + TITLE_OFFSET, "b",
-              "Persistence landscapes on the feature box")
+        cb.set_label(rf"$c = {spec.scale_curvature:g}\kappa_1$", fontsize=TICK_FONTSIZE, rotation=270,
+                     va="bottom")
+        cb.ax.yaxis.set_label_coords(COLORBAR_LABEL_X, .5)
+        title(.02, TITLE_Y, "a", f"{_class_label(page.cell_class)} (cell {page.file_num})")
+        title(.02, LANDSCAPE_BOTTOM + 3 * LANDSCAPE_SIZE + 2 * LANDSCAPE_GAP + .20, "c",
+              r"Landscapes $\lambda^p_k$ and integrals $\Lambda(p,k)$")
         landscape_display = _landscape_panels(fig, page)
-        grid_top = GRID_RECT[1] + GRID_RECT[3]
-        title(.02, grid_top + TITLE_OFFSET + .05, "c", r"Geodesic bifiltration $G_{r,c}$")
+        # Left-aligned with the curvature arrow of the slice grid.
+        title(GRID_RECT[0] - .015, TITLE_Y, "b", r"Geodesic bifiltration slices $G_{r,c}$")
         records, _ = plot_slice_grid(
             fig, page.filtration.filtration, rect=GRID_RECT, radii=SLICE_RADII, curvatures=SLICE_CURVATURES,
             view=VIEW, style=SLICE_STYLE, tick_fontsize=TICK_FONTSIZE, label_fontsize=LABEL_FONTSIZE,
-            xlabel_offset=.13, ylabel_offset=.30,
+            xlabel_offset=SLICE_XLABEL_OFFSET, ylabel_offset=.17,
         )
         fig.savefig(paths["png"], dpi=dpi, bbox_inches=None)
         fig.savefig(paths["pdf"], dpi=dpi, bbox_inches=None)
@@ -338,7 +359,7 @@ def render_page(page: RBCPage, output_dir: str | Path = DS_PUBLICATION_FIGURES_D
                     "mesh_colormap": "inferno_r", "mesh_color_limits": MESH_COLOR_RANGE,
                     "landscapes": landscape_display, "bifiltration_face_color": BIFILTRATION_COLOR,
                     "bifiltration_style": asdict(SLICE_STYLE), "smooth_lighting": True,
-                    "font_sizes_points": [HEADER_FONTSIZE, LABEL_FONTSIZE, TICK_FONTSIZE]},
+                    "font_sizes_points": [LABEL_FONTSIZE, TICK_FONTSIZE]},
         "versions": {name: version(name) for name in ("numpy", "matplotlib", "multipers", "libigl", "scipy", "trimesh")},
     }
     paths["json"].write_text(json.dumps(metadata, indent=2) + "\n")

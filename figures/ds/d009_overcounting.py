@@ -159,7 +159,7 @@ def generate_d009_overcounting_plot(
         grid = figure.add_gridspec(
             1,
             3,
-            width_ratios=(0.94, 1.03, 1.03),
+            width_ratios=(1.0, 1.0, 1.0),
             left=0.025,
             right=0.99,
             bottom=0.225,

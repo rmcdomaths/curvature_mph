@@ -171,7 +171,7 @@ def generate_human_count_survival_construction(
             color=threshold_color, linestyle=":", linewidth=0.8,
         )
         survival_ax.set_title(
-            "(c) Count survival functions", loc="left", fontsize=8,
+            "(c) Count survival curves", loc="left", fontsize=8,
             fontweight="semibold", pad=6,
         )
         survival_ax.set_xlabel(r"Count threshold $\xi$", labelpad=2.5)

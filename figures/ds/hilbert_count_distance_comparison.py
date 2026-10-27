@@ -249,7 +249,7 @@ def generate_d000_distance_filtration_comparison(
             pad=4,
         )
         survival_ax.set_title(
-            "(b) Hilbert-count survival",
+            "(b) Hilbert-count survival curve",
             fontsize=8.0,
             fontweight="semibold",
             pad=4,

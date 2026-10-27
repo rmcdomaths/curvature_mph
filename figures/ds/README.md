@@ -63,6 +63,7 @@ diagnostic does not change its configured radii automatically.
 | Appendix | Distance comparison, d000 | `hilbert_count_distance_comparison.py` | `distance-d000` |
 | Appendix | Hilbert-count survival construction, d004 | `hilbert_count_survival_construction.py` | `survival-construction` |
 | Appendix | Human-count survival construction and Hilbert comparison, d011 | `human_count_survival_construction.py` | `human-survival-construction` |
+| Appendix | Bifiltration half pages (mesh, Hilbert matrix, 6 × 4 slice grid), d011, d009, d014, d016 | `bifiltration_si.py` | `bifiltration-pages` |
 
 ```sh
 export DENDRITIC_SPINE_DATA_DIR="/path/to/Neuropil-selected" #This path needs to be set to the folder containing the spine data
@@ -142,17 +143,45 @@ journal, Physical Review Letters. The JSON
 sidecar records each dendrite's curves and annotation counts, resolved curvature
 bounds, per-panel axis limits, and source artifacts.
 
+The curvature-percentile figure needs the local meshes and the saved percentile
+artifact. It pools the artifact's recorded cohort with vertex weighting, checks
+the mesh values against the artifact's percentiles, and shows the 0.25th–99.75th
+percentile range on the same linear curvature axis in two side-by-side panels.
+Panel (a) is the probability
+density (normalized by all pooled vertices) on a linear scale capped at 0.07 so
+that the upper tail is visible; the clipped peak value near zero is printed. Panel (b) is the exact empirical
+complementary CDF, the fraction of vertices with curvature at least each
+threshold, on a linear scale. It is a 7.0 × 2.6-inch SI figure. No
+zoomed tail panel is drawn: rescaling the smooth tail creates an apparent elbow
+that is not a feature of the distribution.
+
 Suggested caption for the curvature-percentile selection figure:
 
-> **Pooled curvature thresholds for the dendrite cohort.** The curve gives the
-> percentage of mesh vertices with Gaussian-product curvature at or above each
-> threshold, pooled across 28 original dendrite meshes (342,380 vertices;
-> principal-curvature neighborhood radius 14). Dashed lines mark the 90th and
-> 98th percentiles, corresponding to curvature thresholds 12.26 and 51.47 and
-> leaving 10% and 2% of vertices above them, respectively. (a) Full 0–100%
-> scale; the shaded band identifies the range enlarged in (b). (b) The same
-> curve and horizontal range on a 0–10% vertical scale. These percentiles set
+> **Pooled curvature thresholds for the dendrite cohort.** Gaussian-product
+> curvature of all vertices of 28 original dendrite meshes (342,380 vertices;
+> principal-curvature neighborhood radius 14). (a) Probability density
+> (vertical axis truncated; peak density 0.21). (b) Complementary cumulative distribution function,
+> the fraction of vertices with curvature at or above each threshold. Dashed
+> lines mark the 90th and 98th percentiles, corresponding to curvature
+> thresholds 12.26 and 51.47 and leaving 10% and 2% of vertices above them;
+> the shaded band between them contains 8% of vertices. These percentiles set
 > the curvature bounds used for the superlevel filtration.
+
+## SI bifiltration pages
+
+`bifiltration_si.py` renders one 7.0 × 3.7-inch half-page figure per dendrite (two fit on one SI page),
+laid out like the RBC pages: mesh and Hilbert matrix on the left, slice grid on the right,
+(`DENDRITES = ("d011", "d009", "d014", "d016")`) as `si-ds-bifiltration-{dendrite}.{png,pdf,json}`
+in `DS_PUBLICATION_FIGURES_DIR`. It uses the live `PAPER_HILBERT_COUNT_CONFIGURATION`.
+Panels: (a) the mesh coloured by `c = k1 k2` (display range −5 to 65, as in the
+main-text pipeline); (c) the degree-0 Hilbert matrix on `0 <= r <= 1`,
+`0 <= c <= 85` (colour saturating at 30), with the paper ROI and the slice grades;
+(b) a 6 × 4 grid of unquantized slices, shared by every dendrite: radii
+`0, 0.1, 0.4, 0.6, 0.8, 1.0` (`SLICE_RADII`) and absolute curvatures `c = 4, 20, 40, 75`
+(`SLICE_CURVATURES`). All grades lie clearly inside or outside the ROI `0.32 <= r <= 0.69`, `12.3 <= c <= 51.5`
+(cohort-pooled 90th-98th percentiles). The slices inside the ROI are outlined. Every slice shows its connected-component count, which
+must equal the saved degree-0 minimal presentation's exact Hilbert function. These
+are Hilbert counts; the four human annotation counts appear only beside the panel (b) title.
 
 ## Required local inputs
 
@@ -287,9 +316,9 @@ only the manuscript set. Recipe settings and figure appearance are unchanged.
 | Supporting figure | Recipe in `figures/ds/` | Reproduction selection |
 | --- | --- | --- |
 | Cross-domain geodesic bifiltration overview | `geodesic_bifiltration_overview.py` | `bifiltration-overview` |
-| Pooled curvature density | `curvature_distribution.py` | `curvature-distribution` |
 | Full-cohort count-survival curves | `hilbert_count_all_dendrites.py` | `all-dendrites` |
 | Single-bound sensitivity | `hilbert_count_bound_sensitivity.py` | `bound-sensitivity` |
+| Pairwise ROI-bound sensitivity, full large-dendrite cohort | `hilbert_count_roi_bound_sensitivity.py` | `roi-bound-sensitivity` |
 | Configured localization gallery | `component_localization_gallery.py` | `localization-gallery` |
 | Individual localization figures for the full large-dendrite cohort | `dendrite_component_localization.py` | `localization-all` |
 
@@ -308,26 +337,18 @@ existing batch manifest; it does not use `DENDRITE_FILE_NUMS`.
 Examples:
 
 ```sh
-# Linear pooled curvature density with percentile bounds and a zoom around the 98th.
-./.venv/bin/python -m figures.ds.reproduce curvature-distribution
-
 # Hilbert and human count-survival curves for every large dendrite.
 ./.venv/bin/python -m figures.ds.reproduce all-dendrites
 
 # Four panels varying one distance or absolute-curvature bound at a time, d009.
 ./.venv/bin/python -m figures.ds.reproduce bound-sensitivity
 
+# Six pairwise ROI-bound heatmaps, full large-dendrite cohort.
+./.venv/bin/python -m figures.ds.reproduce roi-bound-sensitivity
+
 # Individual fixed-grade localization figures for every large dendrite.
 ./.venv/bin/python -m figures.ds.reproduce localization-all
 ```
-
-The curvature-distribution recipe needs the local meshes and the saved percentile
-artifact. It pools the artifact's recorded cohort with vertex weighting, marks
-the configured paper bounds, and displays the 0.25th–99.75th percentile range
-in the first panel. A second panel zooms to curvature values 10–100 around
-the upper bound. Both axes are linear, and both panels use the same histogram
-bins and density normalized by all pooled vertices.
-PNG (600 dpi), PDF, and JSON provenance are saved in `DS_PUBLICATION_FIGURES_DIR`.
 
 The all-dendrites survival figure writes to `figures/publication/`. Individual
 localization figures and their batch manifest use
@@ -360,6 +381,42 @@ are not selected by annotation agreement. Call
 panel's levels and `reference_curvature_range` to supply absolute reference
 bounds directly. Inadmissible intervals raise an error. The JSON records full
 precision bounds, grid settings, count distributions, and survival curves.
+
+The pairwise ROI-bound sensitivity recipe shows how much the Hilbert-count
+survival function changes when two of the four ROI bounds move at a time. It
+compares the method with itself, not with human annotations. The computation
+lives in `scripts/ds/compute_roi_bound_sensitivity.py` and writes
+`per_dendrite_metrics.csv`, `configuration_summary.csv`,
+`single_bound_summary.csv`, and `metadata.json` to
+`DS_ROI_BOUND_SENSITIVITY_ROOT / "paper_roi"`. The recipe computes this
+analysis from `DENDRITIC_SPINE_DATA_DIR` when it is missing (about three
+minutes), and otherwise reads it:
+
+```sh
+DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
+./.venv/bin/python -m scripts.ds.compute_roi_bound_sensitivity
+./.venv/bin/python -m figures.ds.hilbert_count_roi_bound_sensitivity
+```
+
+Offsets are absolute and set in `BOUND_OFFSETS`: ±0.15 in steps of 0.025 for
+both distance bounds, −6 to +6 in steps of 1 for the minimum curvature, and −24
+to +24 in steps of 4 for the maximum curvature. Every bound has 13 levels, so
+all heatmap cells are square. The equivalent pooled
+percentiles of the curvature levels are recorded in the metadata. For each
+dendrite, the L1 distance between variant and reference survival functions is
+the Wasserstein-1 distance between their Hilbert-count distributions, and the
+L1 norm of the reference curve is its mean Hilbert count. Each heatmap cell
+shows the dataset-wide relative L1 distance, the sum of the per-dendrite L1
+distances divided by the sum of the reference norms. The outlined centre cell
+is the reference ROI and is zero by construction. The colour scale is capped at 10%
+(the darkest cells and the top colorbar label "≥ 10" mean at least 10%); contour lines mark
+2.5% and 5%. Saved values are not capped. Per-dendrite relative
+distances, including the worst dendrite for each cell, remain in the
+CSV files. `single_bound_summary.csv` gives, for each bound moved alone and each
+symmetric range ±h of tested offsets, the range (with pooled percentiles for
+curvature bounds) and the largest dataset-wide relative L1 distance within it; the figure JSON repeats this table. The
+recipe refuses saved analyses whose configuration differs from
+`PAPER_HILBERT_COUNT_CONFIGURATION`.
 
 ## Code organization
 

@@ -593,7 +593,7 @@ def generate_multi_dendrite_publication_plot(
             count_position.x1,
             title_y,
             (
-                "Hilbert-count survival function"
+                "Hilbert-count survival curve"
                 if count_representation == "survival_function"
                 else "Hilbert count distribution"
             ),
@@ -653,7 +653,7 @@ def generate_multi_dendrite_publication_plot(
                 markersize=2.0,
                 markerfacecolor=HILBERT_SURVIVAL_MARKER_COLOR,
                 markeredgewidth=0,
-                label="Hilbert-count survival",
+                label="Hilbert-count survival curve",
             )
             if count_representation == "survival_function"
             else Patch(

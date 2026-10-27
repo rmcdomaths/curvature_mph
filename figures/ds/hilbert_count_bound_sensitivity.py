@@ -52,6 +52,8 @@ PANEL_LABELS = {
     "max_curvature": ("Maximum curvature threshold", r"$c_{\max}$"),
 }
 
+FIGURE_TITLE = "Sensitivity of the Hilbert-count survival curve to the ROI bounds"
+
 # Editable sweep settings: absolute (minimum, maximum) values for each bound.
 # The reference is always included separately, without rounding its values.
 BOUND_RANGES = {
@@ -188,10 +190,14 @@ def generate_hilbert_count_bound_sensitivity(
                 "survival": count_survival_function(matrix, thresholds).tolist(),
             })
 
-    figure_size = (7.0, 4.8)
+    figure_size = (7.0, 3.65)
     with plt.rc_context(COMPARISON_STYLE):
         figure, axes = plt.subplots(2, 2, figsize=figure_size, sharex=True, sharey=True)
-        figure.subplots_adjust(left=0.09, right=0.91, bottom=0.18, top=0.94, hspace=0.36, wspace=0.30)
+        figure.subplots_adjust(left=0.09, right=0.91, bottom=0.18, top=0.86, hspace=0.38, wspace=0.26)
+        figure.suptitle(FIGURE_TITLE, x=0.5, y=0.985, fontsize=10)
+        # One shared label stays legible when the individual panels are short.
+        figure.supylabel(r"Fraction with $\geq \xi$ components", x=0.012, fontsize=8)
+        colorbars = {}
         for index, (ax, (bound, panel)) in enumerate(zip(axes.flat, panels.items())):
             # Raising a maximum expands the ROI; raising a minimum shrinks it.
             cmap_name = "coolwarm_r" if bound in {"max_distance", "max_curvature"} else "coolwarm"
@@ -223,20 +229,29 @@ def generate_hilbert_count_bound_sensitivity(
             colorbar = figure.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), ax=ax,
                                       fraction=0.045, pad=0.035, ticks=ticks)
             colorbar.set_label(symbol, labelpad=10, rotation=270)
+            colorbars[bound] = colorbar
             precision = 2 if bound in {"max_distance", "min_distance"} else 1
             colorbar.ax.set_yticklabels([f"{value:.{precision}f}" for value in ticks])
             colorbar.ax.axhline(panel["reference_value"], color="black", linewidth=1.0)
             ax.set_xlim(*SURVIVAL_X_RANGE)
             ax.set_ylim(0, 1.04)
+            ax.set_yticks(np.linspace(0, 1, 6))
             ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=5))
             ax.spines[["top", "right"]].set_visible(False)
             if index >= 2:
                 ax.set_xlabel(r"Component-count threshold $\xi$")
-            if index % 2 == 0:
-                ax.set_ylabel(r"Fraction with $\geq \xi$ components")
         figure.legend(handles=[Line2D([], [], color="#111111", linestyle="-", linewidth=1.6,
-                                      label="Hilbert-count survival function for ROI")],
-                      loc="lower center", bbox_to_anchor=(0.5, 0.025), frameon=False)
+                                      label="Hilbert-count survival curve for ROI")],
+                      loc="lower center", bbox_to_anchor=(0.5, 0.005), frameon=False)
+        # Tick widths differ; align c_max to the existing r_max label position.
+        figure.canvas.draw()
+        radius_label = colorbars["max_distance"].ax.yaxis.label
+        label_x = figure.transFigure.inverted().transform(
+            radius_label.get_transform().transform(radius_label.get_position())
+        )[0]
+        curvature_axis = colorbars["max_curvature"].ax
+        label_y = curvature_axis.get_position().y0 + curvature_axis.get_position().height / 2
+        curvature_axis.yaxis.set_label_coords(label_x, label_y, transform=figure.transFigure)
         output_dir = Path(publication_save_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         paths = {suffix: output_dir / f"{file_num}_hilbert_count_bound_sensitivity.{suffix}"
@@ -269,7 +284,7 @@ def generate_hilbert_count_bound_sensitivity(
         "alternative_curve_style": {"linewidth": 0.7, "alpha": 0.72},
         "reference_curve_style": {"color": "#111111", "linewidth": 1.6, "linestyle": "-",
                                   "white_halo_linewidth": 2.6},
-        "figure_size_inches": figure_size, "output_dpi": dpi,
+        "figure_title": FIGURE_TITLE, "figure_size_inches": figure_size, "output_dpi": dpi,
         "numpy_version": np.__version__, "matplotlib_version": matplotlib.__version__,
         "multipers_version": mp.__version__,
     }
