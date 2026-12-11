@@ -95,6 +95,7 @@ def plot_localization_count_bar(
     outside_label_side: Literal["above", "below"] = "above",
     outside_label_y: float | None = None,
     leader_shrink_points: float = 2.0,
+    leader_linewidth: float = 0.45,
 ) -> None:
     """Stack component matches, unmatched components, and missed annotations.
 
@@ -141,7 +142,7 @@ def plot_localization_count_bar(
         label_x = min(center, label_right)
         ax.annotate(str(count), xy=(center, anchor_y), xytext=(label_x, label_y),
                     ha="center", va="center", fontsize=fontsize,
-                    arrowprops={"arrowstyle": "-", "lw": 0.45, "color": "0.35",
+                    arrowprops={"arrowstyle": "-", "lw": leader_linewidth, "color": "0.35",
                                 "shrinkA": leader_shrink_points,
                                 "shrinkB": leader_shrink_points})
         label_right = label_x - 0.07
