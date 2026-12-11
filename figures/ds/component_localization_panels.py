@@ -8,6 +8,7 @@ import matplotlib.colors as mcolors
 import numpy as np
 import pandas as pd
 import trimesh
+from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
@@ -31,6 +32,8 @@ ANNOTATION_MARKER_COLOR = HUMAN_ANNOTATION_COLOR
 PERSPECTIVE_FOCAL_LENGTH = 1.25
 SURFACE_LIGHT_DIRECTION = (-0.35, -0.55, 0.75)
 AnnotationDisplay = Literal["all", "missed", "none"]
+# Camera angles in degrees: (elevation, azimuth) or (elevation, azimuth, roll).
+MeshView = tuple[float, float] | tuple[float, float, float]
 
 
 def set_panel_heading(ax: Axes, *, title: str, subtitle: str) -> None:
@@ -88,12 +91,22 @@ def plot_localization_count_bar(
     fontsize: float = 5.2,
     horizontal_padding: float = 0.02,
     bar_height: float = 0.30,
+    bar_center: float = 0.52,
+    outside_label_side: Literal["above", "below"] = "above",
+    outside_label_y: float | None = None,
+    leader_shrink_points: float = 2.0,
 ) -> None:
     """Stack component matches, unmatched components, and missed annotations.
 
     Widths use the sum of all three counts, not an annotation-recovery rate.
-    Small positive counts are labeled above the bar; zero counts are unlabeled.
+    Small positive counts are labeled outside the bar, on
+    ``outside_label_side``; zero counts are unlabeled. Vertical positions are
+    axes fractions; ``outside_label_y`` overrides the default label height
+    (0.92 above, 0.08 below) and may lie outside the axes.
+    ``leader_shrink_points`` trims each end of the leader line.
     """
+    if outside_label_side not in ("above", "below"):
+        raise ValueError("outside_label_side must be 'above' or 'below'.")
     counts = np.asarray((matched, unmatched, missed), dtype=float)
     if np.any(counts < 0) or not np.all(np.isfinite(counts)):
         raise ValueError("Localization counts must be finite and nonnegative.")
@@ -106,36 +119,61 @@ def plot_localization_count_bar(
     left = 0.0
     outside_positions = []
     for count, width, color in zip(counts, widths, colors, strict=True):
-        ax.barh(0.52, width, left=left, height=bar_height, color=color, linewidth=0)
+        ax.barh(
+            bar_center, width, left=left, height=bar_height, color=color, linewidth=0
+        )
         center = left + width / 2
         if width >= 0.05:
-            ax.text(center, 0.52, str(int(count)), ha="center", va="center",
+            ax.text(center, bar_center, str(int(count)), ha="center", va="center",
                     fontsize=fontsize, color="black")
         elif count > 0:
             outside_positions.append((center, int(count)))
         left += width
     # Separate adjacent tiny categories while retaining their true anchors.
+    if outside_label_side == "above":
+        anchor_y, label_y = bar_center + bar_height / 2 + 0.01, 0.92
+    else:
+        anchor_y, label_y = bar_center - bar_height / 2 - 0.01, 0.08
+    if outside_label_y is not None:
+        label_y = outside_label_y
     label_right = 1.0
     for center, count in reversed(outside_positions):
         label_x = min(center, label_right)
-        ax.annotate(str(count), xy=(center, 0.68), xytext=(label_x, 0.92),
+        ax.annotate(str(count), xy=(center, anchor_y), xytext=(label_x, label_y),
                     ha="center", va="center", fontsize=fontsize,
-                    arrowprops={"arrowstyle": "-", "lw": 0.45, "color": "0.35"})
+                    arrowprops={"arrowstyle": "-", "lw": 0.45, "color": "0.35",
+                                "shrinkA": leader_shrink_points,
+                                "shrinkB": leader_shrink_points})
         label_right = label_x - 0.07
     if show_labels:
         ax.legend(
-            handles=[
-                Patch(facecolor=MATCHED_COMPONENT_COLOR, label="Matched"),
-                Patch(facecolor=EXTRA_COMPONENT_COLOR, label="Extra"),
-                Line2D([], [], marker="*", linestyle="none", markersize=5.5,
-                       markerfacecolor=MISSED_ANNOTATION_COLOR,
-                       markeredgecolor="#202020", markeredgewidth=0.45,
-                       label="Missed"),
-            ],
-            loc="lower center", bbox_to_anchor=(0.5, -0.08), ncol=3,
-            frameon=False, fontsize=4.7, handlelength=0.85,
-            handletextpad=0.3, columnspacing=0.8, borderaxespad=0,
+            handles=localization_count_legend_handles(),
+            loc="lower center", bbox_to_anchor=(0.5, -0.08),
+            **LOCALIZATION_COUNT_LEGEND_STYLE,
         )
+
+
+LOCALIZATION_COUNT_LEGEND_STYLE = {
+    "ncol": 3,
+    "frameon": False,
+    "fontsize": 4.7,
+    "handlelength": 0.85,
+    "handletextpad": 0.3,
+    "columnspacing": 0.8,
+    "borderaxespad": 0,
+}
+
+
+def localization_count_legend_handles() -> list[Artist]:
+    """Legend handles for the matched, extra, and missed count categories."""
+    return [
+        Patch(facecolor=MATCHED_COMPONENT_COLOR, label="Matched"),
+        Patch(facecolor=EXTRA_COMPONENT_COLOR, label="Extra"),
+        Line2D([], [], marker="*", linestyle="none", markersize=5.5,
+               markerfacecolor=MISSED_ANNOTATION_COLOR,
+               markeredgecolor="#202020", markeredgewidth=0.45,
+               label="Missed"),
+    ]
 
 
 def add_annotation_legend(ax: Axes) -> None:
@@ -245,11 +283,11 @@ def add_component_legend(
 def _style_mesh_axis(
     ax: Axes,
     vertices: np.ndarray,
-    view: tuple[float, float],
+    view: MeshView,
     box_zoom: float,
 ) -> None:
     set_3d_axes_equal(ax, vertices)
-    ax.view_init(elev=float(view[0]), azim=float(view[1]))
+    ax.view_init(*(float(angle) for angle in view))
     ax.set_proj_type("persp", focal_length=PERSPECTIVE_FOCAL_LENGTH)
     try:
         ax.set_box_aspect((1, 1, 1), zoom=box_zoom)
@@ -419,7 +457,7 @@ def plot_annotation_mesh(
     *,
     mesh: trimesh.Trimesh,
     annotations: pd.DataFrame,
-    view: tuple[float, float],
+    view: MeshView,
     box_zoom: float = 1.18,
 ) -> None:
     """Plot the dendrite mesh with included PSD annotation locations."""
@@ -503,7 +541,7 @@ def plot_component_slice(
     bifiltration: SimplicialBifiltration,
     localized_slice: LocalizedSlice,
     annotations: pd.DataFrame,
-    view: tuple[float, float],
+    view: MeshView,
     box_zoom: float = 1.18,
     annotation_display: AnnotationDisplay = "all",
     annotation_color: str = ANNOTATION_MARKER_COLOR,

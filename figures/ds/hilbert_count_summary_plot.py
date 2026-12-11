@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import multipers as mp
 import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.ticker import MaxNLocator
@@ -28,8 +30,11 @@ from constants.ds.paths import (
 )
 from constants.specifications import PresetFiltrationSpecifications
 from figures.ds.component_localization_panels import (
+    MeshView,
     ANNOTATED_COMPONENT_COLOR,
     NO_MARKER_COMPONENT_COLOR,
+    LOCALIZATION_COUNT_LEGEND_STYLE,
+    localization_count_legend_handles,
     plot_localization_count_bar,
     plot_component_slice,
 )
@@ -38,7 +43,13 @@ from figures.ds.style import (
     HILBERT_SURVIVAL_LINE_COLOR, HILBERT_SURVIVAL_MARKER_COLOR,
 )
 from figures.ds.survival_panels import plot_human_annotation_region
-from plot.plot_meshes import fit_3d_axis_to_vertices, replace_3d_panels_with_rasters
+from plot.plot_meshes import (
+    center_projected_vertices,
+    fit_3d_axis_to_vertices,
+    projected_inches_per_unit,
+    rectangular_3d_panel,
+    render_figure_rgb,
+)
 from preprocess.bio_data import TDS
 from scripts.ds.component_localization import (
     DendriteAnnotations,
@@ -70,6 +81,26 @@ DEFAULT_HILBERT_RESOLUTION = (
 DEFAULT_CURVATURE_PERCENTILES_DIR = DS_CURVATURE_PERCENTILES_DIR
 HILBERT_DISTRIBUTION_COLOR = "#6f879d"
 HILBERT_DISTRIBUTION_EDGE_COLOR = "#173a5e"
+# Vertical layout in inches, so the figure height can change without moving
+# the titles, legend, labels, or count bars relative to each other.
+COLUMN_TITLE_MARGIN_INCHES = 0.16  # figure top to the column-title baseline
+TOP_GRID_MARGIN_INCHES = 0.15  # figure top to the first row
+PANEL_LABEL_DROP_INCHES = 0.05  # row top to the top of the panel letter
+BOTTOM_GRID_MARGIN_INCHES = 0.3675
+ROW_GAP_INCHES = 0.06
+SURVIVAL_TOP_INSET_INCHES = 0.10  # keeps adjacent survival tick labels apart
+COUNT_BAR_STRIP_INCHES = 0.17
+COUNT_BAR_HEIGHT_INCHES = 0.085
+COUNT_BAR_TOP_GAP_INCHES = 0.012  # mesh image bottom to count-bar top
+COUNT_BAR_HORIZONTAL_PADDING = 0.02
+COUNT_BAR_OUTSIDE_LABEL_OFFSET_INCHES = 0.10  # bar top to small-count labels
+COUNT_LEGEND_GAP_INCHES = 0.015  # last count bar bottom to the legend top
+MESH_IMAGE_PAD_INCHES = 0.01
+MESH_INK_THRESHOLD = 250  # an RGB pixel with any channel below this is mesh
+SCALE_BAR_FONTSIZE = 5.2
+SCALE_BAR_BOTTOM_INCHES = 0.02  # mesh-panel bottom to the scale bar
+SCALE_BAR_LABEL_GAP_INCHES = 0.012
+SCALE_BAR_CLEARANCE_INCHES = 0.015  # minimum mesh distance above the label
 
 
 @dataclass(frozen=True)
@@ -94,13 +125,136 @@ def _validated_file_nums(file_nums: Sequence[str]) -> tuple[str, str, str]:
 
 def _resolved_view(
     file_num: str,
-    view: tuple[float, float],
-    views: Mapping[str, tuple[float, float]] | None,
-) -> tuple[float, float]:
+    view: MeshView,
+    views: Mapping[str, MeshView] | None,
+) -> MeshView:
     selected_view = view if views is None else views.get(file_num, view)
-    if len(selected_view) != 2:
-        raise ValueError("Each view must contain (elevation, azimuth).")
-    return float(selected_view[0]), float(selected_view[1])
+    if len(selected_view) not in (2, 3):
+        raise ValueError(
+            "Each view must contain (elevation, azimuth) or "
+            "(elevation, azimuth, roll)."
+        )
+    return tuple(float(angle) for angle in selected_view)
+
+
+def _mesh_ink(image: np.ndarray) -> np.ndarray:
+    """Boolean mask of non-white pixels in an RGB render."""
+    return np.min(image, axis=2) < MESH_INK_THRESHOLD
+
+
+def _crop_blank_rows(image: np.ndarray, *, pad_px: int) -> np.ndarray:
+    """Remove white rows above and below the rendered mesh, keeping all columns."""
+    ink_rows = np.flatnonzero(np.any(_mesh_ink(image), axis=1))
+    if len(ink_rows) == 0:
+        return image
+    top = max(0, int(ink_rows[0]) - pad_px)
+    bottom = min(image.shape[0], int(ink_rows[-1]) + 1 + pad_px)
+    return image[top:bottom]
+
+
+def _scale_bar_geometry(
+    *,
+    panel_width_inches: float,
+    bar_inches: float,
+    label: str,
+    fontsize: float,
+) -> dict[str, float]:
+    """Scale-bar placement in inches from the mesh panel's lower-left corner.
+
+    The bar is left-aligned with the count bar below, with its label centred
+    above it. ``box_*`` is the region the mesh must not cover.
+    """
+    bar_left = panel_width_inches * COUNT_BAR_HORIZONTAL_PADDING / (
+        1.0 + 2 * COUNT_BAR_HORIZONTAL_PADDING
+    )
+    bar_right = bar_left + bar_inches
+    bar_center = (bar_left + bar_right) / 2
+    label_width = 0.6 * len(label) * fontsize / 72  # conservative estimate
+    label_bottom = SCALE_BAR_BOTTOM_INCHES + SCALE_BAR_LABEL_GAP_INCHES
+    return {
+        "bar_left": bar_left,
+        "bar_right": bar_right,
+        "bar_y": SCALE_BAR_BOTTOM_INCHES,
+        "label_x": bar_center,
+        "label_bottom": label_bottom,
+        "box_left": max(0.0, min(bar_left, bar_center - label_width / 2)),
+        "box_right": max(bar_right, bar_center + label_width / 2),
+        "box_top": label_bottom + fontsize / 72 + SCALE_BAR_CLEARANCE_INCHES,
+    }
+
+
+def _place_mesh_above_scale_bar(
+    panel_image: np.ndarray,
+    *,
+    scale_bar: dict[str, float] | None,
+    dpi: int,
+) -> tuple[np.ndarray, float, int]:
+    """Move the mesh as low as possible without covering the scale bar.
+
+    ``panel_image`` is the full off-screen render of the mesh panel. Returns the
+    recomposed panel, the unused height above the mesh in inches, and the
+    number of mesh pixels left inside the scale-bar box (0 when it is clear).
+    """
+    panel_height_px, panel_width_px = panel_image.shape[:2]
+    mesh_image = _crop_blank_rows(
+        panel_image, pad_px=int(round(MESH_IMAGE_PAD_INCHES * dpi))
+    )
+    mesh_height_px = mesh_image.shape[0]
+    maximum_lift_px = panel_height_px - mesh_height_px
+    lift_px = 0
+    if scale_bar is not None:
+        box_columns = slice(
+            max(0, int(np.floor(scale_bar["box_left"] * dpi))),
+            min(panel_width_px, int(np.ceil(scale_bar["box_right"] * dpi))),
+        )
+        box_height_px = int(np.ceil(scale_bar["box_top"] * dpi))
+        ink_rows = np.flatnonzero(np.any(_mesh_ink(mesh_image)[:, box_columns], axis=1))
+        if len(ink_rows):
+            lowest_ink_height_px = mesh_height_px - 1 - int(ink_rows[-1])
+            lift_px = max(0, box_height_px - lowest_ink_height_px)
+    lift_px = min(lift_px, maximum_lift_px)
+
+    composed = np.full_like(panel_image, 255)
+    top = panel_height_px - lift_px - mesh_height_px
+    composed[top:top + mesh_height_px] = mesh_image
+    overlap_px = 0
+    if scale_bar is not None:
+        box_rows = slice(panel_height_px - box_height_px, panel_height_px)
+        overlap_px = int(_mesh_ink(composed[box_rows, box_columns]).sum())
+    return composed, top / dpi, overlap_px
+
+
+def _add_scale_bar(
+    ax: Axes,
+    geometry: dict[str, float],
+    *,
+    label: str,
+    fontsize: float,
+) -> None:
+    """Draw a scale bar from ``_scale_bar_geometry`` in a mesh panel."""
+    figure = ax.get_figure()
+    position = ax.get_position()
+    width = position.width * figure.get_figwidth()
+    height = position.height * figure.get_figheight()
+    ax.plot(
+        (geometry["bar_left"] / width, geometry["bar_right"] / width),
+        (geometry["bar_y"] / height, geometry["bar_y"] / height),
+        transform=ax.transAxes,
+        color="0.15",
+        linewidth=1.0,
+        solid_capstyle="butt",
+        clip_on=False,
+    )
+    ax.text(
+        geometry["label_x"] / width,
+        geometry["label_bottom"] / height,
+        label,
+        transform=ax.transAxes,
+        ha="center",
+        va="bottom",
+        fontsize=fontsize,
+        color="0.15",
+    )
 
 
 def _style_survival_axis(
@@ -268,21 +422,28 @@ def generate_multi_dendrite_publication_plot(
         "probability_distribution",
     ] = "survival_function",
     hilbert_spine_estimate_percentage: float | None = None,
-    view: tuple[float, float] = (18.0, -72.0),
-    views: Mapping[str, tuple[float, float]] | None = None,
+    view: MeshView = (18.0, -72.0),
+    views: Mapping[str, MeshView] | None = None,
     rasterize_localization_panels: bool = True,
     mesh_base_zoom: float = 1.2,
     auto_fit_mesh_panels: bool = True,
     mesh_fit_target_fraction: float = 0.95,
     mesh_fit_maximum_zoom: float = 1.65,
     figure_size: tuple[float, float] = (3.375, 4.9),
+    scale_bar_length: float | None = None,
+    mesh_length_unit: str = "µm",
     publication_save_dir: str | Path | None = None,
     dpi: int = 600,
     save: bool = True,
     show: bool = False,
     close: bool = True,
 ) -> dict[str, object]:
-    """Plot localized components with Hilbert-count survival or mass functions."""
+    """Plot localized components with Hilbert-count survival or mass functions.
+
+    ``scale_bar_length`` is in mesh-coordinate units, labelled with
+    ``mesh_length_unit``; ``None`` omits the scale bars. Each bar is exact at
+    the depth of its mesh's bounding-box centre under the perspective view.
+    """
     selected_file_nums = _validated_file_nums(file_nums)
     curvature_percentiles_dir = Path(curvature_percentiles_dir)
     distance_range = (min_distance, max_distance)
@@ -314,6 +475,10 @@ def generate_multi_dendrite_publication_plot(
         raise ValueError(
             "hilbert_spine_estimate_percentage must be in (0, 1] or None."
         )
+    if scale_bar_length is not None:
+        scale_bar_length = float(scale_bar_length)
+        if not np.isfinite(scale_bar_length) or scale_bar_length <= 0:
+            raise ValueError("scale_bar_length must be positive and finite.")
     mesh_base_zoom = float(mesh_base_zoom)
     mesh_fit_target_fraction = float(mesh_fit_target_fraction)
     mesh_fit_maximum_zoom = float(mesh_fit_maximum_zoom)
@@ -387,21 +552,38 @@ def generate_multi_dendrite_publication_plot(
         "mathtext.fontset": "dejavusans",
         "savefig.facecolor": "white",
     }
+    row_count = len(selected_file_nums)
+    row_height_inches = (
+        figure_size[1]
+        - TOP_GRID_MARGIN_INCHES
+        - BOTTOM_GRID_MARGIN_INCHES
+        - (row_count - 1) * ROW_GAP_INCHES
+    ) / row_count
+    mesh_panel_height_inches = row_height_inches - COUNT_BAR_STRIP_INCHES
+    if mesh_panel_height_inches <= 0:
+        raise ValueError("figure_size is too short for the mesh panels.")
+    bar_center = (
+        COUNT_BAR_STRIP_INCHES
+        - COUNT_BAR_TOP_GAP_INCHES
+        - COUNT_BAR_HEIGHT_INCHES / 2
+    ) / COUNT_BAR_STRIP_INCHES
+
     with plt.rc_context(style):
         figure = plt.figure(figsize=figure_size, constrained_layout=False)
         grid = figure.add_gridspec(
-            3,
+            row_count,
             2,
             width_ratios=(0.443, 0.557),
             left=0.015,
             right=0.985,
-            bottom=0.075,
-            top=0.95,
-            hspace=0.10,
+            bottom=BOTTOM_GRID_MARGIN_INCHES / figure_size[1],
+            top=1.0 - TOP_GRID_MARGIN_INCHES / figure_size[1],
+            hspace=ROW_GAP_INCHES / row_height_inches,
             wspace=0.36,
         )
 
         mesh_axes = []
+        panel_axes = []
         count_axes = []
         results = []
         count_reference_axis = None
@@ -412,18 +594,43 @@ def generate_multi_dendrite_publication_plot(
             localization_grid = grid[row, 0].subgridspec(
                 2,
                 1,
-                height_ratios=(0.82, 0.18),
+                height_ratios=(mesh_panel_height_inches, COUNT_BAR_STRIP_INCHES),
                 hspace=0,
             )
-            mesh_ax = figure.add_subplot(localization_grid[0], projection="3d")
+            if rasterize_localization_panels:
+                # Render off-screen so the 3D panel can fill the rectangle.
+                panel_ax = figure.add_subplot(localization_grid[0])
+                panel_ax.set_axis_off()
+                panel_position = panel_ax.get_position()
+                _, mesh_ax = rectangular_3d_panel(
+                    panel_position.width * figure.get_figwidth(),
+                    panel_position.height * figure.get_figheight(),
+                )
+            else:
+                mesh_ax = figure.add_subplot(
+                    localization_grid[0], projection="3d"
+                )
+                panel_ax = mesh_ax
+            panel_axes.append(panel_ax)
             summary_ax = figure.add_subplot(localization_grid[1])
             summary_ax.set_axis_off()
+            # Inset from the row top so adjacent survival panels' tick labels
+            # do not collide across the narrow row gap.
+            count_cell = grid[row, 1].subgridspec(
+                2,
+                1,
+                height_ratios=(
+                    SURVIVAL_TOP_INSET_INCHES,
+                    row_height_inches - SURVIVAL_TOP_INSET_INCHES,
+                ),
+                hspace=0,
+            )[1]
             if count_reference_axis is None:
-                count_ax = figure.add_subplot(grid[row, 1])
+                count_ax = figure.add_subplot(count_cell)
                 count_reference_axis = count_ax
             else:
                 count_ax = figure.add_subplot(
-                    grid[row, 1],
+                    count_cell,
                     sharex=count_reference_axis,
                     sharey=count_reference_axis,
                 )
@@ -456,7 +663,18 @@ def generate_multi_dendrite_publication_plot(
                 matched=localized_slice.matched_component_count,
                 unmatched=localized_slice.unmarked_component_count,
                 missed=annotation_count - localized_slice.localized_psd_count,
-                show_labels=row == len(selected_file_nums) - 1,
+                show_labels=False,
+                horizontal_padding=COUNT_BAR_HORIZONTAL_PADDING,
+                bar_height=COUNT_BAR_HEIGHT_INCHES / COUNT_BAR_STRIP_INCHES,
+                bar_center=bar_center,
+                outside_label_side="above",
+                outside_label_y=bar_center
+                + (
+                    COUNT_BAR_HEIGHT_INCHES / 2
+                    + COUNT_BAR_OUTSIDE_LABEL_OFFSET_INCHES
+                )
+                / COUNT_BAR_STRIP_INCHES,
+                leader_shrink_points=0.5,
             )
 
             if count_representation == "survival_function":
@@ -567,17 +785,75 @@ def generate_multi_dendrite_publication_plot(
                     initial_zoom=mesh_base_zoom,
                     target_fraction=mesh_fit_target_fraction,
                     maximum_zoom=mesh_fit_maximum_zoom,
+                    fit_region=(
+                        "figure" if rasterize_localization_panels else "axes"
+                    ),
                 )
             figure.canvas.draw()
 
-        if rasterize_localization_panels:
-            mesh_axes = replace_3d_panels_with_rasters(
-                figure,
-                mesh_axes,
-                dpi=dpi,
+        for mesh_ax, loaded_sample, result in zip(
+            mesh_axes,
+            loaded,
+            results,
+            strict=True,
+        ):
+            mesh_vertices = np.asarray(loaded_sample.tds.mesh.vertices, dtype=float)
+            if rasterize_localization_panels:
+                center_projected_vertices(mesh_ax, mesh_vertices)
+            mesh_ax.get_figure().canvas.draw()
+            result["mesh_inches_per_unit"] = projected_inches_per_unit(
+                mesh_ax,
+                np.asarray(loaded_sample.tds.mesh.vertices, dtype=float),
             )
 
-        title_y = 0.965
+        scale_bar_label = (
+            None
+            if scale_bar_length is None
+            else f"{scale_bar_length:g} {mesh_length_unit}"
+        )
+        panel_width_inches = panel_axes[0].get_position().width * figure_size[0]
+        scale_bars = [
+            None
+            if scale_bar_length is None
+            else _scale_bar_geometry(
+                panel_width_inches=panel_width_inches,
+                bar_inches=scale_bar_length * result["mesh_inches_per_unit"],
+                label=scale_bar_label,
+                fontsize=SCALE_BAR_FONTSIZE,
+            )
+            for result in results
+        ]
+        if rasterize_localization_panels:
+            for panel_ax, mesh_ax, scale_bar, result in zip(
+                panel_axes, mesh_axes, scale_bars, results, strict=True
+            ):
+                panel_image, unused_height, overlap_px = _place_mesh_above_scale_bar(
+                    render_figure_rgb(mesh_ax.get_figure(), dpi=dpi),
+                    scale_bar=scale_bar,
+                    dpi=dpi,
+                )
+                result["mesh_unused_height_inches"] = unused_height
+                result["scale_bar_mesh_overlap_pixels"] = overlap_px
+                if overlap_px:
+                    warnings.warn(
+                        f"{result['file_num']}: the mesh covers {overlap_px} "
+                        "pixels of the scale-bar region.",
+                        stacklevel=2,
+                    )
+                panel_ax.imshow(panel_image, interpolation="nearest", aspect="auto")
+                panel_ax.set_axis_off()
+            mesh_axes = panel_axes
+
+        for panel_ax, scale_bar in zip(mesh_axes, scale_bars, strict=True):
+            if scale_bar is not None:
+                _add_scale_bar(
+                    panel_ax,
+                    scale_bar,
+                    label=scale_bar_label,
+                    fontsize=SCALE_BAR_FONTSIZE,
+                )
+
+        title_y = 1.0 - COLUMN_TITLE_MARGIN_INCHES / figure.get_figheight()
         mesh_position = mesh_axes[0].get_position()
         count_position = count_axes[0].get_position()
         figure.text(
@@ -632,16 +908,34 @@ def generate_multi_dendrite_publication_plot(
             fontsize=filtration_annotation_fontsize,
             color="0.12",
         )
-        for row, count_ax in enumerate(count_axes):
+        for row, panel_ax in enumerate(mesh_axes):
             figure.text(
                 0.018,
-                count_ax.get_position().y1,
+                panel_ax.get_position().y1
+                - PANEL_LABEL_DROP_INCHES / figure.get_figheight(),
                 f"({chr(ord('a') + row)})",
                 ha="left",
                 va="top",
                 fontsize=8.0,
                 fontweight="bold",
             )
+        # Shared category legend just below the last count bar.
+        last_bar_bottom_inches = (
+            summary_ax.get_position().y0 * figure.get_figheight()
+            + bar_center * COUNT_BAR_STRIP_INCHES
+            - COUNT_BAR_HEIGHT_INCHES / 2
+        )
+        figure.legend(
+            handles=localization_count_legend_handles(),
+            loc="upper center",
+            bbox_to_anchor=(
+                (mesh_position.x0 + mesh_position.x1) / 2,
+                (last_bar_bottom_inches - COUNT_LEGEND_GAP_INCHES)
+                / figure.get_figheight(),
+            ),
+            bbox_transform=figure.transFigure,
+            **LOCALIZATION_COUNT_LEGEND_STYLE,
+        )
 
         hilbert_legend_handle = (
             Line2D(
@@ -653,7 +947,7 @@ def generate_multi_dendrite_publication_plot(
                 markersize=2.0,
                 markerfacecolor=HILBERT_SURVIVAL_MARKER_COLOR,
                 markeredgewidth=0,
-                label="Hilbert-count survival curve",
+                label="Hilbert-count\nsurvival curve",
             )
             if count_representation == "survival_function"
             else Patch(
@@ -671,7 +965,7 @@ def generate_multi_dendrite_publication_plot(
                 color=HUMAN_ANNOTATION_COLOR,
                 linestyle="--",
                 linewidth=0.8,
-                label="Human annotations",
+                label="Human\nannotations",
             ),
         ]
         if hilbert_spine_estimate_percentage is not None:
@@ -773,7 +1067,7 @@ def generate_multi_dendrite_publication_plot(
                     "included_psd_markers_missed",
                 ],
                 "normalization": "sum of the three category counts",
-                "labels": "absolute counts; shared category legend below bottom bar",
+                "labels": "absolute counts; shared category legend below the last count bar",
                 "interpretation": "count composition at displayed slice, not annotation recovery rate",
             },
         },
@@ -786,9 +1080,26 @@ def generate_multi_dendrite_publication_plot(
             for result in results
         },
         "hilbert_spine_estimate_percentage": hilbert_spine_estimate_percentage,
+        "view_angles": "(elevation, azimuth[, roll]) in degrees",
         "default_view": list(view),
         "sample_views": {
             result["file_num"]: list(result["view"]) for result in results
+        },
+        "mesh_scale_bars": {
+            "length_mesh_units": scale_bar_length,
+            "label_unit": mesh_length_unit if scale_bar_length is not None else None,
+            "reference_depth": "mesh vertex bounding-box centre (perspective projection)",
+            "displayed_inches_per_mesh_unit": {
+                result["file_num"]: result["mesh_inches_per_unit"]
+                for result in results
+            },
+            "position": (
+                "mesh-panel bottom left, left-aligned with the count bar"
+            ),
+            "mesh_overlap_pixels": {
+                result["file_num"]: result.get("scale_bar_mesh_overlap_pixels")
+                for result in results
+            },
         },
         "minimal_presentations": {
             "root": str(minimal_presentation_root),
@@ -814,6 +1125,22 @@ def generate_multi_dendrite_publication_plot(
             },
         },
         "figure_size_inches": list(figure_size),
+        "row_layout_inches": {
+            "row_height": row_height_inches,
+            "row_gap": ROW_GAP_INCHES,
+            "mesh_panel": mesh_panel_height_inches,
+            "survival_top_inset": SURVIVAL_TOP_INSET_INCHES,
+            "count_bar_strip": COUNT_BAR_STRIP_INCHES,
+            "count_bar_height": COUNT_BAR_HEIGHT_INCHES,
+            "mesh_image": (
+                "projected mesh centred, then moved as low as possible "
+                "without covering the scale bar"
+            ),
+            "mesh_unused_height_above": {
+                result["file_num"]: result.get("mesh_unused_height_inches")
+                for result in results
+            },
+        },
         "rasterize_localization_panels": rasterize_localization_panels,
         "output_dpi": dpi,
         "matplotlib_version": matplotlib.__version__,
@@ -875,6 +1202,17 @@ def generate_paper_figure(
         count_representation="survival_function",
         hilbert_spine_estimate_percentage=None,
         view=(18.0, -66.0),
+        # Image-plane roll only: it lays each dendrite roughly horizontal
+        # without changing which surfaces or annotations are occluded.
+        views={
+            "d014": (18.0, -66.0, 64.0),
+            # Rotated 180 degrees from -70 so the scale-bar corner is free.
+            "d009": (18.0, -66.0, 110.0),
+            "d000": (18.0, -66.0, -82.0),
+        },
+        figure_size=(3.375, 3.455),
+        scale_bar_length=1.0,
+        mesh_length_unit="µm",
     )
 
 
