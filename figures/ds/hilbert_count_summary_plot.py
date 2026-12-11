@@ -93,7 +93,7 @@ COUNT_BAR_STRIP_INCHES = 0.17
 COUNT_BAR_HEIGHT_INCHES = 0.085
 COUNT_BAR_TOP_GAP_INCHES = 0.012  # mesh image bottom to count-bar top
 COUNT_BAR_HORIZONTAL_PADDING = 0.02
-COUNT_BAR_OUTSIDE_LABEL_OFFSET_INCHES = 0.075  # bar top to small-count labels
+COUNT_BAR_OUTSIDE_LABEL_OFFSET_INCHES = 0.035  # bar top to small-count leader end
 COUNT_LEGEND_GAP_INCHES = 0.015  # last count bar bottom to the legend top
 MESH_IMAGE_PAD_INCHES = 0.01
 MESH_INK_THRESHOLD = 250  # an RGB pixel with any channel below this is mesh
@@ -676,6 +676,7 @@ def generate_multi_dendrite_publication_plot(
                 / COUNT_BAR_STRIP_INCHES,
                 leader_shrink_points=0.0,
                 leader_linewidth=0.8,
+                attach_label_to_leader=True,
             )
 
             if count_representation == "survival_function":

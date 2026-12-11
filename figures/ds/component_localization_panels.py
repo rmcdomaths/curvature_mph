@@ -96,6 +96,7 @@ def plot_localization_count_bar(
     outside_label_y: float | None = None,
     leader_shrink_points: float = 2.0,
     leader_linewidth: float = 0.45,
+    attach_label_to_leader: bool = False,
 ) -> None:
     """Stack component matches, unmatched components, and missed annotations.
 
@@ -104,7 +105,9 @@ def plot_localization_count_bar(
     ``outside_label_side``; zero counts are unlabeled. Vertical positions are
     axes fractions; ``outside_label_y`` overrides the default label height
     (0.92 above, 0.08 below) and may lie outside the axes.
-    ``leader_shrink_points`` trims each end of the leader line.
+    ``leader_shrink_points`` trims each end of the leader line. With
+    ``attach_label_to_leader`` the leader ends at ``outside_label_y`` and the
+    label baseline sits 1 pt beyond it, avoiding the text-box gap (above only).
     """
     if outside_label_side not in ("above", "below"):
         raise ValueError("outside_label_side must be 'above' or 'below'.")
@@ -140,6 +143,15 @@ def plot_localization_count_bar(
     label_right = 1.0
     for center, count in reversed(outside_positions):
         label_x = min(center, label_right)
+        if attach_label_to_leader and outside_label_side == "above":
+            ax.plot((center, label_x), (anchor_y, label_y), color="0.35",
+                    linewidth=leader_linewidth, solid_capstyle="butt",
+                    clip_on=False)
+            ax.annotate(str(count), xy=(label_x, label_y), xytext=(0, 1),
+                        textcoords="offset points", ha="center",
+                        va="baseline", fontsize=fontsize, annotation_clip=False)
+            label_right = label_x - 0.07
+            continue
         ax.annotate(str(count), xy=(center, anchor_y), xytext=(label_x, label_y),
                     ha="center", va="center", fontsize=fontsize,
                     arrowprops={"arrowstyle": "-", "lw": leader_linewidth, "color": "0.35",
