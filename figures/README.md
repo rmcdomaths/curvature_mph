@@ -4,6 +4,14 @@ Recipes comparing both application domains live directly under `figures/`.
 Dendritic-spine-specific figures and their reproduction entry point are documented
 in [ds/README.md](ds/README.md).
 
+## Supplied manuscript graphics
+
+The manuscript uses three supplied graphics. Relative to the manuscript
+sources, the motivation panel is `figures/motivation_draft_3.png` and the
+curvature grids are `figures/si/rbc/curvature_grid_rbc.png` and
+`figures/si/rbc/curvature_grid_ds.png`. Their editable sources or generation
+recipes still need to be identified.
+
 ## Main-text pipeline: data to insight
 
 The new recipe is `figures/mph_pipeline_overview.py`. It leaves the older
