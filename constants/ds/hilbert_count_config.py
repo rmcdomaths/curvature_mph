@@ -38,7 +38,6 @@ class DSHilbertCountConfiguration:
         return self.min_dist, self.max_dist
 
 
-# Provisional reference; replace these values after the sensitivity analysis.
 PAPER_HILBERT_COUNT_CONFIGURATION = DSHilbertCountConfiguration(
     distance_filtration="geodesic",
     mesh_type="original",
