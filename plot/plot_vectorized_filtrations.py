@@ -3,7 +3,6 @@ from __future__ import annotations
 import numpy as np
 
 from plot.plot_filtrations import (
-    _as_marimo_anywidget,
     _bifiltration_arrays,
     _curvature_to_bifiltration_coordinate,
     plot_mesh_bifiltration_interactive,
@@ -59,7 +58,6 @@ def plot_interactive_filtration_with_hilbert_matrix(
     triangle_flatshading: bool = False,
     show_axes: bool = False,
     background_color: str = "white",
-    as_marimo: bool = False,
     renderer: str | None = None,
 ):
     """Interactive geodesic bifiltration slice beside a Hilbert matrix."""
@@ -219,8 +217,6 @@ def plot_interactive_filtration_with_hilbert_matrix(
             guide_indices=guide_indices,
             title=title,
         )
-    if as_marimo:
-        return _as_marimo_anywidget(widget)
     return widget
 
 
@@ -253,7 +249,6 @@ def plot_interactive_filtration_with_landscape(
     triangle_flatshading: bool = False,
     show_axes: bool = False,
     background_color: str = "white",
-    as_marimo: bool = False,
     renderer: str | None = None,
 ):
     """Interactive geodesic bifiltration slice beside one landscape level."""
@@ -433,8 +428,6 @@ def plot_interactive_filtration_with_landscape(
             guide_indices=guide_indices,
             title=title,
         )
-    if as_marimo:
-        return _as_marimo_anywidget(widget)
     return widget
 
 

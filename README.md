@@ -20,7 +20,7 @@ python3.14 -m venv .venv
 `multipers` also installs GUDHI, joblib, tqdm, and scikit-learn. The RBC
 feature-plane figures use scikit-learn for the illustrated decision regions.
 Interactive viewers are optional. Install `plotly`, `ipywidgets`, and
-`anywidget` to use the widgets, and add `marimo` only for Marimo integration.
+`anywidget` to use the widgets.
 
 ## Reproducing the figures
 

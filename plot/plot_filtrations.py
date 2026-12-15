@@ -10,19 +10,6 @@ from tda.bifiltration_slices import (
 )
 
 
-def _as_marimo_anywidget(widget):
-    if hasattr(widget, "_esm"):
-        import marimo as mo
-
-        return mo.ui.anywidget(widget)
-    for child in getattr(widget, "children", ()):
-        try:
-            return _as_marimo_anywidget(child)
-        except TypeError:
-            pass
-    raise TypeError("No anywidget-compatible child was found.")
-
-
 def plot_mesh_bifiltration_slice(
     bifiltration: SimplicialBifiltration,
     mesh: trimesh.Trimesh,
@@ -501,7 +488,6 @@ def plot_mesh_bifiltration_interactive(
     show_axes: bool = True,
     background_color: str = "white",
     browser: bool = False,
-    as_marimo=False,
 ):
     """
     Interactive Jupyter viewer for bifiltration slices with Plotly + ipywidgets.
@@ -860,8 +846,6 @@ def plot_mesh_bifiltration_interactive(
             vert_idx=vert_idx,
             title=title,
         )
-    if as_marimo:
-        return _as_marimo_anywidget(widget)
     return widget
 
 
