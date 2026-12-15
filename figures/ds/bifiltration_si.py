@@ -187,7 +187,7 @@ def _hilbert_panel(fig, page: DendritePage) -> dict:
     ax.set(xlim=(r0, r1), ylim=(c1, c0), xticks=[0, .5, 1], yticks=[0, 80])
     fig.text((HILBERT_RECT[0] + HILBERT_RECT[2] / 2) / size[0], (GRID_RECT[1] - SLICE_XLABEL_OFFSET) / size[1],
              "Radius $r$", ha="center", va="top", fontsize=LABEL_FONTSIZE)
-    ax.set_ylabel("Curvature $c$", fontsize=LABEL_FONTSIZE, labelpad=1)
+    ax.set_ylabel("Curvature threshold $c$", fontsize=LABEL_FONTSIZE, labelpad=1)
     ax.tick_params(length=1.5, pad=1, labelsize=TICK_FONTSIZE)
     for spine in ax.spines.values():
         spine.set_linewidth(.5)
@@ -250,6 +250,7 @@ def render_page(page: DendritePage, output_dir: str | Path = DS_PUBLICATION_FIGU
             fig, page.filtration.filtration, rect=GRID_RECT, radii=SLICE_RADII, curvatures=page.curvatures,
             view=page.view, style=BIFILTRATION_STYLE, tick_fontsize=TICK_FONTSIZE,
             label_fontsize=LABEL_FONTSIZE, xlabel_offset=SLICE_XLABEL_OFFSET, ylabel_offset=.22, curvature_labels=labels,
+            curvature_axis_label="Curvature threshold $c$",
         )
         for row, row_axes in enumerate(axes):
             for col, ax in enumerate(row_axes):

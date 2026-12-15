@@ -285,6 +285,7 @@ def plot_slice_grid(
     tick_fontsize: float = 6.0, label_fontsize: float = 7.0,
     tick_offset: float = .035, xlabel_offset: float = .14, ylabel_offset: float = .22,
     tick_format: str = "{:g}", curvature_labels: list[str] | None = None,
+    curvature_axis_label: str = "Curvature $c$",
 ) -> tuple[list[dict], list[list[Axes]]]:
     """Grid of slices G_{r,c} laid out like a plot axis; ``rect`` is (left, bottom, width, height) inches.
 
@@ -331,6 +332,6 @@ def plot_slice_grid(
             shrinkA=0, shrinkB=0, capstyle="butt",
         ))
     text(left + width / 2, bottom - xlabel_offset, "Radius $r$", ha="center", va="top", fontsize=label_fontsize)
-    text(left - ylabel_offset, bottom + height / 2, "Curvature $c$",
+    text(left - ylabel_offset, bottom + height / 2, curvature_axis_label,
          rotation=90, ha="center", va="center", fontsize=label_fontsize)
     return records, axes
