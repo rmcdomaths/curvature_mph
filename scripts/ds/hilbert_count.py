@@ -87,6 +87,55 @@ def hilbert_count_survival_metrics(
     }
 
 
+def _checked_hilbert_counts(hilbert_matrix: np.ndarray) -> np.ndarray:
+    """Return a nonempty Hilbert matrix of nonnegative integer counts."""
+    matrix = np.asarray(hilbert_matrix)
+    if matrix.size == 0:
+        raise ValueError("hilbert matrix is empty")
+    if (
+        not np.all(np.isfinite(matrix))
+        or np.any(matrix < 0)
+        or not np.all(matrix == np.floor(matrix))
+    ):
+        raise ValueError("hilbert matrix must contain nonnegative integer counts")
+    return matrix
+
+
+def hilbert_count_survival_l1_distance(
+    first_hilbert_matrix: np.ndarray,
+    second_hilbert_matrix: np.ndarray,
+) -> float:
+    """Return sum_k |H_1(k) - H_2(k)| over integer thresholds k >= 1.
+
+    Each H is the fraction of entries of its own matrix with count >= k, so
+    the matrices may cover different parameter grids. For nonnegative integer
+    counts this equals the Wasserstein-1 distance between the two Hilbert-count
+    distributions, in units of counts.
+    """
+    first = _checked_hilbert_counts(first_hilbert_matrix)
+    second = _checked_hilbert_counts(second_hilbert_matrix)
+    thresholds = np.arange(1, int(max(first.max(), second.max())) + 1, dtype=int)
+    if thresholds.size == 0:
+        return 0.0
+    difference = count_survival_function(
+        first, thresholds,
+    ) - count_survival_function(second, thresholds)
+    return float(np.sum(np.abs(difference)))
+
+
+def hilbert_count_survival_l1_norm(hilbert_matrix: np.ndarray) -> float:
+    """Return sum_k H(k) over integer thresholds k >= 1.
+
+    For nonnegative integer counts this equals the mean Hilbert count over the
+    matrix entries.
+    """
+    matrix = _checked_hilbert_counts(hilbert_matrix)
+    thresholds = np.arange(1, int(matrix.max()) + 1, dtype=int)
+    if thresholds.size == 0:
+        return 0.0
+    return float(np.sum(count_survival_function(matrix, thresholds)))
+
+
 def estimate_spine_count_from_hilbert_matrix(
     hilbert_matrix: np.ndarray,
     percentage: float,

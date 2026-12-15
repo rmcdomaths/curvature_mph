@@ -120,6 +120,31 @@ class TCurvaturePercentiles(object):
 
         return float(self.computed.loc[percentile, curvature_type])
 
+    def percentile_at_curvature_value(
+        self,
+        curvature_type: str,
+        curvature_value: float,
+    ) -> float:
+        """Return the pooled percentile of a curvature value.
+
+        Linearly interpolates the tabulated percentiles; values outside the
+        tabulated curvature range are clipped to its first or last percentile.
+        """
+        if curvature_type not in self.computed.columns:
+            raise ValueError(
+                "No curvature values found for curvature_type "
+                f"{curvature_type!r}."
+            )
+
+        curvature_values = self.computed[curvature_type].to_numpy(dtype=float)
+        if np.any(np.diff(curvature_values) < 0):
+            raise ValueError("Tabulated curvature values must be nondecreasing.")
+        return float(np.interp(
+            float(curvature_value),
+            curvature_values,
+            self.computed.index.to_numpy(dtype=float),
+        ))
+
     def plot(self, computed: pd.DataFrame) -> None:
         """Plot curvature percentiles."""
         raise NotImplementedError(

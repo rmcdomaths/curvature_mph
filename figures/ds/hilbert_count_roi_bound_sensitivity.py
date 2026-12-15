@@ -185,10 +185,8 @@ def generate_hilbert_count_roi_bound_sensitivity(
                     ticks = HORIZONTAL_DISTANCE_TICKS
                 set_ticks(ticks, [_tick_label(tick, bound) for tick in ticks])
                 set_ticks(x_levels if bound is bound_x else y_levels, minor=True)
-                reference = reference_bounds[bound]
-                set_labels(
-                    rf"$\Delta {BOUND_SYMBOLS[bound]}$ (ROI {reference:.2f})", labelpad=2,
-                )
+                # Reference bound values are stated in the caption.
+                set_labels(rf"$\Delta {BOUND_SYMBOLS[bound]}$", labelpad=2)
             axis.tick_params(length=2.5, width=0.55, labelsize=7)
             axis.tick_params(which="minor", length=1.3, width=0.45)
             axis.set_title(
@@ -202,7 +200,7 @@ def generate_hilbert_count_roi_bound_sensitivity(
             })
         colorbar = figure.colorbar(mesh, ax=axes, fraction=0.035, pad=0.02)
         colorbar.set_label(
-            "Dataset-wide relative L1 distance to ROI (%)", rotation=270, labelpad=11,
+            r"Dataset-wide relative L1 distance to $\mathcal{R}$ (%)", rotation=270, labelpad=11,
         )
         colorbar_ticks = np.arange(0.0, color_maximum + 1e-9, 2.5)
         colorbar.set_ticks(

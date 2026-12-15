@@ -241,8 +241,9 @@ def generate_hilbert_count_bound_sensitivity(
             if index >= 2:
                 ax.set_xlabel(r"Component-count threshold $\xi$")
         figure.legend(handles=[Line2D([], [], color="#111111", linestyle="-", linewidth=1.6,
-                                      label="Hilbert-count survival curve for ROI")],
-                      loc="lower center", bbox_to_anchor=(0.5, 0.005), frameon=False)
+                                      label=(r"Hilbert-count survival curve for our chosen ROI "
+                                             rf"$\mathcal{{R}}=[{r0:.2f},{r1:.2f}]\times[{c0:.2f},{c1:.2f}]$"))],
+                      loc="lower center", bbox_to_anchor=(0.5, -0.005), frameon=False)
         # Tick widths differ; align c_max to the existing r_max label position.
         figure.canvas.draw()
         radius_label = colorbars["max_distance"].ax.yaxis.label

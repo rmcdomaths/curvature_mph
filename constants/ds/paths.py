@@ -19,6 +19,9 @@ DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT = (
 DS_HILBERT_COUNT_SURVIVAL_SWEEP_ANALYSIS_DIR = (
     DS_OUTPUT_ROOT / "analyses" / "hilbert_count_survival_hyperparameter_sweep"
 )
+DS_ROI_BOUND_SENSITIVITY_ROOT = (
+    DS_OUTPUT_ROOT / "analyses" / "roi_bound_sensitivity"
+)
 DS_GEODESIC_DISTANCE_AUDIT_ROOT = (
     DS_OUTPUT_ROOT / "analyses" / "geodesic_distance_approximation"
 )

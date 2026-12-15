@@ -6,9 +6,9 @@ from plot.plot_filtrations import (
     _as_marimo_anywidget,
     _bifiltration_arrays,
     _curvature_to_bifiltration_coordinate,
-    _required_r_at_c,
     plot_mesh_bifiltration_interactive,
 )
+from tda.bifiltration_slices import required_radius_at_curvature
 
 
 def plot_interactive_filtration_with_vectorization(t_vectorize, **kwargs):
@@ -894,7 +894,7 @@ def _required_radii(filtvals_lists, internal_curvature_values):
     )
     for simplex_idx, corners in enumerate(filtvals_lists):
         for c_idx, curvature_value in enumerate(internal_curvature_values):
-            required[simplex_idx, c_idx] = _required_r_at_c(
+            required[simplex_idx, c_idx] = required_radius_at_curvature(
                 corners,
                 curvature_value,
             )

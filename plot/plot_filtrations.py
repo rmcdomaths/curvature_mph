@@ -46,6 +46,8 @@ def plot_mesh_bifiltration_slice(
     edge_width: float = 0.5,
     triangle_color: str = "#f97316",
     triangle_alpha: float = 0.62,
+    shade_triangles: bool = False,
+    hide_redundant_simplices: bool = False,
     view=None,
     show_axes: bool = False,
     title: str | None = None,
@@ -68,6 +70,11 @@ def plot_mesh_bifiltration_slice(
         natural curvature coordinates and converted internally.
     curvature_filtration:
         Either `"sublevel"` or `"superlevel"`.
+    shade_triangles:
+        Apply surface lighting to selected faces without changing slice masks.
+    hide_redundant_simplices:
+        Omit edges covered by drawn faces and vertices covered by drawn edges
+        or faces. Isolated vertices and edge-only components remain visible.
 
     Returns
     -------
@@ -96,6 +103,24 @@ def plot_mesh_bifiltration_slice(
         distance_threshold=radius_threshold,
     )
 
+    drawn_edges, drawn_vertices = emask.copy(), vmask.copy()
+    if hide_redundant_simplices:
+        selected_triangles = T[tmask] if show_triangles else np.empty((0, 3), dtype=int)
+        if len(selected_triangles):
+            face_edges = np.concatenate([
+                selected_triangles[:, [0, 1]], selected_triangles[:, [1, 2]],
+                selected_triangles[:, [0, 2]],
+            ])
+            face_edges.sort(axis=1)
+            edge_codes = np.sort(E, axis=1)
+            drawn_edges &= ~np.isin(
+                edge_codes[:, 0] * len(V) + edge_codes[:, 1],
+                face_edges[:, 0] * len(V) + face_edges[:, 1],
+            )
+            drawn_vertices[np.unique(selected_triangles)] = False
+        if show_edges:
+            drawn_vertices[np.unique(E[emask])] = False
+
     if ax is None:
         fig = plt.figure(figsize=(6, 6))
         ax = fig.add_subplot(111, projection="3d")
@@ -121,15 +146,16 @@ def plot_mesh_bifiltration_slice(
         triangle_collection = Poly3DCollection(
             V[selected_triangles],
             facecolors=triangle_color,
-            edgecolors="none",
+            edgecolors=(0, 0, 0, 0) if shade_triangles else "none",
             linewidths=0.0,
             alpha=triangle_alpha,
+            shade=shade_triangles,
         )
         triangle_collection.set_zorder(2)
         ax.add_collection3d(triangle_collection)
 
-    if show_edges and np.any(emask):
-        segments = V[E[emask]]
+    if show_edges and np.any(drawn_edges):
+        segments = V[E[drawn_edges]]
         edge_collection = Line3DCollection(
             segments,
             colors=edge_color,
@@ -139,8 +165,8 @@ def plot_mesh_bifiltration_slice(
         edge_collection.set_zorder(3)
         ax.add_collection3d(edge_collection)
 
-    if show_vertices and np.any(vmask):
-        selected_vertices = V[vmask]
+    if show_vertices and np.any(drawn_vertices):
+        selected_vertices = V[drawn_vertices]
         vertex_collection = ax.scatter(
             selected_vertices[:, 0],
             selected_vertices[:, 1],
@@ -554,24 +580,10 @@ def plot_mesh_bifiltration_interactive(
     # Helpers
     # ----------------------------
     def _collect_c_bounds(filtvals_lists):
-        cmin = None
-        cmax = None
-        for corners in filtvals_lists:
-            for _r, c in corners:
-                c = float(c)
-                cmin = c if cmin is None else min(cmin, c)
-                cmax = c if cmax is None else max(cmax, c)
-        if cmin is None or cmax is None:
-            return None, None
-        return float(cmin), float(cmax)
+        return collect_c_bounds(filtvals_lists)
 
     def _collect_r_max(filtvals_lists):
-        rmax = 0.0
-        for corners in filtvals_lists:
-            for r, _c in corners:
-                r = float(r)
-                rmax = max(rmax, r)
-        return float(rmax)
+        return collect_r_max(filtvals_lists)
 
     def _edges_as_segments(mask):
         """Return x,y,z lists with JSON-safe separators for masked edges."""
@@ -853,26 +865,19 @@ def plot_mesh_bifiltration_interactive(
     return widget
 
 
-def collect_c_bounds(filtvals_lists):
-    cmin = None
-    cmax = None
-    for corners in filtvals_lists:
-        for _r, c in corners:
-            c = float(c)
-            cmin = c if cmin is None else min(cmin, c)
-            cmax = c if cmax is None else max(cmax, c)
-    if cmin is None or cmax is None:
+def collect_c_bounds(filtvals_lists: list[np.ndarray]) -> tuple[float | None, float | None]:
+    """Return internal curvature bounds across nonempty numeric staircases."""
+    values = [np.asarray(corners)[:, 1] for corners in filtvals_lists if len(corners)]
+    if not values:
         return None, None
-    return float(cmin), float(cmax)
+    curvatures = np.concatenate(values)
+    return float(np.min(curvatures)), float(np.max(curvatures))
 
 
-def collect_r_max(filtvals_lists):
-    rmax = 0.0
-    for corners in filtvals_lists:
-        for r, _c in corners:
-            r = float(r)
-            rmax = max(rmax, r)
-    return float(rmax)
+def collect_r_max(filtvals_lists: list[np.ndarray]) -> float:
+    """Return maximum geodesic radius, retaining the historical zero lower bound."""
+    values = [np.asarray(corners)[:, 0] for corners in filtvals_lists if len(corners)]
+    return float(max(0.0, np.max(np.concatenate(values)))) if values else 0.0
 
 
 
