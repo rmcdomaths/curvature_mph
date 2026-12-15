@@ -13,12 +13,6 @@ DS_CURVATURE_NEIGHBORHOOD_SIZES_DIR = (
 )
 DS_MINIMAL_PRESENTATIONS_ROOT = DS_PRECOMPUTED_ROOT / "minimal_presentations"
 
-DS_HILBERT_COUNT_SURVIVAL_SWEEP_ROOT = (
-    DS_OUTPUT_ROOT / "hyperparameter_sweeps" / "hilbert_count_survival"
-)
-DS_HILBERT_COUNT_SURVIVAL_SWEEP_ANALYSIS_DIR = (
-    DS_OUTPUT_ROOT / "analyses" / "hilbert_count_survival_hyperparameter_sweep"
-)
 DS_ROI_BOUND_SENSITIVITY_ROOT = (
     DS_OUTPUT_ROOT / "analyses" / "roi_bound_sensitivity"
 )

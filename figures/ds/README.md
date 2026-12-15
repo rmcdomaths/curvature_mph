@@ -306,8 +306,8 @@ environment variable and skip existing artifacts. Their configured grids are
 broader than the paper's needs and may take substantial time; inspect their
 settings before running them.
 
-The hyperparameter sweep and its exploratory analysis are not part of the
-manuscript figure set and are not required by the reproduction command.
+An exploratory hyperparameter sweep was removed from the repository; it is not part
+of the manuscript and is not required by the reproduction command.
 
 ## Supporting figures outside the paper
 
