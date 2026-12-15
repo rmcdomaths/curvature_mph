@@ -223,7 +223,7 @@ def render_page(page: DendritePage, output_dir: str | Path = DS_PUBLICATION_FIGU
             fig.text(x / size[0], y / size[1], rf"$\bf{{({letter})}}$ {label}", ha="left", va="baseline",
                      fontsize=LABEL_FONTSIZE)
 
-        title(.02, TITLE_Y, "a", f"Dendrite {page.file_num}")
+        title(.02, TITLE_Y, "a", f"Dendrite segment {page.file_num}")
         title(.02, HILBERT_RECT[1] + HILBERT_RECT[3] + .20, "c", r"Hilbert matrix $h^0$")
         data = page.filtration.t_bio_data
         mappable = plot_curvature_mesh(fig.add_axes(tuple(np.divide(MESH_RECT, np.tile(size, 2)))),
