@@ -177,6 +177,8 @@ Suggested caption for the curvature-percentile selection figure:
 laid out like the RBC pages: mesh and Hilbert matrix on the left, slice grid on the right,
 (`DENDRITES = ("d011", "d009", "d014", "d016")`) as `si-ds-bifiltration-{dendrite}.{png,pdf,json}`
 in `DS_PUBLICATION_FIGURES_DIR`. It uses the live `PAPER_HILBERT_COUNT_CONFIGURATION`.
+Pages are paired in this order for two-page SI figures, and panel letters carry the page's
+position in its pair: d011 and d014 use (a1)-(c1), d009 and d016 use (a2)-(c2).
 Panels: (a) the mesh coloured by `c = k1 k2` (display range −5 to 65, as in the
 main-text pipeline); (c) the degree-0 Hilbert matrix on `0 <= r <= 1`,
 `0 <= c <= 85` (colour saturating at 30), with the paper ROI and the slice grades;

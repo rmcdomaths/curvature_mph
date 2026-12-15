@@ -46,6 +46,7 @@ from tda.mph import TMPH
 
 
 DENDRITES = ("d011", "d009", "d014", "d016")  # two SI pages of two
+PAGES_PER_FIGURE = 2  # Panel letters gain the page's position in its pair: (a1)...(c1), (a2)...(c2).
 # Display grades shared by every dendrite; edit freely. Radii in mesh-coordinate units;
 # natural c = k1 k2, listed bottom to top. The paper ROI is r in [0.32, 0.69] and c in
 # [12.3, 51.5] (90th-98th cohort percentiles); every grade lies clearly inside or outside it.
@@ -208,8 +209,11 @@ def _hilbert_panel(fig, page: DendritePage) -> dict:
 
 
 def render_page(page: DendritePage, output_dir: str | Path = DS_PUBLICATION_FIGURES_DIR,
-                dpi: int = 600) -> dict[str, Path]:
-    """Export one exactly 7.0 x 3.7-inch half page; no tight crop changes its dimensions."""
+                dpi: int = 600, panel_suffix: str = "") -> dict[str, Path]:
+    """Export one exactly 7.0 x 3.7-inch half page; no tight crop changes its dimensions.
+
+    ``panel_suffix`` follows each panel letter, e.g. "1" gives (a1), (b1), (c1).
+    """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     paths = {ext: output_dir / f"si-ds-bifiltration-{page.file_num}.{ext}" for ext in ("png", "pdf", "json")}
@@ -220,7 +224,7 @@ def render_page(page: DendritePage, output_dir: str | Path = DS_PUBLICATION_FIGU
         fig = plt.figure(figsize=FIGURE_SIZE)
 
         def title(x: float, y: float, letter: str, label: str) -> None:
-            fig.text(x / size[0], y / size[1], rf"$\bf{{({letter})}}$ {label}", ha="left", va="baseline",
+            fig.text(x / size[0], y / size[1], rf"$\bf{{({letter}{panel_suffix})}}$ {label}", ha="left", va="baseline",
                      fontsize=LABEL_FONTSIZE)
 
         title(.02, TITLE_Y, "a", f"Dendrite segment {page.file_num}")
@@ -286,7 +290,8 @@ def render_page(page: DendritePage, output_dir: str | Path = DS_PUBLICATION_FIGU
                    "component_check": "equal to the saved degree-0 minimal presentation's exact Hilbert function",
                    "count_interpretation": "Hilbert counts of geometric components, not annotated spines",
                    "records": records, "roi_outline_rows": roi_rows, "roi_outline_columns": roi_cols},
-        "display": {"figure_inches": FIGURE_SIZE, "dpi": dpi, "bbox_inches": None, "view": page.view,
+        "display": {"panel_labels": [f"{letter}{panel_suffix}" for letter in "abc"],
+                    "figure_inches": FIGURE_SIZE, "dpi": dpi, "bbox_inches": None, "view": page.view,
                     "view_method": "PCA-aligned camera; original geometry and filtration unchanged",
                     "mesh_colormap": "inferno_r", "mesh_color_limits": MESH_COLOR_RANGE,
                     "hilbert": hilbert_display, "bifiltration_face_color": BIFILTRATION_COLOR,
@@ -302,7 +307,9 @@ def generate_ds_bifiltration_si(
     publication_save_dir: str | Path = DS_PUBLICATION_FIGURES_DIR, dpi: int = 600,
 ) -> dict[str, list[Path]]:
     """Render one page per dendrite; returns the output paths grouped by file type."""
-    pages = [render_page(prepare_dendrite(data_dir, file_num), publication_save_dir, dpi) for file_num in dendrites]
+    pages = [render_page(prepare_dendrite(data_dir, file_num), publication_save_dir, dpi,
+                         panel_suffix=str(index % PAGES_PER_FIGURE + 1))
+             for index, file_num in enumerate(dendrites)]
     return {kind: [page[kind] for page in pages] for kind in ("png", "pdf", "json")}
 
 
