@@ -1,8 +1,10 @@
 """LaTeX table of one-bound-at-a-time ROI sensitivity for the manuscript.
 
 Reads ``single_bound_summary.csv`` written by
-``scripts.ds.compute_roi_bound_sensitivity`` and writes a REVTeX
-``ruledtabular`` table. Values are rounded for display only.
+``scripts.ds.compute_roi_bound_sensitivity`` and writes the body of a REVTeX
+``ruledtabular`` table, without ``table`` environment, caption, or label, so the
+manuscript can ``\\input`` it inside its own captioned table. Values are rounded
+for display only.
 """
 
 from __future__ import annotations
@@ -21,13 +23,6 @@ BOUND_LATEX = {
     "min_curvature": r"$c_{\min}$",
     "max_curvature": r"$c_{\max}$",
 }
-TABLE_LABEL = "tab:roi-bound-sensitivity"
-CAPTION = (
-    r"Largest dataset-wide relative $L^1$ distance (\%) between the "
-    r"Hilbert-count survival curves of a shifted ROI and the reference ROI, "
-    r"pooled over the 28 large dendrites, when one bound is shifted by at most "
-    r"$\pm h$ and the other bounds are fixed."
-)
 
 
 def _half_width(value: float, bound: str) -> str:
@@ -35,10 +30,11 @@ def _half_width(value: float, bound: str) -> str:
 
 
 def roi_bound_sensitivity_latex(single_bound: pd.DataFrame) -> str:
-    """Return the LaTeX source of the single-bound sensitivity table.
+    """Return the ``ruledtabular`` body of the single-bound sensitivity table.
 
-    One two-column block per bound, side by side: the half-width h and the
-    largest pooled relative L1 distance (percent) over offsets with |offset| <= h.
+    One two-column block per bound, side by side: the half-width Delta and the
+    largest pooled relative L1 distance (percent) over offsets with
+    |offset| <= Delta. The caption and label belong to the manuscript.
     """
     blocks = []
     for bound in BOUND_ORDER:
@@ -54,18 +50,16 @@ def roi_bound_sensitivity_latex(single_bound: pd.DataFrame) -> str:
         raise ValueError("Every bound must have the same number of ranges")
 
     lines = [
-        r"\begin{table}",
-        rf"\caption{{\label{{{TABLE_LABEL}}}{CAPTION}}}",
         r"\begin{ruledtabular}",
         r"\begin{tabular}{" + "".join(["rr"] * len(BOUND_ORDER)) + "}",
         " & ".join(rf"\multicolumn{{2}}{{c}}{{{BOUND_LATEX[bound]}}}" for bound in BOUND_ORDER) + r" \\",
         "".join(rf"\cline{{{2 * i + 1}-{2 * i + 2}}}" for i in range(len(BOUND_ORDER))),
-        " & ".join([r"$\pm h$ & \%"] * len(BOUND_ORDER)) + r" \\",
+        " & ".join([r"$\pm \Delta$ & \%"] * len(BOUND_ORDER)) + r" \\",
         r"\hline",
     ]
     for cells in zip(*blocks):
-        lines.append(" & ".join(f"{h} & {value}" for h, value in cells) + r" \\")
-    lines += [r"\end{tabular}", r"\end{ruledtabular}", r"\end{table}", ""]
+        lines.append(" & ".join(f"{delta} & {value}" for delta, value in cells) + r" \\")
+    lines += [r"\end{tabular}", r"\end{ruledtabular}", ""]
     return "\n".join(lines)
 
 

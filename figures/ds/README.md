@@ -395,9 +395,15 @@ minutes), and otherwise reads it:
 
 ```sh
 DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
-./.venv/bin/python -m scripts.ds.compute_roi_bound_sensitivity
-./.venv/bin/python -m figures.ds.hilbert_count_roi_bound_sensitivity
+./.venv/bin/python -m figures.ds.reproduce roi-bound-sensitivity
+./.venv/bin/python -m figures.ds.reproduce roi-bound-sensitivity-table
 ```
+
+The table command reads the saved `single_bound_summary.csv` and writes
+`roi_bound_sensitivity_single_bound_table.tex`, the `ruledtabular` body only.
+The caption and label stay in `si.tex`, which `\input`s the file inside its own
+`table` environment. It can run without a raw mesh
+data path after the analysis has been computed.
 
 Offsets are absolute and set in `BOUND_OFFSETS`: ±0.15 in steps of 0.025 for
 both distance bounds, −6 to +6 in steps of 1 for the minimum curvature, and −24
