@@ -1,11 +1,9 @@
 import matplotlib.pyplot as plt
 import trimesh
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 import numpy as np
 import pandas as pd
 from typing import Literal
 from pathlib import Path
-from constants.functions import curvature_axis_symbol
 
 
 
@@ -84,150 +82,6 @@ class TBioData(object):
             fig.savefig(f"{self.save_dir}/{self.file_num}_mesh.png")
 
         return fig, ax
-
-    def plot_pointcloud(self, ax=None, save=False, curvature=None, cmap='inferno_r', downsample=None, random_seed=0, point_size=2, flip_curvature=False):
-
-        if ax is None:
-            fig = plt.figure()
-            ax = fig.add_subplot(111, projection='3d')
-        else:
-            fig = ax.get_figure()
-
-        points = self.mesh.vertices
-
-        if curvature is not None:
-            curvatures = self.compute_curvatures()
-            c = curvatures[curvature]
-            if flip_curvature:
-                c = -c
-            color_kwargs = dict(c=c, cmap=cmap)
-        else:
-            color_kwargs = {}
-
-        if downsample is not None:
-            n_points = len(points)
-            n_sample = int(n_points * downsample)
-            rng = np.random.default_rng(random_seed)
-            idx = rng.choice(n_points, size=n_sample, replace=False)
-            points = points[idx]
-            if curvature is not None:
-                color_kwargs['c'] = color_kwargs['c'][idx]
-
-        ax.scatter(points[:, 0], points[:, 1], points[:, 2], s=point_size, **color_kwargs)
-
-        if save:
-            fig.savefig(f"{self.save_dir}/{self.file_num}_pointcloud.png")
-
-        return fig, ax
-
-    def plot_single_curvature(self, curvature_type, ax=None, save=False, curvature_range=None, curvature_scale=1.0, flip_vertical=False, show_colorbar=True, cax=None):
-
-        if ax is None:
-            fig, ax = plt.subplots(1, 1, subplot_kw={"projection": "3d"})
-        else:
-            fig = ax.get_figure()
-
-        mesh = self.mesh
-
-        V = np.array(mesh.vertices)
-        if flip_vertical:
-            # Meshes have no canonical "up" -- mirror the z-axis for individual files
-            # whose default orientation hides the interesting side.
-            V = V.copy()
-            V[:, 2] = -V[:, 2]
-        F = np.array(mesh.faces)
-        curvatures = self.compute_curvatures()
-        c = curvatures[curvature_type]
-
-        # Determine color range
-        if curvature_range is not None:
-            vmin, vmax = curvature_range
-        else:
-            vmin = np.nanmin(c)
-            vmax = np.nanmax(c)
-
-        # Avoid divide-by-zero if all values are identical
-        denom = vmax - vmin
-        if np.isclose(denom, 0):
-            norm = np.zeros_like(c, dtype=float)
-        else:
-            norm = (c - vmin) / denom
-
-        norm = np.clip(norm, 0.0, 1.0)
-        colors = plt.cm.magma_r(norm)
-
-        # Build Poly3DCollection with vertex colors
-        face_colors = np.mean(colors[F], axis=1)
-        mesh = Poly3DCollection(
-            V[F],
-            facecolors=face_colors,
-            linewidths=0.0,
-            edgecolors="none",
-        )
-
-
-        ax.add_collection3d(mesh)
-
-        ax.set_xlim(V[:, 0].min(), V[:, 0].max())
-        ax.set_ylim(V[:, 1].min(), V[:, 1].max())
-        ax.set_zlim(V[:, 2].min(), V[:, 2].max())
-        # ax.axis("off")
-        ax.set_xticks([])
-        ax.set_yticks([])
-        ax.set_zticks([])
-        ax.xaxis.pane.set_visible(False)
-        ax.yaxis.pane.set_visible(False)
-        ax.zaxis.pane.set_visible(False)
-        ax.grid(False)
-        ax.xaxis.line.set_color((0, 0, 0, 0))
-        ax.yaxis.line.set_color((0, 0, 0, 0))
-        ax.zaxis.line.set_color((0, 0, 0, 0))
-
-        # Colorbar -- ticks are shown in "scaled" units (curvature_scale, e.g. the same
-        # scale_curvature factor used for the persistence-landscape curvature axis) so
-        # they're comparable to that axis; the mesh face colors above are unaffected,
-        # since they're computed from the unscaled vmin/vmax/norm.
-        mappable = plt.cm.ScalarMappable(cmap="magma_r")
-        mappable.set_array(c * curvature_scale)
-        mappable.set_clim(vmin * curvature_scale, vmax * curvature_scale)
-        # If the caller hands in a dedicated cax, draw into that instead of letting
-        # fig.colorbar steal space from `ax` -- for a 3D axes, that auto-shrink doesn't
-        # just trim one edge, it recomputes the whole box_aspect-constrained box and can
-        # visibly shift the mesh off-centre, even when the resulting colorbar is hidden
-        # right after. A pre-allocated cax is always the same size, so `ax` never moves
-        # regardless of whether its colorbar ends up shown.
-        if cax is not None:
-            cbar = fig.colorbar(mappable, cax=cax)
-        else:
-            cbar = fig.colorbar(mappable, ax=ax, shrink=0.6, fraction=0.04, pad=0.02)
-        if show_colorbar:
-            cbar.set_label(curvature_axis_symbol(curvature_type), fontsize=17)
-            cbar.ax.tick_params(labelsize=13)
-        else:
-            cbar.ax.set_visible(False)
-
-        if save:
-            fig.savefig(f"{self.save_dir}/{self.file_num}_curvature-{curvature_type}.png", bbox_inches='tight')
-
-    def plot_all_curvatures(self, save=False, axes=None):
-
-        # Scalar curvatures only; pd1/pd2 are principal-direction vectors.
-        titles = [name for name, values in self.compute_curvatures().items() if np.ndim(values) == 1]
-
-        if axes is None:
-            fig, axes = plt.subplots(1, len(titles), figsize=(20, 4),
-                                     subplot_kw={"projection": "3d"})
-        else:
-            fig = axes[0].get_figure()
-
-        for ax, title in zip(axes, titles):
-            self.plot_single_curvature(title, ax=ax)
-
-        fig.suptitle(f'{Path(self.obj_file).parent.name}_{self.file_num}')
-        if save:
-            fig.savefig(f"{self.save_dir}/{self.file_num}_curvatures.png", bbox_inches='tight')
-
-        return fig, axes
 
     def plot_curvature_interactive(
         self,
