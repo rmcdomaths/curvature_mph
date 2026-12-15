@@ -5,10 +5,11 @@ Run commands from the repository root with the project's Python environment.
 The recipes are in `figures/ds/`.
 By default they are written to the existing `figures/publication/` directory, exposed as `constants.ds.paths.DS_PUBLICATION_FIGURES_DIR`.
 
-## Curvature support diagnostic for the mesh comparison
+## Optional curvature support diagnostic
 
-Before selecting mesh-specific principal-curvature radii, measure their spatial
-support on the same `DSFiles.LARGE_FILE_NUMS` cohort:
+To investigate the choice of mesh-specific principal-curvature radii, measure
+their spatial support on the same `DSFiles.LARGE_FILE_NUMS` cohort. The figure
+recipes use the fixed radii listed below.
 
 ```sh
 DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
@@ -69,6 +70,7 @@ diagnostic does not change its configured radii automatically.
 
 ```sh
 export DENDRITIC_SPINE_DATA_DIR="/path/to/Neuropil-selected" #This path needs to be set to the folder containing the spine data
+./.venv/bin/python -m scripts.ds.precompute_paper_inputs
 ./.venv/bin/python -m figures.ds.reproduce
 ```
 
@@ -285,7 +287,7 @@ ROI bounds, all grades and counts, source artifacts, full heatmap, and camera.
   `outputs/ds/precomputed/minimal_presentations/`, for the samples, mesh types,
   distance filtrations, curvature types, and radii used by each recipe.
 
-The percentile-selection figure needs only the saved curvature-percentile data.
+The percentile-selection figure uses the saved curvature percentiles and raw meshes.
 The two localization appendix figures need meshes and annotation coordinates.
 Hilbert figures additionally load the minimal presentations and vectorize them
 in memory; missing presentations raise an error rather than launching precomputation.
@@ -299,12 +301,22 @@ vermilion stars mark missed annotations.” The principal-curvature fitting radi
 is a separate, fixed configuration parameter. The main counting figure spells
 out its displayed radius and curvature threshold instead of using $r,c$ labels.
 
-The existing preparation scripts are
-`python -m scripts.ds.precompute_curvature_percentiles` and
-`python -m scripts.ds.precompute_minimal_presentations`. They use the same data
-environment variable and skip existing artifacts. Their configured grids are
-broader than the paper's needs and may take substantial time; inspect their
-settings before running them.
+Run `python -m scripts.ds.precompute_paper_inputs` before rendering the paper
+figures. It uses `DENDRITIC_SPINE_DATA_DIR` and skips existing artifacts.
+The current paper needs three pooled percentile tables, one for each mesh type
+at its fixed fitting radius, and 169 degree-0 minimal presentations:
+
+| Distance | Mesh | Principal radius | Curvature | Dendrites |
+| --- | --- | --- | --- | --- |
+| Geodesic | Original | 14 | All four types | 28 |
+| Geodesic | Smooth | 14 | Gaussian product | 28 |
+| Geodesic | Smooth resized | 5 | Gaussian product | 28 |
+| Euclidean | Original | 14 | Gaussian product | d000 |
+
+All use superlevel curvature filtrations. The cross-domain pipeline uses d011
+from the first row. The individual precomputation scripts
+`scripts.ds.precompute_curvature_percentiles` and
+`scripts.ds.precompute_minimal_presentations` prepare the wider sensitivity grid.
 
 An exploratory hyperparameter sweep was removed from the repository; it is not part
 of the manuscript and is not required by the reproduction command.

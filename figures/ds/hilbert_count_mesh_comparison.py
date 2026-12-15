@@ -18,7 +18,10 @@ from matplotlib.ticker import MaxNLocator
 
 
 from constants.data_file_information import DSFiles
-from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
+from constants.ds.hilbert_count_config import (
+    PAPER_HILBERT_COUNT_CONFIGURATION,
+    PAPER_MESH_COMPARISON_PRINCIPAL_RADII,
+)
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
@@ -44,11 +47,7 @@ from scripts.ds.precompute_minimal_presentations import minimal_presentation_dir
 
 MESH_TYPES = ("original", "smooth", "smooth_resized")
 DEFAULT_DENDRITE_FILE_NUMS = DSFiles.LARGE_FILE_NUMS
-DEFAULT_PRINCIPAL_RADIUS_BY_MESH = {
-    "original": 14,
-    "smooth": 14,
-    "smooth_resized": 5,
-}
+DEFAULT_PRINCIPAL_RADIUS_BY_MESH = PAPER_MESH_COMPARISON_PRINCIPAL_RADII
 MESH_STYLE = {
     "original": {"color": "#173a5e", "linestyle": "-"},
     "smooth": {"color": "#7a5195", "linestyle": "--"},

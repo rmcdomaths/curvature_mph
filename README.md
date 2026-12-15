@@ -120,15 +120,14 @@ BARTOL_SUPPLEMENT_DIR=/path/to/Bartol-annotation-tables
 
 ## Reproducing the figures
 
-**Dendritic spines.** Precompute curvature percentiles and minimal
-presentations, then render. Both precompute commands skip existing artifacts.
-The default settings prepare the full analysis grid, which requires up to
-7,840 minimal presentations for the current 28-dendrite cohort.
+**Dendritic spines.** Prepare the paper inputs, then render. The preparation
+command skips existing artifacts. For the 28-dendrite cohort it needs three
+curvature-percentile tables and 169 degree-0 minimal presentations. It uses
+the fixed fitting radii from the paper and its mesh comparison.
 
 ```sh
 export DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected
-./.venv/bin/python -m scripts.ds.precompute_curvature_percentiles
-./.venv/bin/python -m scripts.ds.precompute_minimal_presentations
+./.venv/bin/python -m scripts.ds.precompute_paper_inputs
 ./.venv/bin/python -m figures.ds.reproduce paper    # dendritic-spine figures and ROI table
 ./.venv/bin/python -m figures.ds.reproduce summary  # a single figure
 ```

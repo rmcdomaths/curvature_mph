@@ -18,7 +18,10 @@ from matplotlib.ticker import MaxNLocator
 
 
 from constants.data_file_information import DSFiles
-from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
+from constants.ds.hilbert_count_config import (
+    PAPER_CURVATURE_COMPARISON_TYPES,
+    PAPER_HILBERT_COUNT_CONFIGURATION,
+)
 from constants.ds.paths import (
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
@@ -42,7 +45,7 @@ from scripts.ds.hilbert_matrix_from_saved_minpres import (
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
 
-CURVATURE_TYPES = ("k1", "k2", "mean", "gaussian_prod")
+CURVATURE_TYPES = PAPER_CURVATURE_COMPARISON_TYPES
 CURVATURE_STYLE = {
     "k1": {"color": "#7a5195", "linestyle": "--"},
     "k2": {"color": "#4b7f52", "linestyle": ":"},
