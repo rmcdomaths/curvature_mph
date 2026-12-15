@@ -127,8 +127,8 @@ def generate_d004_survival_construction(
     mesh_view = (18.0, -35.0)
     mesh_roll = -34.0
     mesh_zoom = 1.5225
-    mesh_horizontal_shift = -0.033
-    mesh_heading_x = 0.137
+    mesh_horizontal_shift = 0.05
+    mesh_heading_x = 0.22
     figure_size = (7.0, 4.2)
     count_axis_limits = (0, int(probability.size) + 5)
     curve_color, tail_color = "#173a5e", "#168b82"
@@ -176,10 +176,6 @@ def generate_d004_survival_construction(
             ha="right", va="top", color=tail_color,
         )
         survival_ax.plot(thresholds, survival, color=curve_color, linewidth=1.5)
-        survival_ax.scatter(
-            thresholds, survival, s=6, color=curve_color,
-            linewidths=0, zorder=4, clip_on=False,
-        )
         survival_ax.scatter([k], [survival[k]], color=tail_color, s=22, zorder=5)
         survival_ax.hlines(survival[k], 0, k, color=tail_color, linestyle=":", linewidth=1)
         survival_ax.set_title("(c) Hilbert-count survival curve", loc="left", fontsize=9)
@@ -227,7 +223,7 @@ def generate_d004_survival_construction(
         "thresholds": thresholds.tolist(),
         "survival": survival.tolist(),
         "survival_definition": "h_S(xi) = P(N >= xi) = sum(p(n) for n >= xi)",
-        "survival_rendering": "dots at integer thresholds; connecting line segments guide the eye",
+        "survival_rendering": "integer-threshold values connected by line segments",
         "illustration_threshold": k,
         "illustration_threshold_source": "median grid count" if automatic_threshold else "explicit",
         "illustration_interpretation": "Tail-sum illustration, not a spine-count estimate",
