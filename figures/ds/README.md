@@ -63,7 +63,9 @@ diagnostic does not change its configured radii automatically.
 | Appendix | Distance comparison, d000 | `hilbert_count_distance_comparison.py` | `distance-d000` |
 | Appendix | Hilbert-count survival construction, d004 | `hilbert_count_survival_construction.py` | `survival-construction` |
 | Appendix | Human-count survival construction and Hilbert comparison, d011 | `human_count_survival_construction.py` | `human-survival-construction` |
-| Appendix | Bifiltration half pages (mesh, Hilbert matrix, 6 × 4 slice grid), d011, d009, d014, d016 | `bifiltration_si.py` | `bifiltration-pages` |
+| Appendix | Single-bound sensitivity, d009 | `hilbert_count_bound_sensitivity.py` | `bound-sensitivity` |
+| Appendix | Pairwise ROI-bound sensitivity, full cohort | `hilbert_count_roi_bound_sensitivity.py` | `roi-bound-sensitivity` |
+| Appendix | Single-bound ROI sensitivity table (LaTeX) | `roi_bound_sensitivity_table.py` | `roi-bound-sensitivity-table` |
 
 ```sh
 export DENDRITIC_SPINE_DATA_DIR="/path/to/Neuropil-selected" #This path needs to be set to the folder containing the spine data
@@ -315,10 +317,9 @@ only the manuscript set. Recipe settings and figure appearance are unchanged.
 
 | Supporting figure | Recipe in `figures/ds/` | Reproduction selection |
 | --- | --- | --- |
-| Cross-domain geodesic bifiltration overview | `geodesic_bifiltration_overview.py` | `bifiltration-overview` |
+| Cross-domain geodesic bifiltration overview | `../geodesic_bifiltration_overview.py` | `bifiltration-overview` |
 | Full-cohort count-survival curves | `hilbert_count_all_dendrites.py` | `all-dendrites` |
-| Single-bound sensitivity | `hilbert_count_bound_sensitivity.py` | `bound-sensitivity` |
-| Pairwise ROI-bound sensitivity, full large-dendrite cohort | `hilbert_count_roi_bound_sensitivity.py` | `roi-bound-sensitivity` |
+| Bifiltration half pages for d011, d009, d014, and d016 | `bifiltration_si.py` | `bifiltration-pages` |
 | Configured localization gallery | `component_localization_gallery.py` | `localization-gallery` |
 | Individual localization figures for the full large-dendrite cohort | `dendrite_component_localization.py` | `localization-all` |
 

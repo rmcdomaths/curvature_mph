@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import inspect
 import os
 from pathlib import Path
 
@@ -15,55 +16,66 @@ from constants.ds.paths import (
 from constants.data_file_information import DSFiles
 
 # Keep manuscript membership explicit, separate from supporting diagnostics.
+# Entries are (module, generator); keep them in sync with manuscript/mph_rbc_ds.
 MAIN_FIGURES = {
-    "summary": ("hilbert_count_summary_plot", "generate_paper_figure"),
+    "summary": ("figures.ds.hilbert_count_summary_plot", "generate_paper_figure"),
 }
 APPENDIX_FIGURES = {
-    "counting-roi": ("hilbert_count_roi", "generate_hilbert_count_roi"),
-    "overcounting": ("d009_overcounting", "generate_d009_overcounting_plot"),
+    "counting-roi": ("figures.ds.hilbert_count_roi", "generate_hilbert_count_roi"),
+    "overcounting": ("figures.ds.d009_overcounting", "generate_d009_overcounting_plot"),
     "localization-failures": (
-        "component_localization_failure_examples",
+        "figures.ds.component_localization_failure_examples",
         "generate_component_localization_failure_examples",
     ),
     "curvature-percentiles": (
-        "curvature_percentile_selection", "generate_curvature_percentile_selection_figure",
+        "figures.ds.curvature_percentile_selection",
+        "generate_curvature_percentile_selection_figure",
     ),
     "curvature-comparison": (
-        "hilbert_count_curvature_comparison", "generate_curvature_type_survival_comparison",
+        "figures.ds.hilbert_count_curvature_comparison",
+        "generate_curvature_type_survival_comparison",
     ),
     "mesh-comparison": (
-        "hilbert_count_mesh_comparison", "generate_mesh_type_survival_comparison",
+        "figures.ds.hilbert_count_mesh_comparison", "generate_mesh_type_survival_comparison",
     ),
     "distance-d000": (
-        "hilbert_count_distance_comparison", "generate_d000_distance_filtration_comparison",
+        "figures.ds.hilbert_count_distance_comparison",
+        "generate_d000_distance_filtration_comparison",
     ),
     "survival-construction": (
-        "hilbert_count_survival_construction", "generate_d004_survival_construction",
+        "figures.ds.hilbert_count_survival_construction", "generate_d004_survival_construction",
     ),
     "human-survival-construction": (
-        "human_count_survival_construction", "generate_human_count_survival_construction",
+        "figures.ds.human_count_survival_construction",
+        "generate_human_count_survival_construction",
     ),
-    "bifiltration-pages": ("bifiltration_si", "generate_ds_bifiltration_si"),
+    "bound-sensitivity": (
+        "figures.ds.hilbert_count_bound_sensitivity", "generate_hilbert_count_bound_sensitivity",
+    ),
+    "roi-bound-sensitivity": (
+        "figures.ds.hilbert_count_roi_bound_sensitivity",
+        "generate_hilbert_count_roi_bound_sensitivity",
+    ),
+    # Reads the analysis that "roi-bound-sensitivity" computes when missing.
+    "roi-bound-sensitivity-table": (
+        "figures.ds.roi_bound_sensitivity_table", "generate_roi_bound_sensitivity_table",
+    ),
 }
 PAPER_FIGURES = {**MAIN_FIGURES, **APPENDIX_FIGURES}
 SUPPORTING_FIGURES = {
     "bifiltration-overview": (
-        "geodesic_bifiltration_overview", "generate_geodesic_bifiltration_overview",
+        "figures.geodesic_bifiltration_overview", "generate_geodesic_bifiltration_overview",
     ),
     "all-dendrites": (
-        "hilbert_count_all_dendrites", "generate_all_dendrite_hilbert_count_appendix",
+        "figures.ds.hilbert_count_all_dendrites", "generate_all_dendrite_hilbert_count_appendix",
     ),
-    "bound-sensitivity": (
-        "hilbert_count_bound_sensitivity", "generate_hilbert_count_bound_sensitivity",
-    ),
-    "roi-bound-sensitivity": (
-        "hilbert_count_roi_bound_sensitivity", "generate_hilbert_count_roi_bound_sensitivity",
-    ),
+    "bifiltration-pages": ("figures.ds.bifiltration_si", "generate_ds_bifiltration_si"),
     "localization-gallery": (
-        "component_localization_gallery", "generate_component_localization_gallery",
+        "figures.ds.component_localization_gallery", "generate_component_localization_gallery",
     ),
     "localization-all": (
-        "dendrite_component_localization", "generate_dendrite_component_localization_batch",
+        "figures.ds.dendrite_component_localization",
+        "generate_dendrite_component_localization_batch",
     ),
 }
 ALL_FIGURES = {**PAPER_FIGURES, **SUPPORTING_FIGURES}
@@ -95,27 +107,33 @@ def reproduce(
         raise ValueError(f"Unknown figure selection: {selection!r}")
 
     data_dir = data_dir or os.environ.get("DENDRITIC_SPINE_DATA_DIR")
-    if data_dir is None:
-        raise ValueError("Set DENDRITIC_SPINE_DATA_DIR or pass --data-dir.")
-    data_dir = Path(data_dir).expanduser()
-    if not data_dir.is_dir():
-        raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
+    if data_dir is not None:
+        data_dir = Path(data_dir).expanduser()
 
     for name, (module_name, function_name) in recipes.items():
-        module = importlib.import_module(f"figures.ds.{module_name}")
+        module = importlib.import_module(module_name)
         generate = getattr(module, function_name)
         destination = Path(
             output_dir if output_dir is not None else
             LOCALIZATION_OUTPUT_DIRS.get(name, DS_PUBLICATION_FIGURES_DIR)
         ).expanduser()
         output_argument = "save_dir" if name in LOCALIZATION_OUTPUT_DIRS else "publication_save_dir"
-        kwargs = {output_argument: destination, "data_dir": data_dir}
+        kwargs = {output_argument: destination}
+        if "data_dir" in inspect.signature(generate).parameters:
+            if data_dir is None:
+                raise ValueError("Set DENDRITIC_SPINE_DATA_DIR or pass --data-dir.")
+            if not data_dir.is_dir():
+                raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
+            kwargs["data_dir"] = data_dir
         if name == "localization-all":
             kwargs["file_nums"] = DSFiles.LARGE_FILE_NUMS
         print(f"Rendering {name}", flush=True)
         result = generate(**kwargs)
         if name == "localization-all":
             print(f"  Manifest: {result['manifest_path']}", flush=True)
+            continue
+        if isinstance(result, Path):
+            print(f"  {result.suffix[1:].upper()}: {result}", flush=True)
             continue
         for kind in ("png", "pdf", "json"):
             path = result.get(kind) or result.get(
