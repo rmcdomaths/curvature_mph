@@ -1,0 +1,81 @@
+"""LaTeX table of one-bound-at-a-time ROI sensitivity for the manuscript.
+
+Reads ``single_bound_summary.csv`` written by
+``scripts.ds.compute_roi_bound_sensitivity`` and writes the body of a REVTeX
+``ruledtabular`` table, without ``table`` environment, caption, or label, so the
+manuscript can ``\\input`` it inside its own captioned table. Values are rounded
+for display only.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR, DS_ROI_BOUND_SENSITIVITY_ROOT
+from scripts.ds.compute_roi_bound_sensitivity import ROI_BOUND_SENSITIVITY_ANALYSIS_NAME
+
+BOUND_ORDER = ("min_curvature", "max_curvature", "min_dist", "max_dist")
+BOUND_LATEX = {
+    "min_dist": r"$r_{\min}$",
+    "max_dist": r"$r_{\max}$",
+    "min_curvature": r"$c_{\min}$",
+    "max_curvature": r"$c_{\max}$",
+}
+
+
+def _half_width(value: float, bound: str) -> str:
+    return f"{value:g}" if "curvature" in bound else f"{value:.3f}".rstrip("0")
+
+
+def roi_bound_sensitivity_latex(single_bound: pd.DataFrame) -> str:
+    """Return the ``ruledtabular`` body of the single-bound sensitivity table.
+
+    One two-column block per bound, side by side: the half-width Delta and the
+    largest pooled relative L1 distance (percent) over offsets with
+    |offset| <= Delta. The caption and label belong to the manuscript.
+    """
+    blocks = []
+    for bound in BOUND_ORDER:
+        rows = single_bound[single_bound.bound == bound].sort_values("max_abs_offset")
+        if rows.empty:
+            raise ValueError(f"No single-bound rows for {bound}")
+        blocks.append([
+            (_half_width(row.max_abs_offset, bound),
+             f"{100.0 * row.max_pooled_relative_l1_distance:.1f}")
+            for row in rows.itertuples()
+        ])
+    if len({len(block) for block in blocks}) != 1:
+        raise ValueError("Every bound must have the same number of ranges")
+
+    lines = [
+        r"\begin{ruledtabular}",
+        r"\begin{tabular}{" + "".join(["rr"] * len(BOUND_ORDER)) + "}",
+        " & ".join(rf"\multicolumn{{2}}{{c}}{{{BOUND_LATEX[bound]}}}" for bound in BOUND_ORDER) + r" \\",
+        "".join(rf"\cline{{{2 * i + 1}-{2 * i + 2}}}" for i in range(len(BOUND_ORDER))),
+        " & ".join([r"$\pm \Delta$ & \%"] * len(BOUND_ORDER)) + r" \\",
+        r"\hline",
+    ]
+    for cells in zip(*blocks):
+        lines.append(" & ".join(f"{delta} & {value}" for delta, value in cells) + r" \\")
+    lines += [r"\end{tabular}", r"\end{ruledtabular}", ""]
+    return "\n".join(lines)
+
+
+def generate_roi_bound_sensitivity_table(
+    *,
+    analysis_dir: str | Path = DS_ROI_BOUND_SENSITIVITY_ROOT / ROI_BOUND_SENSITIVITY_ANALYSIS_NAME,
+    publication_save_dir: str | Path = DS_PUBLICATION_FIGURES_DIR,
+) -> Path:
+    """Write the LaTeX table and return its path."""
+    single_bound = pd.read_csv(Path(analysis_dir) / "single_bound_summary.csv")
+    output_dir = Path(publication_save_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / "roi_bound_sensitivity_single_bound_table.tex"
+    path.write_text(roi_bound_sensitivity_latex(single_bound), encoding="utf-8")
+    return path
+
+
+if __name__ == "__main__":
+    print(f"Saved LaTeX table: {generate_roi_bound_sensitivity_table()}")

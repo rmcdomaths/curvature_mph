@@ -3,12 +3,11 @@ from __future__ import annotations
 import numpy as np
 
 from plot.plot_filtrations import (
-    _as_marimo_anywidget,
     _bifiltration_arrays,
     _curvature_to_bifiltration_coordinate,
-    _required_r_at_c,
     plot_mesh_bifiltration_interactive,
 )
+from tda.bifiltration_slices import required_radius_at_curvature
 
 
 def plot_interactive_filtration_with_vectorization(t_vectorize, **kwargs):
@@ -17,9 +16,9 @@ def plot_interactive_filtration_with_vectorization(t_vectorize, **kwargs):
 
     The shared radius and curvature sliders are exactly the vectorization grid,
     so the filtration slice and vectorization marker always refer to the same
-    sampled parameter value.
+    sampled parameter value. Pass ``renderer="browser"`` to also open a
+    standalone HTML version in the default browser.
     """
-    _validate_geodesic_vectorization(t_vectorize)
     vectorization_type = t_vectorize.vectorization_specification.vectorization_type
 
     if vectorization_type == "hilbert_matrix":
@@ -59,14 +58,14 @@ def plot_interactive_filtration_with_hilbert_matrix(
     triangle_flatshading: bool = False,
     show_axes: bool = False,
     background_color: str = "white",
-    as_marimo: bool = False,
+    renderer: str | None = None,
 ):
     """Interactive geodesic bifiltration slice beside a Hilbert matrix."""
     widgets, go = _require_interactive_dependencies()
     context = _build_context(t_vectorize)
-    degrees = _validated_degrees(context.spec)
+    degrees = [int(degree) for degree in context.spec.degrees]
     selected_degree = _select_degree(degrees, initial_degree)
-    matrices = _validate_hilbert_matrices(t_vectorize, degrees, context.resolution)
+    matrices = _hilbert_arrays(t_vectorize, degrees, context.resolution)
 
     if hilbert_vmax is None:
         hilbert_vmax = getattr(context.spec, "plot_vmax", None)
@@ -123,12 +122,12 @@ def plot_interactive_filtration_with_hilbert_matrix(
             zmin=0,
             zmax=hilbert_vmax,
             colorscale=colorscale,
-            colorbar=dict(title="Hilbert value", thickness=14),
+            colorbar=dict(title="Hilbert value", thickness=14, tickformat="d"),
             name="Hilbert matrix",
             hovertemplate=(
                 "radius=%{x:.2f}<br>"
                 "curvature=%{y:.2f}<br>"
-                "value=%{z:.2f}<extra></extra>"
+                "value=%{z:.0f}<extra></extra>"
             ),
         )
     )
@@ -158,6 +157,7 @@ def plot_interactive_filtration_with_hilbert_matrix(
             context.curvature_filtration,
         )
         hilbert_value = float(matrix[r_idx, array_c_idx])
+        hilbert_count = int(np.rint(hilbert_value))
 
         _sync_filtration_view(filtration_view, context, r_idx, c_idx)
 
@@ -172,13 +172,14 @@ def plot_interactive_filtration_with_hilbert_matrix(
                 context=context,
                 radius_value=r_value,
                 curvature_value=c_value,
+                marker_text=str(hilbert_count),
             )
             _update_vector_axes(vector_fig, context)
             _update_vector_title(vector_fig, f"Hilbert matrix (degree {degree})")
 
         value_label.value = (
             "<div style='font-size:18px; line-height:1.35'>"
-            f"<b>Hilbert value:</b> {hilbert_value:.2f} "
+            f"<b>Hilbert value:</b> {hilbert_count} "
             f"&nbsp;&nbsp; <span>r={r_value:.2f}, c={c_value:.2f}</span>"
             "</div>"
         )
@@ -200,8 +201,22 @@ def plot_interactive_filtration_with_hilbert_matrix(
 
     figure_row = widgets.HBox([filtration_view.fig, vector_fig])
     widget = widgets.VBox([widgets.VBox(control_rows), figure_row])
-    if as_marimo:
-        return _as_marimo_anywidget(widget)
+    if _browser_renderer_requested(renderer):
+        _write_vectorized_filtration_browser_html(
+            filtration_fig=filtration_view.fig,
+            vector_fig=vector_fig,
+            context=context,
+            values=matrices,
+            kind="hilbert_matrix",
+            degrees=degrees,
+            selected_degree=selected_degree,
+            selected_level=None,
+            initial_radius=float(controls.radius_slider.value),
+            initial_curvature=float(controls.curvature_slider.value),
+            heatmap_idx=heatmap_idx,
+            guide_indices=guide_indices,
+            title=title,
+        )
     return widget
 
 
@@ -234,14 +249,14 @@ def plot_interactive_filtration_with_landscape(
     triangle_flatshading: bool = False,
     show_axes: bool = False,
     background_color: str = "white",
-    as_marimo: bool = False,
+    renderer: str | None = None,
 ):
     """Interactive geodesic bifiltration slice beside one landscape level."""
     widgets, go = _require_interactive_dependencies()
     context = _build_context(t_vectorize)
-    degrees = _validated_degrees(context.spec)
+    degrees = [int(degree) for degree in context.spec.degrees]
     selected_degree = _select_degree(degrees, initial_degree)
-    landscapes = _validate_landscapes(t_vectorize, degrees, context.resolution)
+    landscapes = _landscape_arrays(t_vectorize, degrees, context.resolution)
 
     if landscape_vmax is None:
         landscape_vmax = _finite_max(landscapes.values(), default=1.0)
@@ -397,9 +412,292 @@ def plot_interactive_filtration_with_landscape(
 
     figure_row = widgets.HBox([filtration_view.fig, vector_fig])
     widget = widgets.VBox([widgets.VBox(control_rows), figure_row])
-    if as_marimo:
-        return _as_marimo_anywidget(widget)
+    if _browser_renderer_requested(renderer):
+        _write_vectorized_filtration_browser_html(
+            filtration_fig=filtration_view.fig,
+            vector_fig=vector_fig,
+            context=context,
+            values=landscapes,
+            kind="landscape",
+            degrees=degrees,
+            selected_degree=selected_degree,
+            selected_level=int(level_slider.value),
+            initial_radius=float(controls.radius_slider.value),
+            initial_curvature=float(controls.curvature_slider.value),
+            heatmap_idx=heatmap_idx,
+            guide_indices=guide_indices,
+            title=title,
+        )
     return widget
+
+
+def _browser_renderer_requested(renderer):
+    if renderer in (None, "widget"):
+        return False
+    if renderer == "browser":
+        return True
+    raise ValueError("renderer must be None, 'widget', or 'browser'.")
+
+
+def _write_vectorized_filtration_browser_html(
+    *,
+    filtration_fig,
+    vector_fig,
+    context,
+    values,
+    kind,
+    degrees,
+    selected_degree,
+    selected_level,
+    initial_radius,
+    initial_curvature,
+    heatmap_idx,
+    guide_indices,
+    title,
+):
+    """Open a standalone browser version with JavaScript-backed controls."""
+    import html
+    import json
+    import tempfile
+    import webbrowser
+
+    import plotly.graph_objects as go
+    import plotly.io as pio
+
+    def _trace_index(fig, name):
+        return next(
+            (idx for idx, trace in enumerate(fig.data) if trace.name == name),
+            None,
+        )
+
+    def _json_safe(value):
+        if isinstance(value, np.ndarray):
+            return _json_safe(value.tolist())
+        if isinstance(value, dict):
+            return {str(key): _json_safe(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [_json_safe(item) for item in value]
+        if isinstance(value, (np.integer, int)):
+            return int(value)
+        if isinstance(value, (np.floating, float)):
+            value = float(value)
+            return value if np.isfinite(value) else None
+        return value
+
+    if kind == "hilbert_matrix":
+        browser_values = {
+            degree: _display_vector_grid(
+                values[degree], context.curvature_filtration
+            )
+            for degree in degrees
+        }
+        value_name = "Hilbert value"
+    else:
+        browser_values = {
+            degree: [
+                _display_vector_grid(level, context.curvature_filtration)
+                for level in values[degree]
+            ]
+            for degree in degrees
+        }
+        value_name = "Landscape value"
+
+    radius_idx = int(
+        np.argmin(np.abs(context.radius_values - float(initial_radius)))
+    )
+    curvature_idx = int(
+        np.argmin(np.abs(context.curvature_values - float(initial_curvature)))
+    )
+    state = _json_safe(
+        {
+            "V": context.V,
+            "eu": context.eu,
+            "ev": context.ev,
+            "T": context.T,
+            "reqV": context.reqV,
+            "reqE": context.reqE,
+            "reqT": context.reqT,
+            "radiusValues": context.radius_values,
+            "curvatureValues": context.curvature_values,
+            "values": browser_values,
+            "kind": kind,
+            "degrees": degrees,
+            "selectedDegree": selected_degree,
+            "selectedLevel": selected_level,
+            "initialRadiusIdx": radius_idx,
+            "initialCurvatureIdx": curvature_idx,
+            "triangleIdx": _trace_index(filtration_fig, "Triangles"),
+            "edgeIdx": _trace_index(filtration_fig, "Edges"),
+            "vertexIdx": _trace_index(filtration_fig, "Vertices"),
+            "heatmapIdx": heatmap_idx,
+            "radiusGuideIdx": guide_indices.radius_line,
+            "curvatureGuideIdx": guide_indices.curvature_line,
+            "markerIdx": guide_indices.marker,
+            "valueName": value_name,
+        }
+    )
+
+    filtration_html = pio.to_html(
+        go.Figure(filtration_fig),
+        include_plotlyjs=True,
+        full_html=False,
+        div_id="filtration-plot",
+    )
+    vector_html = pio.to_html(
+        go.Figure(vector_fig),
+        include_plotlyjs=False,
+        full_html=False,
+        div_id="vectorization-plot",
+    )
+    escaped_title = html.escape(str(title))
+    state_json = json.dumps(state, allow_nan=False)
+    html_text = f"""<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{escaped_title}</title>
+  <style>
+    body {{ margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
+    .controls {{ display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 14px 18px 0; }}
+    .control {{ align-items: center; display: grid; gap: 8px; grid-template-columns: auto minmax(180px, 360px) 70px; }}
+    .plots {{ display: flex; overflow-x: auto; }}
+    .value {{ flex-basis: 100%; font-size: 18px; }}
+    input[type="range"] {{ width: 100%; }}
+    select {{ min-width: 90px; }}
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <label class="control"><span>radius</span><input id="radius-slider" type="range"><output id="radius-value"></output></label>
+    <label class="control"><span>curvature</span><input id="curvature-slider" type="range"><output id="curvature-value"></output></label>
+    <label id="degree-control"><span>degree </span><select id="degree-select"></select></label>
+    <label id="level-control"><span>level </span><select id="level-select"></select></label>
+    <div id="selected-value" class="value"></div>
+  </div>
+  <div class="plots">{filtration_html}{vector_html}</div>
+  <script>
+    const state = {state_json};
+    const filtrationPlot = document.getElementById("filtration-plot");
+    const vectorPlot = document.getElementById("vectorization-plot");
+    const radiusSlider = document.getElementById("radius-slider");
+    const curvatureSlider = document.getElementById("curvature-slider");
+    const degreeSelect = document.getElementById("degree-select");
+    const levelSelect = document.getElementById("level-select");
+
+    function configureSlider(slider, values, initialIndex) {{
+      slider.min = 0;
+      slider.max = values.length - 1;
+      slider.step = 1;
+      slider.value = initialIndex;
+    }}
+
+    function selectedGrid() {{
+      const degreeValues = state.values[degreeSelect.value];
+      return state.kind === "landscape" ? degreeValues[Number(levelSelect.value)] : degreeValues;
+    }}
+
+    function updateLevelOptions() {{
+      if (state.kind !== "landscape") return;
+      const previous = Number(levelSelect.value || 0);
+      const count = state.values[degreeSelect.value].length;
+      levelSelect.replaceChildren();
+      for (let level = 0; level < count; level += 1) {{
+        levelSelect.add(new Option(String(level), String(level)));
+      }}
+      levelSelect.value = String(Math.min(previous, count - 1));
+    }}
+
+    function visible(requiredRows, index, curvatureIdx, radiusValue) {{
+      const required = requiredRows[index][curvatureIdx];
+      return required !== null && radiusValue >= required;
+    }}
+
+    function update() {{
+      const radiusIdx = Number(radiusSlider.value);
+      const curvatureIdx = Number(curvatureSlider.value);
+      const radius = state.radiusValues[radiusIdx];
+      const curvature = state.curvatureValues[curvatureIdx];
+
+      document.getElementById("radius-value").value = Number(radius).toPrecision(4);
+      document.getElementById("curvature-value").value = Number(curvature).toPrecision(4);
+
+      if (state.triangleIdx !== null) {{
+        const i = [], j = [], k = [];
+        for (let idx = 0; idx < state.T.length; idx += 1) {{
+          if (visible(state.reqT, idx, curvatureIdx, radius)) {{
+            i.push(state.T[idx][0]); j.push(state.T[idx][1]); k.push(state.T[idx][2]);
+          }}
+        }}
+        Plotly.restyle(filtrationPlot, {{i: [i], j: [j], k: [k]}}, [state.triangleIdx]);
+      }}
+      if (state.edgeIdx !== null) {{
+        const x = [], y = [], z = [];
+        for (let idx = 0; idx < state.eu.length; idx += 1) {{
+          if (visible(state.reqE, idx, curvatureIdx, radius)) {{
+            const u = state.eu[idx], v = state.ev[idx];
+            x.push(state.V[u][0], state.V[v][0], null);
+            y.push(state.V[u][1], state.V[v][1], null);
+            z.push(state.V[u][2], state.V[v][2], null);
+          }}
+        }}
+        Plotly.restyle(filtrationPlot, {{x: [x], y: [y], z: [z]}}, [state.edgeIdx]);
+      }}
+      if (state.vertexIdx !== null) {{
+        const x = [], y = [], z = [];
+        for (let idx = 0; idx < state.V.length; idx += 1) {{
+          if (visible(state.reqV, idx, curvatureIdx, radius)) {{
+            x.push(state.V[idx][0]); y.push(state.V[idx][1]); z.push(state.V[idx][2]);
+          }}
+        }}
+        Plotly.restyle(filtrationPlot, {{x: [x], y: [y], z: [z]}}, [state.vertexIdx]);
+      }}
+
+      const grid = selectedGrid();
+      const value = grid[curvatureIdx][radiusIdx];
+      const markerText = state.kind === "hilbert_matrix" && value !== null ? String(Math.round(value)) : "";
+      Plotly.restyle(vectorPlot, {{z: [grid]}}, [state.heatmapIdx]);
+      Plotly.restyle(vectorPlot, {{x: [[radius, radius]], y: [[state.curvatureValues[0], state.curvatureValues[state.curvatureValues.length - 1]]]}}, [state.radiusGuideIdx]);
+      Plotly.restyle(vectorPlot, {{x: [[state.radiusValues[0], state.radiusValues[state.radiusValues.length - 1]]], y: [[curvature, curvature]]}}, [state.curvatureGuideIdx]);
+      Plotly.restyle(vectorPlot, {{x: [[radius]], y: [[curvature]], text: [[markerText]], mode: state.kind === "hilbert_matrix" ? "markers+text" : "markers", textposition: "top right"}}, [state.markerIdx]);
+
+      const degree = degreeSelect.value;
+      const suffix = state.kind === "landscape" ? ` (degree ${{degree}}, level ${{levelSelect.value}})` : ` (degree ${{degree}})`;
+      Plotly.relayout(filtrationPlot, {{"title.text": `Filtration slice — curvature=${{Number(curvature).toPrecision(6)}}, radius=${{Number(radius).toPrecision(6)}}`}});
+      Plotly.relayout(vectorPlot, {{"title.text": `${{state.kind === "landscape" ? "Landscape" : "Hilbert matrix"}}${{suffix}}`}});
+      const displayValue = value === null ? "NA" : state.kind === "hilbert_matrix" ? String(Math.round(value)) : Number(value).toFixed(2);
+      document.getElementById("selected-value").innerHTML = `<b>${{state.valueName}}:</b> ${{displayValue}} &nbsp;&nbsp; r=${{Number(radius).toFixed(2)}}, c=${{Number(curvature).toFixed(2)}}`;
+    }}
+
+    configureSlider(radiusSlider, state.radiusValues, state.initialRadiusIdx);
+    configureSlider(curvatureSlider, state.curvatureValues, state.initialCurvatureIdx);
+    for (const degree of state.degrees) degreeSelect.add(new Option(String(degree), String(degree)));
+    degreeSelect.value = String(state.selectedDegree);
+    document.getElementById("degree-control").hidden = state.degrees.length === 1;
+    document.getElementById("level-control").hidden = state.kind !== "landscape";
+    updateLevelOptions();
+    if (state.kind === "landscape") levelSelect.value = String(state.selectedLevel);
+    radiusSlider.addEventListener("input", update);
+    curvatureSlider.addEventListener("input", update);
+    degreeSelect.addEventListener("change", () => {{ updateLevelOptions(); update(); }});
+    levelSelect.addEventListener("change", update);
+    update();
+  </script>
+</body>
+</html>
+"""
+
+    with tempfile.NamedTemporaryFile(
+        "w",
+        encoding="utf-8",
+        suffix=".html",
+        prefix="vectorized_filtration_",
+        delete=False,
+    ) as file:
+        file.write(html_text)
+        path = file.name
+
+    webbrowser.open(f"file://{path}")
+    return path
 
 
 class _Context:
@@ -448,13 +746,6 @@ class _Controls:
         self.curvature_slider = curvature_slider
 
 
-class _TraceIndices:
-    def __init__(self, *, triangles=None, edges=None, vertices=None):
-        self.triangles = triangles
-        self.edges = edges
-        self.vertices = vertices
-
-
 class _GuideIndices:
     def __init__(self, *, radius_line, curvature_line, marker):
         self.radius_line = radius_line
@@ -482,31 +773,12 @@ def _require_interactive_dependencies():
     return widgets, go
 
 
-def _validate_geodesic_vectorization(t_vectorize):
-    if t_vectorize is None:
-        raise ValueError("t_vectorize must not be None.")
-    if getattr(t_vectorize, "computed", None) is None:
-        raise ValueError("t_vectorize.computed is empty; compute or load it first.")
-
-    try:
-        filtration_spec = t_vectorize.t_mph.t_filtration.filtration_specification
-    except AttributeError as exc:
-        raise ValueError(
-            "t_vectorize must contain t_mph.t_filtration.filtration_specification."
-        ) from exc
-
-    if filtration_spec.distance_filtration != "geodesic":
-        raise ValueError(
-            "Interactive vectorized filtration plots require a geodesic "
-            "filtration."
-        )
-
-
 def _build_context(t_vectorize):
-    _validate_geodesic_vectorization(t_vectorize)
     spec = t_vectorize.vectorization_specification
     filtration = t_vectorize.t_mph.t_filtration
     filtration_spec = filtration.filtration_specification
+    if filtration_spec.distance_filtration != "geodesic":
+        raise ValueError("Interactive vectorized filtration plots require a geodesic filtration.")
     mesh = filtration.t_bio_data.mesh
     V, E, T, filtvalsV, filtvalsE, filtvalsT = _bifiltration_arrays(
         filtration.filtration
@@ -546,46 +818,12 @@ def _build_context(t_vectorize):
 
 
 def _vectorization_grids(spec):
-    resolution = tuple(int(value) for value in spec.resolution)
-    if len(resolution) != 2:
-        raise ValueError("vectorization_specification.resolution must have length 2.")
-    if resolution[0] < 1 or resolution[1] < 1:
-        raise ValueError("vectorization resolution values must be positive.")
-
-    distance_range = _validated_range(
-        "distance_range",
-        spec.distance_range,
+    """Sample ordered range pairs at the configured positive integer resolution."""
+    distance_size, curvature_size = spec.resolution
+    return (
+        np.linspace(*spec.distance_range, distance_size),
+        np.linspace(*spec.curvature_range, curvature_size),
     )
-    curvature_range = _validated_range(
-        "curvature_range",
-        spec.curvature_range,
-    )
-    radius_values = np.linspace(distance_range[0], distance_range[1], resolution[0])
-    curvature_values = np.linspace(
-        curvature_range[0],
-        curvature_range[1],
-        resolution[1],
-    )
-    return radius_values.astype(float), curvature_values.astype(float)
-
-
-def _validated_range(name, values):
-    if len(values) != 2:
-        raise ValueError(f"{name} must contain exactly two values.")
-    start = float(values[0])
-    end = float(values[1])
-    if not np.isfinite(start) or not np.isfinite(end):
-        raise ValueError(f"{name} values must be finite.")
-    if end < start:
-        raise ValueError(f"{name} must be increasing.")
-    return start, end
-
-
-def _validated_degrees(spec):
-    degrees = [int(degree) for degree in spec.degrees]
-    if not degrees:
-        raise ValueError("vectorization_specification.degrees must not be empty.")
-    return degrees
 
 
 def _select_degree(degrees, initial_degree):
@@ -599,11 +837,9 @@ def _select_degree(degrees, initial_degree):
     return initial_degree
 
 
-def _validate_hilbert_matrices(t_vectorize, degrees, resolution):
+def _hilbert_arrays(t_vectorize, degrees, resolution):
     matrices = {}
     for degree in degrees:
-        if degree not in t_vectorize.computed:
-            raise ValueError(f"Missing Hilbert matrix for degree {degree}.")
         matrix = np.asarray(t_vectorize.computed[degree], dtype=float)
         if matrix.shape != resolution:
             raise ValueError(
@@ -614,12 +850,10 @@ def _validate_hilbert_matrices(t_vectorize, degrees, resolution):
     return matrices
 
 
-def _validate_landscapes(t_vectorize, degrees, resolution):
+def _landscape_arrays(t_vectorize, degrees, resolution):
     landscapes = {}
     for degree in degrees:
         key = f"landscape_degree_{degree}"
-        if key not in t_vectorize.computed:
-            raise ValueError(f"Missing landscape array {key!r}.")
         degree_landscapes = np.asarray(t_vectorize.computed[key], dtype=float)
         if degree_landscapes.ndim != 3:
             raise ValueError(f"{key} must have shape (levels, x, y).")
@@ -653,7 +887,7 @@ def _required_radii(filtvals_lists, internal_curvature_values):
     )
     for simplex_idx, corners in enumerate(filtvals_lists):
         for c_idx, curvature_value in enumerate(internal_curvature_values):
-            required[simplex_idx, c_idx] = _required_r_at_c(
+            required[simplex_idx, c_idx] = required_radius_at_curvature(
                 corners,
                 curvature_value,
             )
@@ -746,57 +980,6 @@ def _sync_filtration_view(filtration_view, context, r_idx, c_idx):
     filtration_view.r_slider.value = float(context.radius_values[int(r_idx)])
 
 
-def _create_filtration_figure(
-    *,
-    go,
-    title,
-    width,
-    height,
-    background_color,
-    show_axes,
-):
-    return go.FigureWidget(
-        layout=go.Layout(
-            title=title,
-            width=width,
-            height=height,
-            margin=dict(l=0, r=0, t=50, b=0),
-            scene=dict(
-                xaxis=dict(
-                    title="x",
-                    visible=bool(show_axes),
-                    showgrid=bool(show_axes),
-                    zeroline=False,
-                ),
-                yaxis=dict(
-                    title="y",
-                    visible=bool(show_axes),
-                    showgrid=bool(show_axes),
-                    zeroline=False,
-                ),
-                zaxis=dict(
-                    title="z",
-                    visible=bool(show_axes),
-                    showgrid=bool(show_axes),
-                    zeroline=False,
-                ),
-                bgcolor=background_color,
-                aspectmode="data",
-            ),
-            paper_bgcolor=background_color,
-            plot_bgcolor=background_color,
-            showlegend=True,
-            legend=dict(
-                x=0.01,
-                y=0.99,
-                bgcolor="rgba(255,255,255,0.65)",
-                bordercolor="rgba(0,0,0,0.12)",
-                borderwidth=1,
-            ),
-        )
-    )
-
-
 def _create_vector_figure(
     *,
     go,
@@ -815,104 +998,6 @@ def _create_vector_figure(
             plot_bgcolor=background_color,
             showlegend=False,
         )
-    )
-
-
-def _add_filtration_traces(
-    *,
-    fig,
-    go,
-    context,
-    show_context_mesh,
-    context_opacity,
-    context_color,
-    show_vertices,
-    show_edges,
-    show_triangles,
-    vertex_size,
-    vertex_color,
-    vertex_opacity,
-    edge_width,
-    edge_color,
-    edge_opacity,
-    triangle_color,
-    triangle_opacity,
-    triangle_flatshading,
-):
-    V = context.V
-    if show_context_mesh:
-        Vctx = np.asarray(context.mesh.vertices, dtype=float)
-        Fctx = np.asarray(context.mesh.faces, dtype=int)
-
-        if Fctx.size > 0:
-            context_trace = go.Mesh3d(
-                x=Vctx[:, 0].tolist(), y=Vctx[:, 1].tolist(), z=Vctx[:, 2].tolist(),
-                i=Fctx[:, 0].tolist(), j=Fctx[:, 1].tolist(), k=Fctx[:, 2].tolist(),
-                color=context_color,
-                opacity=float(context_opacity),
-                name="Mesh",
-                showscale=False,
-                hoverinfo="skip",
-            )
-            fig.add_trace(context_trace)
-
-    # Keep trace indices stable
-    tri_idx = None
-    edge_idx = None
-    vert_idx = None
-
-    if show_triangles:
-        tri_trace = go.Mesh3d(
-            x=V[:, 0].tolist(), y=V[:, 1].tolist(), z=V[:, 2].tolist(),
-            i=[],
-            j=[],
-            k=[],
-            color=triangle_color,
-            opacity=float(triangle_opacity),
-            flatshading=bool(triangle_flatshading),
-            lighting=dict(
-                ambient=0.55,
-                diffuse=0.8,
-                specular=0.2,
-                roughness=0.6,
-                fresnel=0.15,
-            ),
-            name="Triangles",
-            showscale=False,
-            hoverinfo="skip",
-        )
-        fig.add_trace(tri_trace)
-        tri_idx = len(fig.data) - 1
-
-    if show_edges:
-        edge_trace = go.Scatter3d(
-            mode="lines",
-            line=dict(color=edge_color, width=edge_width),
-            opacity=float(edge_opacity),
-            name="Edges",
-            hoverinfo="skip",
-        )
-        fig.add_trace(edge_trace)
-        edge_idx = len(fig.data) - 1
-
-    if show_vertices:
-        vert_trace = go.Scatter3d(
-            mode="markers",
-            marker=dict(
-                color=vertex_color,
-                size=vertex_size,
-                opacity=float(vertex_opacity),
-            ),
-            name="Vertices",
-            hoverinfo="skip",
-        )
-        fig.add_trace(vert_trace)
-        vert_idx = len(fig.data) - 1
-
-    return _TraceIndices(
-        triangles=tri_idx,
-        edges=edge_idx,
-        vertices=vert_idx,
     )
 
 
@@ -974,6 +1059,7 @@ def _update_parameter_guides(
     context,
     radius_value,
     curvature_value,
+    marker_text=None,
 ):
     fig.data[guide_indices.radius_line].x = [radius_value, radius_value]
     fig.data[guide_indices.radius_line].y = [
@@ -987,6 +1073,10 @@ def _update_parameter_guides(
     fig.data[guide_indices.curvature_line].y = [curvature_value, curvature_value]
     fig.data[guide_indices.marker].x = [radius_value]
     fig.data[guide_indices.marker].y = [curvature_value]
+    if marker_text is not None:
+        fig.data[guide_indices.marker].mode = "markers+text"
+        fig.data[guide_indices.marker].text = [marker_text]
+        fig.data[guide_indices.marker].textposition = "top right"
 
 
 def _build_shared_controls(
@@ -1051,79 +1141,6 @@ def _slider_indices(context, controls):
     return r_idx, c_idx, float(context.radius_values[r_idx]), float(
         context.curvature_values[c_idx]
     )
-
-
-def _update_filtration_traces(
-    *,
-    fig,
-    trace_indices,
-    context,
-    r_idx,
-    c_idx,
-    show_vertices,
-    show_edges,
-    show_triangles,
-):
-    vmask, emask, tmask = _filtration_slice_masks(
-        context=context,
-        r_idx=r_idx,
-        c_idx=c_idx,
-    )
-
-    if show_triangles and trace_indices.triangles is not None:
-        Tsub = context.T[tmask]
-        fig.data[trace_indices.triangles].i = Tsub[:, 0].tolist() if Tsub.size else []
-        fig.data[trace_indices.triangles].j = Tsub[:, 1].tolist() if Tsub.size else []
-        fig.data[trace_indices.triangles].k = Tsub[:, 2].tolist() if Tsub.size else []
-
-    if show_edges and trace_indices.edges is not None:
-        x, y, z = _edges_as_segments(context, emask)
-        fig.data[trace_indices.edges].x = x
-        fig.data[trace_indices.edges].y = y
-        fig.data[trace_indices.edges].z = z
-
-    if show_vertices and trace_indices.vertices is not None:
-        Vsub = context.V[vmask]
-        fig.data[trace_indices.vertices].x = Vsub[:, 0].tolist()
-        fig.data[trace_indices.vertices].y = Vsub[:, 1].tolist()
-        fig.data[trace_indices.vertices].z = Vsub[:, 2].tolist()
-
-
-def _filtration_slice_masks(*, context, r_idx, c_idx):
-    r_value = context.radius_values[int(r_idx)]
-    c_idx = int(c_idx)
-    return (
-        r_value >= context.reqV[:, c_idx],
-        r_value >= context.reqE[:, c_idx],
-        r_value >= context.reqT[:, c_idx],
-    )
-
-
-def _edges_as_segments(context_or_vertices, edges_or_mask, mask=None):
-    if mask is None:
-        context = context_or_vertices
-        V = context.V
-        eu = context.eu
-        ev = context.ev
-        mask = edges_or_mask
-    else:
-        V = context_or_vertices
-        E = edges_or_mask
-        eu = np.asarray(E[:, 0], dtype=int)
-        ev = np.asarray(E[:, 1], dtype=int)
-
-    if not np.any(mask):
-        return [], [], []
-    uu = eu[mask]
-    vv = ev[mask]
-    x = []
-    y = []
-    z = []
-    for u, v in zip(uu, vv):
-        x.extend([float(V[u, 0]), float(V[v, 0]), None])
-        y.extend([float(V[u, 1]), float(V[v, 1]), None])
-        z.extend([float(V[u, 2]), float(V[v, 2]), None])
-    return x, y, z
 
 
 def _update_vector_axes(fig, context):

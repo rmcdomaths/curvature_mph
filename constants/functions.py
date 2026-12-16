@@ -23,6 +23,16 @@ def mid_anchor(n):
     lo, hi = (n - 1) // 2, n // 2
     return lo, lo == hi
 
+def curvature_axis_symbol(curvature_type):
+    """Mathtext axis-label symbol for a curvature type (plot labels only). """
+    symbols = {
+        'k1': r'$\kappa_1$',
+        'k2': r'$\kappa_2$',
+        'mean': r'$(\kappa_1+\kappa_2)/2$',
+        'gaussian_prod': r'$\kappa_1\cdot\kappa_2$',
+    }
+    return symbols.get(curvature_type, curvature_type)
+
 def do_routine(TObject, routine):
 
     computed = None

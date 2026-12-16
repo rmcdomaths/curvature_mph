@@ -136,14 +136,9 @@ class TVectorize(object):
 
         elif self.vectorization_specification.vectorization_type == 'hilbert_matrix':
 
-            resolution = self.vectorization_specification.resolution
-            res_x, res_y = resolution
-            box = self._get_box()
-            distance_range = (box[0][0], box[1][0])
-            curvature_range = (box[0][1], box[1][1])
-            x = np.linspace(distance_range[0], distance_range[1], res_x)
-            y = np.linspace(curvature_range[0], curvature_range[1], res_y)
-            grid = [x, y]
+            hilbert_specification = self.vectorization_specification
+            resolution = hilbert_specification.resolution
+            curvature_filtration = self.t_mph.t_filtration.filtration_specification.curvature_filtration
 
             mph_hilbert_matrix_by_degree = {}
             minpres = self.t_mph.computed_minpres
@@ -153,23 +148,25 @@ class TVectorize(object):
                     "Use TMPHSpecification(compute_targets='both' or 'minpres')."
                 )
 
-            for di, degree in enumerate(self.vectorization_specification.degrees):
+            for degree in self.vectorization_specification.degrees:
                 if degree not in minpres.keys():
                     raise ValueError(f"Missing minimal presentation for degree {degree}.")
-                minimal_presentation = minpres[degree]
-                signed_measure = mp.signed_measure(
-                    minimal_presentation,
-                    degrees=[degree],
+                signed_measure = self.t_mph.get_signed_measure(
+                    degree=degree,
                     invariant="hilbert",
                     grid_strategy="exact",
-                )[0]
-
-                values = mp.point_measure.integrate_measure(
-                    *signed_measure,
-                    filtration_grid=grid,
                 )
 
-                mph_hilbert_matrix_by_degree[degree] = values
+                box = get_box(
+                    distance_range=hilbert_specification.distance_range,
+                    curvature_range=hilbert_specification.curvature_range,
+                    curvature_filtration=curvature_filtration,
+                )
+                distance_values = np.linspace(box[0][0], box[1][0], resolution[0])
+                curvature_values = np.linspace(box[0][1], box[1][1], resolution[1])
+                mph_hilbert_matrix_by_degree[degree] =  np.asarray(
+                    mp.point_measure.integrate_measure(*signed_measure, filtration_grid=[distance_values, curvature_values],)
+                )
 
             return mph_hilbert_matrix_by_degree
 

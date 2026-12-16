@@ -4,19 +4,10 @@ from constants.bifiltration_types import SimplicialBifiltration
 from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 
 from plot.plot_meshes import set_3d_axes_equal, style_3d_mesh_axis, plot_mesh_surface
-
-
-def _as_marimo_anywidget(widget):
-    if hasattr(widget, "_esm"):
-        import marimo as mo
-
-        return mo.ui.anywidget(widget)
-    for child in getattr(widget, "children", ()):
-        try:
-            return _as_marimo_anywidget(child)
-        except TypeError:
-            pass
-    raise TypeError("No anywidget-compatible child was found.")
+from tda.bifiltration_slices import (
+    bifiltration_masks,
+    required_radius_at_curvature,
+)
 
 
 def plot_mesh_bifiltration_slice(
@@ -42,6 +33,8 @@ def plot_mesh_bifiltration_slice(
     edge_width: float = 0.5,
     triangle_color: str = "#f97316",
     triangle_alpha: float = 0.62,
+    shade_triangles: bool = False,
+    hide_redundant_simplices: bool = False,
     view=None,
     show_axes: bool = False,
     title: str | None = None,
@@ -64,6 +57,11 @@ def plot_mesh_bifiltration_slice(
         natural curvature coordinates and converted internally.
     curvature_filtration:
         Either `"sublevel"` or `"superlevel"`.
+    shade_triangles:
+        Apply surface lighting to selected faces without changing slice masks.
+    hide_redundant_simplices:
+        Omit edges covered by drawn faces and vertices covered by drawn edges
+        or faces. Isolated vertices and edge-only components remain visible.
 
     Returns
     -------
@@ -75,7 +73,7 @@ def plot_mesh_bifiltration_slice(
     if curvature_filtration not in {"sublevel", "superlevel"}:
         raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
 
-    V, E, T, filtvalsV, filtvalsE, filtvalsT = _bifiltration_arrays(bifiltration)
+    V, E, T, *_ = _bifiltration_arrays(bifiltration)
     radius_threshold = float(radius_threshold)
     curvature_threshold = float(curvature_threshold)
     if not np.isfinite(radius_threshold) or not np.isfinite(curvature_threshold):
@@ -86,21 +84,29 @@ def plot_mesh_bifiltration_slice(
         curvature_filtration=curvature_filtration,
     )
 
-    vmask = _slice_mask(
-        filtvalsV,
-        radius_threshold=radius_threshold,
-        curvature_threshold=bifiltration_curvature,
+    vmask, emask, tmask = bifiltration_masks(
+        bifiltration,
+        curvature_coordinate=bifiltration_curvature,
+        distance_threshold=radius_threshold,
     )
-    emask = _slice_mask(
-        filtvalsE,
-        radius_threshold=radius_threshold,
-        curvature_threshold=bifiltration_curvature,
-    )
-    tmask = _slice_mask(
-        filtvalsT,
-        radius_threshold=radius_threshold,
-        curvature_threshold=bifiltration_curvature,
-    )
+
+    drawn_edges, drawn_vertices = emask.copy(), vmask.copy()
+    if hide_redundant_simplices:
+        selected_triangles = T[tmask] if show_triangles else np.empty((0, 3), dtype=int)
+        if len(selected_triangles):
+            face_edges = np.concatenate([
+                selected_triangles[:, [0, 1]], selected_triangles[:, [1, 2]],
+                selected_triangles[:, [0, 2]],
+            ])
+            face_edges.sort(axis=1)
+            edge_codes = np.sort(E, axis=1)
+            drawn_edges &= ~np.isin(
+                edge_codes[:, 0] * len(V) + edge_codes[:, 1],
+                face_edges[:, 0] * len(V) + face_edges[:, 1],
+            )
+            drawn_vertices[np.unique(selected_triangles)] = False
+        if show_edges:
+            drawn_vertices[np.unique(E[emask])] = False
 
     if ax is None:
         fig = plt.figure(figsize=(6, 6))
@@ -127,15 +133,16 @@ def plot_mesh_bifiltration_slice(
         triangle_collection = Poly3DCollection(
             V[selected_triangles],
             facecolors=triangle_color,
-            edgecolors="none",
+            edgecolors=(0, 0, 0, 0) if shade_triangles else "none",
             linewidths=0.0,
             alpha=triangle_alpha,
+            shade=shade_triangles,
         )
         triangle_collection.set_zorder(2)
         ax.add_collection3d(triangle_collection)
 
-    if show_edges and np.any(emask):
-        segments = V[E[emask]]
+    if show_edges and np.any(drawn_edges):
+        segments = V[E[drawn_edges]]
         edge_collection = Line3DCollection(
             segments,
             colors=edge_color,
@@ -145,8 +152,8 @@ def plot_mesh_bifiltration_slice(
         edge_collection.set_zorder(3)
         ax.add_collection3d(edge_collection)
 
-    if show_vertices and np.any(vmask):
-        selected_vertices = V[vmask]
+    if show_vertices and np.any(drawn_vertices):
+        selected_vertices = V[drawn_vertices]
         vertex_collection = ax.scatter(
             selected_vertices[:, 0],
             selected_vertices[:, 1],
@@ -231,42 +238,6 @@ def _curvature_to_bifiltration_coordinate(
         return float(curvature_threshold)
     raise ValueError("curvature_filtration must be 'sublevel' or 'superlevel'.")
 
-
-def _slice_mask(
-    filtvals_lists,
-    radius_threshold: float,
-    curvature_threshold: float,
-) -> np.ndarray:
-    return np.asarray(
-        [
-            radius_threshold >= _required_r_at_c(corners, curvature_threshold)
-            for corners in filtvals_lists
-        ],
-        dtype=bool,
-    )
-
-
-def _required_r_at_c(corners, c, tol=1e-12):
-    """Return the first radius needed at curvature coordinate c."""
-    if not corners:
-        return np.inf
-    if c < corners[-1][1] - tol:
-        return np.inf
-    if c >= corners[0][1] - tol:
-        return float(corners[0][0])
-
-    lo, hi = 0, len(corners) - 1
-    ans = None
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        cmid = corners[mid][1]
-        if cmid <= c + tol:
-            ans = mid
-            hi = mid - 1
-        else:
-            lo = mid + 1
-
-    return float(corners[ans][0]) if ans is not None else np.inf
 
 
 def _write_mesh_bifiltration_browser_html(
@@ -517,7 +488,6 @@ def plot_mesh_bifiltration_interactive(
     show_axes: bool = True,
     background_color: str = "white",
     browser: bool = False,
-    as_marimo=False,
 ):
     """
     Interactive Jupyter viewer for bifiltration slices with Plotly + ipywidgets.
@@ -586,9 +556,7 @@ def plot_mesh_bifiltration_interactive(
     T = np.asarray(bifilt.T, dtype=int)
     filtvalsV = bifilt.filtvalsV
     filtvalsE = bifilt.filtvalsE
-    filtvalsT = getattr(bifilt, "filtvalsT", None)
-    if filtvalsT is None:
-        filtvalsT = [[] for _ in range(T.shape[0])]
+    filtvalsT = bifilt.filtvalsT
 
     n = V.shape[0]
     m = eu.shape[0]
@@ -598,24 +566,10 @@ def plot_mesh_bifiltration_interactive(
     # Helpers
     # ----------------------------
     def _collect_c_bounds(filtvals_lists):
-        cmin = None
-        cmax = None
-        for corners in filtvals_lists:
-            for _r, c in corners:
-                c = float(c)
-                cmin = c if cmin is None else min(cmin, c)
-                cmax = c if cmax is None else max(cmax, c)
-        if cmin is None or cmax is None:
-            return None, None
-        return float(cmin), float(cmax)
+        return collect_c_bounds(filtvals_lists)
 
     def _collect_r_max(filtvals_lists):
-        rmax = 0.0
-        for corners in filtvals_lists:
-            for r, _c in corners:
-                r = float(r)
-                rmax = max(rmax, r)
-        return float(rmax)
+        return collect_r_max(filtvals_lists)
 
     def _edges_as_segments(mask):
         """Return x,y,z lists with JSON-safe separators for masked edges."""
@@ -693,19 +647,19 @@ def plot_mesh_bifiltration_interactive(
     for i in range(n):
         corners = filtvalsV[i]
         for k, c in enumerate(cs):
-            reqV[i, k] = _required_r_at_c(corners, c)
+            reqV[i, k] = required_radius_at_curvature(corners, c)
 
     reqE = np.full((m, cs.size), np.inf, dtype=float)
     for j in range(m):
         corners = filtvalsE[j]
         for k, c in enumerate(cs):
-            reqE[j, k] = _required_r_at_c(corners, c)
+            reqE[j, k] = required_radius_at_curvature(corners, c)
 
     reqT = np.full((t, cs.size), np.inf, dtype=float)
     for i in range(t):
         corners = filtvalsT[i]
         for k, c in enumerate(cs):
-            reqT[i, k] = _required_r_at_c(corners, c)
+            reqT[i, k] = required_radius_at_curvature(corners, c)
 
     # ----------------------------
     # FigureWidget + initial traces
@@ -892,44 +846,28 @@ def plot_mesh_bifiltration_interactive(
             vert_idx=vert_idx,
             title=title,
         )
-    if as_marimo:
-        return _as_marimo_anywidget(widget)
     return widget
 
 
-def collect_c_bounds(filtvals_lists):
-    cmin = None
-    cmax = None
-    for corners in filtvals_lists:
-        for _r, c in corners:
-            c = float(c)
-            cmin = c if cmin is None else min(cmin, c)
-            cmax = c if cmax is None else max(cmax, c)
-    if cmin is None or cmax is None:
+def collect_c_bounds(filtvals_lists: list[np.ndarray]) -> tuple[float | None, float | None]:
+    """Return internal curvature bounds across nonempty numeric staircases."""
+    values = [np.asarray(corners)[:, 1] for corners in filtvals_lists if len(corners)]
+    if not values:
         return None, None
-    return float(cmin), float(cmax)
+    curvatures = np.concatenate(values)
+    return float(np.min(curvatures)), float(np.max(curvatures))
 
 
-def collect_r_max(filtvals_lists):
-    rmax = 0.0
-    for corners in filtvals_lists:
-        for r, _c in corners:
-            r = float(r)
-            rmax = max(rmax, r)
-    return float(rmax)
+def collect_r_max(filtvals_lists: list[np.ndarray]) -> float:
+    """Return maximum geodesic radius, retaining the historical zero lower bound."""
+    values = [np.asarray(corners)[:, 0] for corners in filtvals_lists if len(corners)]
+    return float(max(0.0, np.max(np.concatenate(values)))) if values else 0.0
 
-
-def _get_filtvalsT(bifiltration):
-    filtvalsT = getattr(bifiltration, "filtvalsT", None)
-    if filtvalsT is None:
-        T = np.asarray(bifiltration.T, dtype=int)
-        filtvalsT = [[] for _ in range(T.shape[0])]
-    return filtvalsT
 
 
 def infer_bifiltration_bounds(bifiltration: SimplicialBifiltration):
     """Infer (c_min, c_max, r_max) from a bifiltration's vertex/edge/triangle corner lists."""
-    filtvalsT = _get_filtvalsT(bifiltration)
+    filtvalsT = bifiltration.filtvalsT
 
     cmin_v, cmax_v = collect_c_bounds(bifiltration.filtvalsV)
     cmin_e, cmax_e = collect_c_bounds(bifiltration.filtvalsE)
@@ -948,15 +886,6 @@ def infer_bifiltration_bounds(bifiltration: SimplicialBifiltration):
 
     return c_min, c_max, r_max
 
-
-def bifiltration_masks(bifiltration: SimplicialBifiltration, c: float, r: float):
-    """Boolean masks (vmask, emask, tmask) for vertices/edges/triangles present at (c, r)."""
-    filtvalsT = _get_filtvalsT(bifiltration)
-
-    vmask = np.array([r >= _required_r_at_c(corners, c) for corners in bifiltration.filtvalsV])
-    emask = np.array([r >= _required_r_at_c(corners, c) for corners in bifiltration.filtvalsE])
-    tmask = np.array([r >= _required_r_at_c(corners, c) for corners in filtvalsT])
-    return vmask, emask, tmask
 
 
 def plot_mesh_bifiltration_static(
@@ -980,8 +909,8 @@ def plot_mesh_bifiltration_static(
     triangle_color: str = "#E4572E",
     triangle_opacity: float = 0.45,
     cmap: str = "inferno",
-    vmin: float = None,
-    vmax: float = None,
+    vmin: float | None = None,
+    vmax: float | None = None,
 ):
     """
     Draw a single static (c, r) snapshot of a bifiltration onto a matplotlib 3D axis.

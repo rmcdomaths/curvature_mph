@@ -1,9 +1,16 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Literal
+
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 import numpy as np
 import trimesh
 from matplotlib import cm, colors
+from mpl_toolkits.mplot3d import proj3d
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 
@@ -184,11 +191,14 @@ def _get_3d_axis(ax):
 
 
 def _apply_view(ax, view) -> None:
+    """Apply ``(elev, azim)`` or ``(elev, azim, roll)`` in degrees."""
     if view is None:
         return
-    if len(view) != 2:
-        raise ValueError("view must be a two-value sequence: (elev, azim).")
-    ax.view_init(elev=float(view[0]), azim=float(view[1]))
+    if len(view) not in (2, 3):
+        raise ValueError(
+            "view must be a sequence (elev, azim) or (elev, azim, roll)."
+        )
+    ax.view_init(*(float(angle) for angle in view))
 
 
 def _value_limits(values, value_range) -> tuple[float, float]:
@@ -251,3 +261,214 @@ def _shade_facecolors(
     shaded = facecolors.copy()
     shaded[:, :3] *= shade[:, None]
     return shaded
+
+
+def fit_3d_axis_to_vertices(
+    ax: Axes,
+    vertices: np.ndarray,
+    *,
+    initial_zoom: float,
+    target_fraction: float,
+    maximum_zoom: float,
+    fit_region: Literal["axes", "figure"] = "axes",
+) -> float:
+    """Fit a fixed-view 3D mesh within its panel without distorting it.
+
+    ``fit_region="figure"`` fits the mesh to the whole figure rather than the
+    square 3D axes, for panels created with ``rectangular_3d_panel``.
+    """
+    vertices = np.asarray(vertices, dtype=float)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or len(vertices) == 0:
+        raise ValueError("vertices must have shape (n, 3) with n > 0.")
+    if not np.all(np.isfinite(vertices)):
+        raise ValueError("vertices must contain only finite coordinates.")
+
+    initial_zoom = float(initial_zoom)
+    target_fraction = float(target_fraction)
+    maximum_zoom = float(maximum_zoom)
+    if not np.isfinite(initial_zoom) or initial_zoom <= 0:
+        raise ValueError("initial_zoom must be a positive finite value.")
+    if not np.isfinite(target_fraction) or not 0 < target_fraction <= 1:
+        raise ValueError("target_fraction must be in (0, 1].")
+    if not np.isfinite(maximum_zoom) or maximum_zoom < initial_zoom:
+        raise ValueError("maximum_zoom must be finite and at least initial_zoom.")
+
+    figure = ax.get_figure()
+    zoom = initial_zoom
+    for _ in range(2):
+        figure.canvas.draw()
+        projected_x, projected_y, _ = proj3d.proj_transform(
+            vertices[:, 0],
+            vertices[:, 1],
+            vertices[:, 2],
+            ax.get_proj(),
+        )
+        projected_xy = ax.transData.transform(
+            np.column_stack((projected_x, projected_y))
+        )
+        projected_span = np.ptp(projected_xy, axis=0)
+        axis_bounds = (
+            figure.bbox if fit_region == "figure" else ax.get_window_extent()
+        )
+        axis_span = np.asarray((axis_bounds.width, axis_bounds.height), dtype=float)
+        if np.any(projected_span <= 0) or np.any(axis_span <= 0):
+            raise ValueError(
+                "The projected mesh and 3D panel must span two dimensions."
+            )
+
+        scale = float(np.min(target_fraction * axis_span / projected_span))
+        fitted_zoom = min(maximum_zoom, zoom * scale)
+        if np.isclose(fitted_zoom, zoom, rtol=1e-3, atol=1e-3):
+            break
+        try:
+            ax.set_box_aspect((1, 1, 1), zoom=fitted_zoom)
+        except TypeError:
+            # Older Matplotlib versions retain the initial view.
+            return initial_zoom
+        zoom = fitted_zoom
+
+    return float(zoom)
+
+
+def rectangular_3d_panel(
+    width_inches: float,
+    height_inches: float,
+) -> tuple[Figure, Axes]:
+    """Create an off-screen figure for a rectangular, undistorted 3D panel.
+
+    Matplotlib keeps 3D axes square. The returned 3D axes is a centred square
+    whose side is the panel's longer dimension; the figure edges crop it to the
+    requested rectangle. Render with ``render_figure_rgb``.
+    """
+    width_inches = float(width_inches)
+    height_inches = float(height_inches)
+    if not (width_inches > 0 and height_inches > 0):
+        raise ValueError("Panel width and height must be positive.")
+    side = max(width_inches, height_inches)
+    figure = Figure(figsize=(width_inches, height_inches), facecolor="white")
+    FigureCanvasAgg(figure)
+    ax = figure.add_axes(
+        (
+            (width_inches - side) / 2 / width_inches,
+            (height_inches - side) / 2 / height_inches,
+            side / width_inches,
+            side / height_inches,
+        ),
+        projection="3d",
+    )
+    return figure, ax
+
+
+def center_projected_vertices(ax: Axes, vertices: np.ndarray) -> None:
+    """Translate a 3D axes so the projected vertex bounding box is centred.
+
+    Intended for ``rectangular_3d_panel`` figures: moving the axes within its
+    figure changes neither the view nor the displayed scale.
+    """
+    vertices = np.asarray(vertices, dtype=float)
+    figure = ax.get_figure()
+    figure.canvas.draw()
+    projected_x, projected_y, _ = proj3d.proj_transform(
+        vertices[:, 0], vertices[:, 1], vertices[:, 2], ax.get_proj()
+    )
+    projected_xy = ax.transData.transform(np.column_stack((projected_x, projected_y)))
+    projected_center = (projected_xy.min(axis=0) + projected_xy.max(axis=0)) / 2
+    figure_center = np.asarray(
+        ((figure.bbox.x0 + figure.bbox.x1) / 2, (figure.bbox.y0 + figure.bbox.y1) / 2)
+    )
+    shift = (figure_center - projected_center) / np.asarray(
+        (figure.bbox.width, figure.bbox.height)
+    )
+    position = ax.get_position(original=True)
+    ax.set_position(
+        (position.x0 + shift[0], position.y0 + shift[1], position.width, position.height)
+    )
+
+
+def render_figure_rgb(figure: Figure, *, dpi: int) -> np.ndarray:
+    """Render a figure to an opaque RGB array of shape (height, width, 3)."""
+    dpi = int(dpi)
+    if dpi < 1:
+        raise ValueError("dpi must be a positive integer.")
+    figure.set_dpi(dpi)
+    canvas = FigureCanvasAgg(figure)
+    canvas.draw()
+    return np.asarray(canvas.buffer_rgba())[..., :3].copy()
+
+
+def projected_inches_per_unit(ax: Axes, vertices: np.ndarray) -> float:
+    """Return displayed inches per mesh-coordinate unit at the mesh's box centre.
+
+    The scale applies to lengths in the image plane at the depth of the
+    vertex bounding-box centre, which is the centre of the axes view. Under a
+    perspective projection, nearer geometry appears larger and farther geometry
+    smaller. Call after the figure has been drawn with the final view and zoom.
+    """
+    vertices = np.asarray(vertices, dtype=float)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or len(vertices) == 0:
+        raise ValueError("vertices must have shape (n, 3) with n > 0.")
+    lower = np.nanmin(vertices, axis=0)
+    upper = np.nanmax(vertices, axis=0)
+    centre = (lower + upper) / 2.0
+    step = 1e-4 * float(np.max(upper - lower))
+    samples = np.vstack((centre, centre + step * np.eye(3)))
+    projected_x, projected_y, _ = proj3d.proj_transform(
+        samples[:, 0], samples[:, 1], samples[:, 2], ax.get_proj()
+    )
+    display_xy = ax.transData.transform(np.column_stack((projected_x, projected_y)))
+    jacobian = (display_xy[1:] - display_xy[0]).T / step
+    image_plane_scales = np.linalg.svd(jacobian, compute_uv=False)
+    if not np.isclose(image_plane_scales[0], image_plane_scales[1], rtol=1e-2):
+        raise ValueError("The projected image-plane scale is not isotropic.")
+    return float(image_plane_scales.mean() / ax.get_figure().dpi)
+
+
+def replace_3d_panels_with_rasters(
+    figure: Figure,
+    mesh_axes: Sequence[Axes],
+    *,
+    dpi: int,
+) -> list[Axes]:
+    """Replace 3D axes with high-resolution images, retaining vector 2D panels."""
+    dpi = int(dpi)
+    if dpi < 1:
+        raise ValueError("dpi must be a positive integer.")
+
+    original_canvas = figure.canvas
+    figure.set_dpi(dpi)
+    raster_canvas = FigureCanvasAgg(figure)
+    raster_canvas.draw()
+    # The panels have an opaque white background. Store RGB rather than RGBA
+    # so PDF readers do not need to interpret an unnecessary soft mask.
+    rendered_figure = np.asarray(raster_canvas.buffer_rgba())[..., :3]
+    canvas_height, canvas_width = rendered_figure.shape[:2]
+
+    panel_images = []
+    panel_positions = []
+    for mesh_ax in mesh_axes:
+        bounds = mesh_ax.get_window_extent()
+        x0 = max(0, int(np.floor(bounds.x0)))
+        x1 = min(canvas_width, int(np.ceil(bounds.x1)))
+        y0 = max(0, canvas_height - int(np.ceil(bounds.y1)))
+        y1 = min(canvas_height, canvas_height - int(np.floor(bounds.y0)))
+        if x1 <= x0 or y1 <= y0:
+            raise ValueError("A component-localization panel has an empty extent.")
+        panel_images.append(rendered_figure[y0:y1, x0:x1].copy())
+        panel_positions.append(mesh_ax.get_position().frozen())
+
+    for mesh_ax in mesh_axes:
+        mesh_ax.remove()
+
+    raster_axes = []
+    for panel_image, panel_position in zip(
+        panel_images,
+        panel_positions,
+        strict=True,
+    ):
+        raster_ax = figure.add_axes(panel_position)
+        raster_ax.imshow(panel_image, interpolation="nearest", aspect="auto")
+        raster_ax.set_axis_off()
+        raster_axes.append(raster_ax)
+
+    figure.set_canvas(original_canvas)
+    return raster_axes
