@@ -18,7 +18,6 @@ The new recipe is `figures/mph_pipeline_overview.py`. It leaves the older
 bifiltration overview in place. Run from the repository root:
 
 ```sh
-DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
 MPLCONFIGDIR=/tmp/mplconfig \
 ./.venv/bin/python -m figures.mph_pipeline_overview
 ```
@@ -302,7 +301,6 @@ MPLCONFIGDIR=/tmp/mplconfig ./.venv/bin/python -m pytest -q tests/test_rbc_class
 ## Geodesic bifiltrations and vectorizations
 
 ```sh
-DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
 MPLCONFIGDIR=/tmp/mplconfig \
 ./.venv/bin/python -m figures.geodesic_bifiltration_overview
 ```

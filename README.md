@@ -24,15 +24,17 @@ Interactive viewers are optional. Install `plotly`, `ipywidgets`, and
 
 ## Reproducing the figures
 
-The repository includes example RBC meshes and two feature tables. A fresh
-clone needs four additional RBC meshes for the results and supplemental pages.
-Dendritic-spine meshes and annotation tables are local inputs. See the [data
-setup guide](data/README.md) for exact paths, annotation conversion, and sources.
+Input data live under `data/`: RBC meshes in `data/rbc/` and dendritic-spine
+meshes and annotation tables in `data/ds/`. The repository includes example RBC
+meshes and two feature tables; a fresh clone needs four additional RBC meshes for
+the results and supplemental pages, and the dendritic-spine data are local inputs.
+To keep the data elsewhere, set `RBC_DATA_DIR` or `DENDRITIC_SPINE_DATA_DIR`. See
+the [data setup guide](data/README.md) for exact paths, annotation conversion,
+and sources.
 
 ### Dendritic spines
 
 ```sh
-export DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected
 ./.venv/bin/python -m scripts.ds.precompute_paper_inputs
 ./.venv/bin/python -m figures.ds.reproduce paper
 ```

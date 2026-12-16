@@ -1,6 +1,6 @@
 """Two-domain main-text pipeline with a kNN-coloured RBC feature plane.
 
-Run ``python -m figures.mph_pipeline_overview`` with DENDRITIC_SPINE_DATA_DIR.
+Run ``python -m figures.mph_pipeline_overview``; dendritic-spine data come from ``DS_DATA_DIR``.
 RBC loop scores come from ``RBC_FEATURE_CSV`` (override with the environment variable
 of the same name); the plane is coloured by ``KNN_NEIGHBORS`` nearest neighbours.
 The kNN is display-only: no accuracy or predictions are computed. All computed
@@ -32,8 +32,9 @@ from scipy.sparse.csgraph import connected_components
 
 from constants.values import CellTypeColors
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
+from constants.rbc.paths import RBC_DATA_DIR
 from constants.ds.paths import (
-    DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT,
+    DS_DATA_DIR, DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT,
 )
 from constants.specifications import (
@@ -317,7 +318,7 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
     ):
         raise ValueError("This recipe requires the geodesic Gaussian-product superlevel paper configuration.")
     print("Computing discocyte k1-superlevel bifiltration and two loop landscapes", flush=True)
-    rbc_data = TRBC(RBC_FILE, REPOSITORY_ROOT / "data" / RBC_CLASS, None,
+    rbc_data = TRBC(RBC_FILE, RBC_DATA_DIR / RBC_CLASS, None,
                    principal_radius=RBC_PRINCIPAL_RADIUS, clip_curvature_percentiles=RBC_CLIP_PERCENTILES)
     rbc_spec = PresetFiltrationSpecifications("geodesic", "k1", "superlevel").get("RBC")
     rbc_spec.scale_curvature = RBC_CURVATURE_SCALE
@@ -843,9 +844,7 @@ def generate_pipeline_overview(
 
 
 def main() -> None:
-    data_dir = os.environ.get("DENDRITIC_SPINE_DATA_DIR")
-    if not data_dir:
-        raise SystemExit("Set DENDRITIC_SPINE_DATA_DIR to the local Neuropil-selected directory.")
+    data_dir = DS_DATA_DIR
     for kind, path in generate_pipeline_overview(
         data_dir, rbc_feature_csv=os.environ.get("RBC_FEATURE_CSV") or RBC_FEATURE_CSV,
     ).items():

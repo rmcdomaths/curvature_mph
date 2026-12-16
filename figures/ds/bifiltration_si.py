@@ -1,7 +1,7 @@
 """SI pages: one geodesic Gaussian-product bifiltration page per selected dendrite.
 
-Run ``python -m figures.ds.bifiltration_si`` from the repository root with
-DENDRITIC_SPINE_DATA_DIR set. Each page shows the curvature-coloured mesh, the
+Run ``python -m figures.ds.bifiltration_si`` from the repository root with the
+data in ``DS_DATA_DIR``. Each page shows the curvature-coloured mesh, the
 degree-0 Hilbert matrix with the paper ROI, and a grid of bifiltration slices
 whose grades are shared by every dendrite. Curvature grades are absolute values
 of c, chosen clearly inside or clearly outside the paper ROI. Each page is a
@@ -16,7 +16,6 @@ from dataclasses import asdict, dataclass
 from hashlib import sha256
 from importlib.metadata import version
 import json
-import os
 from pathlib import Path
 
 import matplotlib
@@ -30,7 +29,7 @@ from scipy.sparse.csgraph import connected_components
 
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
 from constants.ds.paths import (
-    DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT, DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT,
+    DS_DATA_DIR, DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT, DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT,
 )
 from constants.specifications import PresetFiltrationSpecifications, Routine, TMPHSpecification
 from figures.bifiltration_panels import (
@@ -314,9 +313,7 @@ def generate_ds_bifiltration_si(
 
 
 def main() -> None:
-    data_dir = os.environ.get("DENDRITIC_SPINE_DATA_DIR")
-    if not data_dir:
-        raise SystemExit("Set DENDRITIC_SPINE_DATA_DIR to the local Neuropil-selected directory.")
+    data_dir = DS_DATA_DIR
     for path in generate_ds_bifiltration_si(data_dir)["png"]:
         print(path)
 

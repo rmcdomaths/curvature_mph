@@ -1,7 +1,7 @@
 """Cross-domain paper overview: geodesic bifiltrations and their vectorizations.
 
-Run ``python -m figures.geodesic_bifiltration_overview`` with
-DENDRITIC_SPINE_DATA_DIR set. Scientific computation uses the existing core;
+Run ``python -m figures.geodesic_bifiltration_overview``; dendritic-spine data
+come from ``DS_DATA_DIR``. Scientific computation uses the existing core;
 only selection, composition, and provenance belong to this publication recipe.
 """
 
@@ -11,7 +11,6 @@ from dataclasses import asdict, dataclass
 from hashlib import sha256
 from importlib.metadata import version
 import json
-import os
 from pathlib import Path
 
 import matplotlib
@@ -30,8 +29,9 @@ from scipy.sparse.csgraph import connected_components
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
 from constants.bifiltration_types import SimplicialBifiltration
 from constants.functions import get_box
+from constants.rbc.paths import RBC_DATA_DIR
 from constants.ds.paths import (
-    DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT,
+    DS_DATA_DIR, DS_CURVATURE_PERCENTILES_DIR, DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT,
 )
 from constants.specifications import (
@@ -205,7 +205,7 @@ def prepare_overview(data_dir: str | Path) -> OverviewData:
         raise ValueError("This overview requires geodesic / Gaussian-product / superlevel DS settings.")
     data_dir = Path(data_dir).expanduser()
     rbc_spec = PresetFiltrationSpecifications("geodesic", "k2", "superlevel").get("RBC")
-    rbc_data = TRBC(RBC_FILE, REPOSITORY_ROOT / "data" / RBC_CLASS,
+    rbc_data = TRBC(RBC_FILE, RBC_DATA_DIR / RBC_CLASS,
                    save_dir=None, principal_radius=8, clip_curvature_percentiles=3)
     print("Computing discocyte bifiltration and landscapes", flush=True)
     rbc = TFiltration(rbc_data, rbc_spec)
@@ -518,9 +518,7 @@ def generate_geodesic_bifiltration_overview(
 
 def main() -> None:
     """Use the existing publication output directory and local DS data setting."""
-    data_dir = os.environ.get("DENDRITIC_SPINE_DATA_DIR")
-    if data_dir is None:
-        raise RuntimeError("Set DENDRITIC_SPINE_DATA_DIR to the local Neuropil-selected directory.")
+    data_dir = DS_DATA_DIR
     for kind, path in generate_geodesic_bifiltration_overview(data_dir=data_dir).items():
         print(f"{kind}: {path}")
 

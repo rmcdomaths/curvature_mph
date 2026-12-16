@@ -28,7 +28,7 @@ from constants.ds.hilbert_count_config import (
     DSHilbertCountConfiguration,
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
-from constants.ds.paths import DS_DENDRITE_COMPONENT_LOCALIZATION_DIR
+from constants.ds.paths import DS_DATA_DIR, DS_DENDRITE_COMPONENT_LOCALIZATION_DIR
 from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
     AnnotationDisplay,
@@ -384,12 +384,7 @@ def generate_dendrite_component_localization_batch(
 
 def main() -> None:
     """Render d009 by default, one selection, or the configured full cohort."""
-    try:
-        data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]).expanduser()
-    except KeyError as error:
-        raise RuntimeError(
-            "Set DENDRITIC_SPINE_DATA_DIR to the local dendritic-spine data."
-        ) from error
+    data_dir = DS_DATA_DIR
 
     file_nums = _selected_file_nums_from_environment()
     result = generate_dendrite_component_localization_batch(

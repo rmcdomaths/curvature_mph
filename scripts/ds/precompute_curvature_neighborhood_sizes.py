@@ -1,8 +1,7 @@
 """Tabulate the physical support of principal-curvature neighborhoods.
 
-Run from the repository root:
-    DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
-        ./.venv/bin/python -m scripts.ds.precompute_curvature_neighborhood_sizes
+Run from the repository root with the data in ``DS_DATA_DIR``:
+    ./.venv/bin/python -m scripts.ds.precompute_curvature_neighborhood_sizes
 
 The default analyzes all three mesh types, saving each in its own subdirectory.
 Set CURVATURE_NEIGHBORHOOD_MESH_TYPES to a comma-separated subset to run only
@@ -38,7 +37,7 @@ import trimesh
 
 from constants.data_file_information import DSFiles
 from constants.ds.hilbert_count_config import PRINCIPAL_RADII_BY_MESH
-from constants.ds.paths import DS_CURVATURE_NEIGHBORHOOD_SIZES_DIR
+from constants.ds.paths import DS_DATA_DIR, DS_CURVATURE_NEIGHBORHOOD_SIZES_DIR
 from preprocess.curvature_neighborhoods import curvature_neighborhood_diameters
 
 
@@ -198,7 +197,7 @@ if __name__ == "__main__":
         raise ValueError("Select distinct mesh types from " + ", ".join(MESH_TYPES))
     for mesh_type in mesh_types:
         summary = compute_and_save_curvature_neighborhood_sizes(
-            data_dir=Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]),
+            data_dir=DS_DATA_DIR,
             output_dir=DS_CURVATURE_NEIGHBORHOOD_SIZES_DIR / mesh_type,
             file_nums=DSFiles.LARGE_FILE_NUMS,
             mesh_types=(mesh_type,),

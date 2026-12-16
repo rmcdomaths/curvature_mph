@@ -29,6 +29,7 @@ from matplotlib import patheffects
 from matplotlib.colors import Normalize
 import numpy as np
 
+from constants.rbc.paths import RBC_DATA_DIR
 from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT
 from constants.specifications import (
     PresetFiltrationSpecifications, PresetVectorizationSpecifications, Routine,
@@ -167,7 +168,7 @@ def _integral_keys() -> list[str]:
 def prepare_cell(cell_class: str, file_num: str, cache_root: Path = RBC_SI_CACHE_ROOT,
                  curvature_type: str = CURVATURE_TYPE) -> RBCPage:
     """Quantized bifiltration and feature-box landscapes of one cell, cached on disk."""
-    data = TRBC(file_num, REPOSITORY_ROOT / "data" / cell_class, None,
+    data = TRBC(file_num, RBC_DATA_DIR / cell_class, None,
                 principal_radius=PRINCIPAL_RADIUS, clip_curvature_percentiles=CLIP_PERCENTILES)
     mesh = _input_record(data.obj_file)
     settings = _settings(mesh, curvature_type)

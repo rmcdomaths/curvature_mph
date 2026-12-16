@@ -12,14 +12,12 @@ their spatial support on the same `DSFiles.LARGE_FILE_NUMS` cohort. The figure
 recipes use the fixed radii listed below.
 
 ```sh
-DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
 ./.venv/bin/python -m scripts.ds.precompute_curvature_neighborhood_sizes
 ```
 
 The default computes all three mesh types. To compute only the missing variants:
 
 ```sh
-DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
 CURVATURE_NEIGHBORHOOD_MESH_TYPES=smooth_resized,smooth \
 ./.venv/bin/python -m scripts.ds.precompute_curvature_neighborhood_sizes
 ```
@@ -69,7 +67,6 @@ diagnostic does not change its configured radii automatically.
 | Appendix | Single-bound ROI sensitivity table (LaTeX) | `roi_bound_sensitivity_table.py` | `roi-bound-sensitivity-table` |
 
 ```sh
-export DENDRITIC_SPINE_DATA_DIR="/path/to/Neuropil-selected" #This path needs to be set to the folder containing the spine data
 ./.venv/bin/python -m scripts.ds.precompute_paper_inputs
 ./.venv/bin/python -m figures.ds.reproduce
 ```
@@ -282,7 +279,7 @@ the rendered simplex counts. Provenance retains the configuration, resolved
 ROI bounds, all grades and counts, source artifacts, full heatmap, and camera.
 
 - Mesh variants and the four human annotation CSV files expected by `TDS` and
-  `scripts.ds.component_localization`, under `DENDRITIC_SPINE_DATA_DIR`.
+  `scripts.ds.component_localization`, under `DS_DATA_DIR` (`data/ds/` by default).
 - Pooled per-radius curvature-percentile CSV tables and provenance metadata under
   `outputs/ds/precomputed/curvature_percentiles/`.
 - Unquantized degree-0 minimal presentations under
@@ -304,7 +301,7 @@ is a separate, fixed configuration parameter. The main counting figure spells
 out its displayed radius and curvature threshold instead of using $r,c$ labels.
 
 Run `python -m scripts.ds.precompute_paper_inputs` before rendering the paper
-figures. It uses `DENDRITIC_SPINE_DATA_DIR` and skips existing artifacts.
+figures. It reads the data from `DS_DATA_DIR` and skips existing artifacts.
 The current paper needs three pooled percentile tables, one for each mesh type
 at its fixed fitting radius, and 169 degree-0 minimal presentations:
 
@@ -404,11 +401,10 @@ lives in `scripts/ds/compute_roi_bound_sensitivity.py` and writes
 `per_dendrite_metrics.csv`, `configuration_summary.csv`,
 `single_bound_summary.csv`, and `metadata.json` to
 `DS_ROI_BOUND_SENSITIVITY_ROOT / "paper_roi"`. The recipe computes this
-analysis from `DENDRITIC_SPINE_DATA_DIR` when it is missing (about three
+analysis from `DS_DATA_DIR` when it is missing (about three
 minutes), and otherwise reads it:
 
 ```sh
-DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected \
 ./.venv/bin/python -m figures.ds.reproduce roi-bound-sensitivity
 ./.venv/bin/python -m figures.ds.reproduce roi-bound-sensitivity-table
 ```

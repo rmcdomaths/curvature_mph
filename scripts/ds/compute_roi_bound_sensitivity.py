@@ -16,7 +16,6 @@ distances divided by the sum of per-dendrite reference L1 norms.
 from __future__ import annotations
 
 import json
-import os
 import platform
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
@@ -34,6 +33,7 @@ from constants.ds.hilbert_count_config import (
     DSHilbertCountConfiguration,
 )
 from constants.ds.paths import (
+    DS_DATA_DIR,
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_ROI_BOUND_SENSITIVITY_ROOT,
@@ -399,7 +399,7 @@ if __name__ == "__main__":
     analysis_name = ROI_BOUND_SENSITIVITY_ANALYSIS_NAME
     overwrite = False
     result = compute_and_save_roi_bound_sensitivity(
-        data_dir=Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]),
+        data_dir=DS_DATA_DIR,
         output_dir=DS_ROI_BOUND_SENSITIVITY_ROOT / analysis_name,
         file_nums=DSFiles.LARGE_FILE_NUMS,
         analysis_name=analysis_name,

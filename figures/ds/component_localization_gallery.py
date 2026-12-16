@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from math import ceil
@@ -22,7 +21,7 @@ from constants.ds.hilbert_count_config import (
     DSHilbertCountConfiguration,
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
-from constants.ds.paths import DS_DENDRITE_COMPONENT_LOCALIZATION_GALLERY_DIR
+from constants.ds.paths import DS_DATA_DIR, DS_DENDRITE_COMPONENT_LOCALIZATION_GALLERY_DIR
 from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
     AnnotationDisplay,
@@ -308,12 +307,7 @@ def generate_component_localization_gallery(
 
 def main() -> None:
     """Render the examples configured in ``DEFAULT_EXAMPLES``."""
-    try:
-        data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
-    except KeyError as error:
-        raise RuntimeError(
-            "Set DENDRITIC_SPINE_DATA_DIR to the local dendritic-spine data."
-        ) from error
+    data_dir = DS_DATA_DIR
     result = generate_component_localization_gallery(data_dir=data_dir)
     print(f"Saved PNG: {result['png_path']}")
     print(f"Saved PDF: {result['pdf_path']}")

@@ -1,9 +1,18 @@
-"""Canonical generated-artifact paths for dendritic-spine workflows."""
+"""Canonical input-data and generated-artifact paths for dendritic-spine workflows."""
 
+import os
 from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
+# Local dendritic-spine meshes and annotation tables (not part of the repository).
+# Defaults to data/ds/; set DENDRITIC_SPINE_DATA_DIR to use a directory elsewhere.
+# See data/ds/README.md for the expected layout.
+DS_DATA_DIR = Path(
+    os.environ.get("DENDRITIC_SPINE_DATA_DIR") or REPOSITORY_ROOT / "data" / "ds"
+).expanduser()
+
 DS_OUTPUT_ROOT = REPOSITORY_ROOT / "outputs" / "ds"
 
 DS_PRECOMPUTED_ROOT = DS_OUTPUT_ROOT / "precomputed"

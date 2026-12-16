@@ -1,15 +1,14 @@
 """Compute degree-0 dendritic-spine minimal presentations.
 
 Run from the repository root with
-``python -m scripts.ds.precompute_minimal_presentations`` after setting
-``DENDRITIC_SPINE_DATA_DIR``.
+``python -m scripts.ds.precompute_minimal_presentations`` with the data in
+``DS_DATA_DIR``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-import os
 
 from constants.specifications import (
     PresetFiltrationSpecifications,
@@ -18,7 +17,7 @@ from constants.specifications import (
 )
 from constants.data_file_information import DSFiles
 from constants.ds.hilbert_count_config import PRINCIPAL_RADII_BY_MESH
-from constants.ds.paths import DS_MINIMAL_PRESENTATIONS_ROOT
+from constants.ds.paths import DS_DATA_DIR, DS_MINIMAL_PRESENTATIONS_ROOT
 from preprocess.bio_data import TDS
 from tda.filtrations import TFiltration
 from tda.mph import TMPH
@@ -150,7 +149,7 @@ def precompute_minimal_presentations(
 
 
 if __name__ == "__main__":
-    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    data_dir = DS_DATA_DIR
     overwrite = False
     filtrations = tuple(
         (distance, curvature, "superlevel")

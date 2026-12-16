@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 import importlib
 import inspect
-import os
 from pathlib import Path
 
 from constants.ds.paths import (
+    DS_DATA_DIR,
     DS_DENDRITE_COMPONENT_LOCALIZATION_DIR,
     DS_DENDRITE_COMPONENT_LOCALIZATION_GALLERY_DIR,
     DS_PUBLICATION_FIGURES_DIR,
@@ -106,9 +106,7 @@ def reproduce(
     else:
         raise ValueError(f"Unknown figure selection: {selection!r}")
 
-    data_dir = data_dir or os.environ.get("DENDRITIC_SPINE_DATA_DIR")
-    if data_dir is not None:
-        data_dir = Path(data_dir).expanduser()
+    data_dir = Path(data_dir or DS_DATA_DIR).expanduser()
 
     for name, (module_name, function_name) in recipes.items():
         module = importlib.import_module(module_name)
@@ -120,10 +118,10 @@ def reproduce(
         output_argument = "save_dir" if name in LOCALIZATION_OUTPUT_DIRS else "publication_save_dir"
         kwargs = {output_argument: destination}
         if "data_dir" in inspect.signature(generate).parameters:
-            if data_dir is None:
-                raise ValueError("Set DENDRITIC_SPINE_DATA_DIR or pass --data-dir.")
             if not data_dir.is_dir():
-                raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
+                raise FileNotFoundError(
+                    f"Dendritic-spine data directory not found: {data_dir}; see data/README.md."
+                )
             kwargs["data_dir"] = data_dir
         if name == "localization-all":
             kwargs["file_nums"] = DSFiles.LARGE_FILE_NUMS
@@ -149,7 +147,10 @@ def main() -> None:
         "selection", nargs="?", default="paper",
         choices=(*FIGURE_GROUPS, *ALL_FIGURES),
     )
-    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument(
+        "--data-dir", type=Path,
+        help="Dendritic-spine data directory; defaults to DS_DATA_DIR (data/ds/).",
+    )
     parser.add_argument(
         "--output-dir", type=Path,
         help="Override recipe output directories; otherwise use their canonical locations.",

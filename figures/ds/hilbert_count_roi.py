@@ -1,13 +1,12 @@
 """Relate a Hilbert-count ROI to five exact geodesic bifiltration slices.
 
-Run ``python -m figures.ds.hilbert_count_roi`` with DENDRITIC_SPINE_DATA_DIR
-set. Exterior grades illustrate geometry, rather than annotation-based optima.
+Run ``python -m figures.ds.hilbert_count_roi`` with the data in ``DS_DATA_DIR``.
+Exterior grades illustrate geometry, rather than annotation-based optima.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -31,6 +30,7 @@ from constants.ds.hilbert_count_config import (
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
 from constants.ds.paths import (
+    DS_DATA_DIR,
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR,
@@ -403,7 +403,7 @@ def generate_hilbert_count_roi(
 
 def main() -> None:
     """Render the d009 example using the configured local dataset."""
-    for kind, path in generate_hilbert_count_roi(data_dir=os.environ["DENDRITIC_SPINE_DATA_DIR"]).items():
+    for kind, path in generate_hilbert_count_roi(data_dir=DS_DATA_DIR).items():
         print(f"{kind.upper()}: {path}")
 
 

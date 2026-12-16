@@ -31,6 +31,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
 import numpy as np
 
+from constants.rbc.paths import RBC_DATA_DIR
 from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT
 from constants.specifications import TLandscapeSpecification, TMPHSpecification, compute_basic_integrals
 from figures.bifiltration_panels import plot_curvature_mesh
@@ -301,7 +302,7 @@ def select_spike_cells(path: str | Path, curvature_type: str = SELECTION_CURVATU
         curves = {f"{int(r['filenum']):06d}": np.array([float(r[c]) for c in columns])
                   for r in rows if r["cell_type"].strip() == cell_class}
         median = np.median(np.stack(list(curves.values())), axis=0)
-        tracked = sorted(p.stem for p in (REPOSITORY_ROOT / "data" / cell_class).glob("*.obj")
+        tracked = sorted(p.stem for p in (RBC_DATA_DIR / cell_class).glob("*.obj")
                          if (cell_class, p.stem) not in EXCLUDED_CELLS)
         distances = {num: float(np.abs(curves[num] - median).sum() / median.sum()) for num in tracked}
         chosen = min(distances, key=distances.get)

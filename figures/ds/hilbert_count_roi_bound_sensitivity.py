@@ -22,7 +22,7 @@ from matplotlib.patches import Rectangle
 
 from constants.data_file_information import DSFiles
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
-from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR, DS_ROI_BOUND_SENSITIVITY_ROOT
+from constants.ds.paths import DS_DATA_DIR, DS_PUBLICATION_FIGURES_DIR, DS_ROI_BOUND_SENSITIVITY_ROOT
 from dataclasses import asdict
 from figures.ds.style import COMPARISON_STYLE
 from scripts.ds.compute_roi_bound_sensitivity import (
@@ -263,11 +263,7 @@ def generate_hilbert_count_roi_bound_sensitivity(
 
 def main() -> None:
     """Render the ROI-bound sensitivity heatmaps from the saved analysis."""
-    import os
-
-    paths = generate_hilbert_count_roi_bound_sensitivity(
-        data_dir=os.environ.get("DENDRITIC_SPINE_DATA_DIR"),
-    )
+    paths = generate_hilbert_count_roi_bound_sensitivity(data_dir=DS_DATA_DIR)
     for kind, path in paths.items():
         print(f"Saved {kind.upper()}: {path}")
 

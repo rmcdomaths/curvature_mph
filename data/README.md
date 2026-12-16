@@ -1,5 +1,19 @@
 # Data for reproducing the figures
 
+The code reads input data from two directories:
+
+| Data | Default location | Override | Constant |
+| --- | --- | --- | --- |
+| Red blood cells | `data/rbc/` | `RBC_DATA_DIR` | `constants.rbc.paths.RBC_DATA_DIR` |
+| Dendritic spines | `data/ds/` | `DENDRITIC_SPINE_DATA_DIR` | `constants.ds.paths.DS_DATA_DIR` |
+
+Put the files in the default location, either by copying them or by linking
+them from wherever they already live (see [Linking data kept
+elsewhere](#linking-data-kept-elsewhere)). Alternatively, set the environment
+variable to the directory that holds the data, for example
+`export DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected`. Added data are
+local inputs: do not commit them.
+
 The repository includes a small set of RBC examples and two derived RBC feature
 tables. Cite the original data sources listed under [References](#references)
 when using the inputs.
@@ -12,16 +26,18 @@ archive](https://doi.org/10.5281/zenodo.4670205). The authors point to the
 [CytoShapeNet repository](https://github.com/kgh-85/cytoShapeNet) for the
 preprocessing code and processed data.
 
-A fresh clone needs four additional OBJ files to reproduce the current RBC
-results and supplemental bifiltration pages. Put the processed meshes at
-these paths, preserving their cell identifiers.
+Place the meshes in one subdirectory per cell class, named as in the
+cytoShapeNet data (for example `data/rbc/0.00_discocyte/000136.obj`). A fresh
+clone needs four additional OBJ files to reproduce the current RBC results and
+supplemental bifiltration pages. Put the processed meshes at these paths,
+preserving their cell identifiers.
 
 | Cell type | Expected path |
 | --- | --- |
-| Discocyte | `data/0.00_discocyte/000194.obj` |
-| Echinocyte I | `data/0.33_echinocyte_I/000336.obj` |
-| Echinocyte II | `data/0.67_echinocyte_II/000408.obj` |
-| Echinocyte III | `data/1.00_echinocyte_III/000567.obj` |
+| Discocyte | `data/rbc/0.00_discocyte/000194.obj` |
+| Echinocyte I | `data/rbc/0.33_echinocyte_I/000336.obj` |
+| Echinocyte II | `data/rbc/0.67_echinocyte_II/000408.obj` |
+| Echinocyte III | `data/rbc/1.00_echinocyte_III/000567.obj` |
 
 The upstream archive entries and redistribution terms for these four exact
 meshes remain to be verified. Both cross-domain figures use the bundled
@@ -36,7 +52,7 @@ precise dataset release, script revision, settings, and exclusions.
 
 ## Dendritic spines
 
-Keep the dendritic-spine meshes and annotations in a local directory. The
+The dendritic-spine meshes and annotations are not part of the repository. The
 analysis uses the serial-section electron-microscopy reconstruction of
 hippocampal CA1 neuropil of Harris et al. [2], the four spine annotation trials
 of the same volume by Bartol et al. [3] (two annotators, two trials each), and
@@ -56,32 +72,54 @@ the smoothed and resized meshes of Geraldo et al. [4].
   remains to be verified. If you have the tables, the conversion below preserves
   their header, row order, values, and exclusion flags.
 
-Place the files in one directory with this layout and point
-`DENDRITIC_SPINE_DATA_DIR` at it.
+Place the files in `data/ds/` with this layout, or keep them in another
+directory with the same layout and link it or set `DENDRITIC_SPINE_DATA_DIR`.
 
 ```text
-Neuropil-selected/
+data/ds/
 ├── neuropil_recon_1/dXXX/data_org/dXXX.obj         # original meshes
 ├── neuropil_recon_1/dXXX/data_smooth/dXXX.obj      # smoothed meshes
 ├── neuropil_recon_1_resized/dXXX/data_org/dXXX.obj # smoothed and resized meshes
 └── spine_head_analysis.trial_{1,2,3,4}.csv         # four annotation trials
 ```
 
+To convert the annotation tables, run from the repository root:
+
 ```sh
-export DENDRITIC_SPINE_DATA_DIR=/path/to/Neuropil-selected
+DS_DATA_DIR=data/ds  # or the directory you use instead
 BARTOL_SUPPLEMENT_DIR=/path/to/Bartol-annotation-tables
 (
     set -e
-    mkdir -p "$DENDRITIC_SPINE_DATA_DIR"
+    mkdir -p "$DS_DATA_DIR"
     for trial in 1 2 3 4; do
         name="spine_head_analysis.trial_$trial"
         source="$BARTOL_SUPPLEMENT_DIR/$name.dat"
         test -f "$source"
         awk 'NR == 1 {sub(/^#[[:space:]]*/, "")} NF {$1=$1; print}' OFS=, \
-            "$source" > "$DENDRITIC_SPINE_DATA_DIR/$name.csv"
+            "$source" > "$DS_DATA_DIR/$name.csv"
     done
 )
 ```
+
+## Linking data kept elsewhere
+
+If the data already live in another directory, link its contents into the
+default location rather than copying them. A symbolic link is a small file that
+points to another file or directory; the code reads through it as if the data
+were in `data/ds/`. From the repository root:
+
+```sh
+SOURCE=/path/to/Neuropil-selected
+for entry in neuropil_recon_1 neuropil_recon_1_resized \
+    spine_head_analysis.trial_{1,2,3,4}.csv; do
+    ln -s "$SOURCE/$entry" "data/ds/$entry"
+done
+```
+
+Link the entries individually rather than replacing `data/ds/` with a single
+link, so that the tracked `data/ds/README.md` stays in place. The same works for
+RBC class directories in `data/rbc/`. Removing a link (`rm data/ds/<entry>`)
+does not touch the data it points to.
 
 ## References
 

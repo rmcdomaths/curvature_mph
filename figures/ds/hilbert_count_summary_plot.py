@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import warnings
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +23,7 @@ from matplotlib.ticker import MaxNLocator
 
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
 from constants.ds.paths import (
+    DS_DATA_DIR,
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR,
@@ -1220,7 +1220,7 @@ def generate_paper_figure(
 
 def main() -> None:
     """Generate the main-paper figure from the configured local data directory."""
-    result = generate_paper_figure(data_dir=Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]))
+    result = generate_paper_figure(data_dir=DS_DATA_DIR)
     print(f"Saved PNG: {result['png_path']}")
     print(f"Saved PDF: {result['pdf_path']}")
     print(f"Saved provenance: {result['metadata_path']}")

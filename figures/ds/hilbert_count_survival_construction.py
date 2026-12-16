@@ -1,13 +1,12 @@
 """Illustrate d004's geodesic count distribution and its survival construction.
 
-Run with ``python -m figures.ds.hilbert_count_survival_construction`` and set
-DENDRITIC_SPINE_DATA_DIR to the local data directory.
+Run with ``python -m figures.ds.hilbert_count_survival_construction`` with the
+data in ``DS_DATA_DIR``.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import asdict
 from pathlib import Path
 
@@ -22,6 +21,7 @@ from matplotlib.ticker import MaxNLocator
 
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
 from constants.ds.paths import (
+    DS_DATA_DIR,
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR,
@@ -241,7 +241,7 @@ def generate_d004_survival_construction(
 def main() -> None:
     """Generate the focused figure using the local data environment variable."""
     for kind, path in generate_d004_survival_construction(
-        data_dir=os.environ["DENDRITIC_SPINE_DATA_DIR"],
+        data_dir=DS_DATA_DIR,
     ).items():
         print(f"{kind.upper()}: {path}")
 

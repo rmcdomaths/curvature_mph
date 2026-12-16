@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
 
 from constants.data_file_information import DSFiles
+from constants.ds.paths import DS_DATA_DIR
 from constants.ds.hilbert_count_config import (
     PAPER_CURVATURE_COMPARISON_TYPES,
     PAPER_HILBERT_COUNT_CONFIGURATION,
@@ -46,7 +45,7 @@ def paper_minimal_presentation_plan() -> dict[tuple[str, int], dict[str, set[Fil
 
 
 if __name__ == "__main__":
-    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]).expanduser()
+    data_dir = DS_DATA_DIR
     if not data_dir.is_dir():
         raise FileNotFoundError(f"Dendritic-spine data directory not found: {data_dir}")
     for (mesh_type, principal_radius), dendrites in paper_minimal_presentation_plan().items():

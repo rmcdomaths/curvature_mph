@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -23,6 +22,7 @@ from constants.ds.hilbert_count_config import (
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
 from constants.ds.paths import (
+    DS_DATA_DIR,
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR,
@@ -453,12 +453,7 @@ def generate_curvature_type_survival_comparison(
 
 def main() -> None:
     """Generate the full-cohort comparison from local data."""
-    try:
-        data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]).expanduser()
-    except KeyError as error:
-        raise RuntimeError(
-            "Set DENDRITIC_SPINE_DATA_DIR to the local dendritic-spine data."
-        ) from error
+    data_dir = DS_DATA_DIR
 
     result = generate_curvature_type_survival_comparison(data_dir=data_dir)
     print(f"Saved PNG: {result['png_path']}")

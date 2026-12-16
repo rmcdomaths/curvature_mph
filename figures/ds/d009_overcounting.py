@@ -13,7 +13,6 @@ confirmed nonsynaptic protrusions.
 from __future__ import annotations
 
 import json
-import os
 import warnings
 from dataclasses import asdict
 from pathlib import Path
@@ -30,7 +29,7 @@ from constants.ds.hilbert_count_config import (
     DSHilbertCountConfiguration,
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
-from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR
+from constants.ds.paths import DS_DATA_DIR, DS_PUBLICATION_FIGURES_DIR
 from figures.ds.component_localization_panels import (
     ANNOTATED_COMPONENT_COLOR,
     AnnotationDisplay,
@@ -344,12 +343,7 @@ def generate_d009_overcounting_plot(
 
 def main() -> None:
     """Generate the d009 case-study figure from the local mesh and annotations."""
-    try:
-        data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"]).expanduser()
-    except KeyError as error:
-        raise RuntimeError(
-            "Set DENDRITIC_SPINE_DATA_DIR to the local dendritic-spine data."
-        ) from error
+    data_dir = DS_DATA_DIR
 
     result = generate_d009_overcounting_plot(data_dir=data_dir)
     print(f"Saved PNG: {result['png_path']}")

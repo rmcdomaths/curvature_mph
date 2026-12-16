@@ -1,20 +1,19 @@
 """Compute and save curvature percentiles for the dendrite cohort.
 
 Run from the repository root with
-``python -m scripts.ds.precompute_curvature_percentiles`` after setting
-``DENDRITIC_SPINE_DATA_DIR``.
+``python -m scripts.ds.precompute_curvature_percentiles`` with the data in
+``DS_DATA_DIR``.
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
 from constants.data_file_information import DSFiles
 from constants.ds.hilbert_count_config import PRINCIPAL_RADII_BY_MESH
-from constants.ds.paths import DS_CURVATURE_PERCENTILES_DIR
+from constants.ds.paths import DS_DATA_DIR, DS_CURVATURE_PERCENTILES_DIR
 from constants.specifications import Routine
 from preprocess.curvature_percentiles import TDSCurvaturePercentiles
 
@@ -51,7 +50,7 @@ def precompute_curvature_percentiles(
 
 
 if __name__ == "__main__":
-    data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    data_dir = DS_DATA_DIR
     for mesh_type, principal_radii in PRINCIPAL_RADII_BY_MESH.items():
         for principal_radius in principal_radii:
             precompute_curvature_percentiles(data_dir, mesh_type, principal_radius)

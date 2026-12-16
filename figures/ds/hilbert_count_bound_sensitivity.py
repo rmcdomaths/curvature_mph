@@ -1,7 +1,7 @@
 """Four one-bound-at-a-time Hilbert-count survival comparisons for d009.
 
-Run ``python -m figures.ds.hilbert_count_bound_sensitivity`` with
-DENDRITIC_SPINE_DATA_DIR set. Distance bounds are filtration radii, distinct
+Run ``python -m figures.ds.hilbert_count_bound_sensitivity`` with the data in
+``DS_DATA_DIR``. Distance bounds are filtration radii, distinct
 from the fixed principal-curvature fitting radius. Curvature sweeps use
 absolute natural curvature values, not percentile coordinates.
 """
@@ -9,7 +9,6 @@ absolute natural curvature values, not percentile coordinates.
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -31,6 +30,7 @@ from constants.ds.hilbert_count_config import (
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
 from constants.ds.paths import (
+    DS_DATA_DIR,
     DS_CURVATURE_PERCENTILES_DIR,
     DS_MINIMAL_PRESENTATIONS_ROOT,
     DS_PUBLICATION_FIGURES_DIR,
@@ -296,7 +296,7 @@ def generate_hilbert_count_bound_sensitivity(
 def main() -> None:
     """Render d009 using the local data environment variable."""
     for kind, path in generate_hilbert_count_bound_sensitivity(
-        data_dir=os.environ["DENDRITIC_SPINE_DATA_DIR"],
+        data_dir=DS_DATA_DIR,
     ).items():
         print(f"{kind.upper()}: {path}")
 

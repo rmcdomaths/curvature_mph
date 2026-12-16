@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 
@@ -10,7 +9,7 @@ from constants.ds.hilbert_count_config import (
     DSHilbertCountConfiguration,
     PAPER_HILBERT_COUNT_CONFIGURATION,
 )
-from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR
+from constants.ds.paths import DS_DATA_DIR, DS_PUBLICATION_FIGURES_DIR
 from figures.ds.component_localization_gallery import (
     ComponentLocalizationExample,
     generate_component_localization_gallery,
@@ -65,12 +64,7 @@ def generate_component_localization_failure_examples(
 
 def main() -> None:
     """Generate the publication figure from the local dendritic-spine data."""
-    try:
-        data_dir = Path(os.environ["DENDRITIC_SPINE_DATA_DIR"])
-    except KeyError as error:
-        raise RuntimeError(
-            "Set DENDRITIC_SPINE_DATA_DIR to the local dendritic-spine data."
-        ) from error
+    data_dir = DS_DATA_DIR
     result = generate_component_localization_failure_examples(data_dir=data_dir)
     print(f"Saved PNG: {result['png_path']}")
     print(f"Saved PDF: {result['pdf_path']}")

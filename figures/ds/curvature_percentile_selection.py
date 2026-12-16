@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import matplotlib
@@ -13,7 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from constants.ds.hilbert_count_config import PAPER_HILBERT_COUNT_CONFIGURATION
-from constants.ds.paths import DS_CURVATURE_PERCENTILES_DIR, DS_PUBLICATION_FIGURES_DIR
+from constants.ds.paths import DS_DATA_DIR, DS_CURVATURE_PERCENTILES_DIR, DS_PUBLICATION_FIGURES_DIR
 from constants.specifications import Routine
 from figures.ds.style import COMPARISON_STYLE
 from preprocess.bio_data import TDS
@@ -249,7 +248,7 @@ def generate_curvature_percentile_selection_figure(
 
 def main() -> None:
     """Generate the appendix curvature-percentile figure from local dendrite meshes."""
-    result = generate_curvature_percentile_selection_figure(data_dir=os.environ["DENDRITIC_SPINE_DATA_DIR"])
+    result = generate_curvature_percentile_selection_figure(data_dir=DS_DATA_DIR)
     for kind in ("png_path", "pdf_path", "metadata_path"):
         print(f"Saved: {result[kind]}")
 
