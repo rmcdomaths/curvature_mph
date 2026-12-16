@@ -31,7 +31,6 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
 import numpy as np
 
-from constants.rbc.paths import RBC_DATA_DIR
 from constants.ds.paths import DS_PUBLICATION_FIGURES_DIR, REPOSITORY_ROOT
 from constants.specifications import TLandscapeSpecification, TMPHSpecification, compute_basic_integrals
 from figures.bifiltration_panels import plot_curvature_mesh
@@ -69,24 +68,24 @@ SPIKE_COLORS = {
 # closest to the class median of per-class standardised log10(Lambda(1,1), Lambda(1,2));
 # stomatocyte II 000030 (closest under that rule on the pooled stomatocytes before
 # further cells were added; now 6th of 41) and spherocyte 000044 are kept.
-# Echinocytes are selected in code by their spike curves (``select_spike_cells``).
-# Every variant uses the cells selected from the k1 table, so the figures are comparable.
-SPIKE_CELL_CLASSES = ("echinocyte III", "echinocyte II", "echinocyte I")
+# Spike cells are fixed; ``CELL_SELECTION_RULE`` records how they were chosen from the k1
+# table. Every variant uses the same cells, so the figures are comparable.
+SPIKE_CELLS = {"echinocyte III": ("1.00_echinocyte_III", "000567"),
+               "echinocyte II": ("0.67_echinocyte_II", "000408"),
+               "echinocyte I": ("0.33_echinocyte_I", "000336")}
 LOOP_CELLS = {"discocyte": ("0.00_discocyte", "000194"),
               "stomatocyte": ("-0.67_stomatocyte_II", "000030"),
               "spherocyte": ("-1.00_spherocyte", "000044")}
-# Tracked meshes that are never selected as examples, with the reason.
-EXCLUDED_CELLS = {
-    ("0.67_echinocyte_II", "000421"): "disconnected mesh: separate 18-vertex fragment",
-    ("1.00_echinocyte_III", "000485"): "disconnected mesh: separate 2168-vertex component",
-}
 CELL_SELECTION_RULE = {
     "loops": ("Discocyte: tracked example closest to the class median of per-class standardised "
               "log10(Lambda(1,1), Lambda(1,2)). Stomatocyte II 000030 and spherocyte 000044: "
               "earlier examples kept; not necessarily the closest tracked cells."),
-    "spikes": ("Tracked example whose Lambda(0, k), k = 3-35, is closest to the class median curve "
-               "in relative L1 distance: sum_k |Lambda - median| / sum_k median; "
-               "EXCLUDED_CELLS are skipped."),
+    "spikes": ("Fixed cells, chosen per class as the candidate whose Lambda(0, k), k = 3-35, "
+               "was closest to the class median curve of the k1 table in relative L1 distance, "
+               "sum_k |Lambda - median| / sum_k median. Candidates: echinocyte III 000436, 000437, "
+               "000567; echinocyte II 000359, 000360, 000408; echinocyte I 000312, 000313, 000321, "
+               "000336. Disconnected meshes echinocyte II 000421 (18-vertex fragment) and "
+               "echinocyte III 000485 (2168-vertex second component) were excluded."),
 }
 # Degree-0 landscapes of the spike examples are recomputed to this level (the SI cache
 # holds levels 1-3) from the cached SI bifiltrations, and cached separately.
@@ -289,28 +288,6 @@ def _csv_integral(path: str | Path, curvature_type: str, file_num: str, degree: 
     return float(row[feature_column(curvature_type, degree, level)])
 
 
-def select_spike_cells(path: str | Path, curvature_type: str = SELECTION_CURVATURE,
-                       ) -> tuple[dict[str, tuple[str, str]], dict]:
-    """Per echinocyte class, the tracked mesh (in ``data/``) whose spike curve Lambda(0, k),
-    k in ``SPIKE_LEVELS``, is closest to the class median in relative L1 distance.
-    Meshes in ``EXCLUDED_CELLS`` are skipped; the median uses the whole class."""
-    rows = _csv_rows(path)
-    columns = [feature_column(curvature_type, 0, k) for k in SPIKE_LEVELS]
-    cells, record = {}, {}
-    for label in SPIKE_CELL_CLASSES:
-        (cell_class,) = SPIKE_CLASSES[label]
-        curves = {f"{int(r['filenum']):06d}": np.array([float(r[c]) for c in columns])
-                  for r in rows if r["cell_type"].strip() == cell_class}
-        median = np.median(np.stack(list(curves.values())), axis=0)
-        tracked = sorted(p.stem for p in (RBC_DATA_DIR / cell_class).glob("*.obj")
-                         if (cell_class, p.stem) not in EXCLUDED_CELLS)
-        distances = {num: float(np.abs(curves[num] - median).sum() / median.sum()) for num in tracked}
-        chosen = min(distances, key=distances.get)
-        cells[label] = (cell_class, chosen)
-        record[label] = {"class": cell_class, "sample": chosen, "relative_l1_to_median": distances}
-    return cells, record
-
-
 def _cache_dir(page: RBCPage) -> Path:
     return RESULTS_CACHE_ROOT / page.cell_class / page.filtration.filtration_specification.name()
 
@@ -386,8 +363,8 @@ def display_landscapes(page: RBCPage, variant: ResultsVariant, half: str) -> tup
 def prepare_results(variant: ResultsVariant, rbc_feature_csv: str | Path | None = None) -> ResultsData:
     """Load CSV features and the cached SI landscapes; check shown integrals against the CSV.
 
-    ``rbc_feature_csv`` overrides the variant's table; example cells always come from the
-    ``SELECTION_CURVATURE`` table, and landscapes are computed for ``variant.curvature_type``.
+    ``rbc_feature_csv`` overrides the variant's table; the example cells are fixed (chosen from
+    the ``SELECTION_CURVATURE`` table), and landscapes are computed for ``variant.curvature_type``.
     """
     curvature = variant.curvature_type
     rbc_feature_csv = Path(rbc_feature_csv or RBC_FEATURE_CSVS[curvature])
@@ -398,9 +375,8 @@ def prepare_results(variant: ResultsVariant, rbc_feature_csv: str | Path | None 
         row["is_example"] = (row["source_cell_type"], row["sample_id"]) in marked
     if sum(row["is_example"] for row in features) != len(marked):
         raise ValueError("Every cell of (c) must be present in the feature CSV.")
-    spike_cells, selection = select_spike_cells(RBC_FEATURE_CSVS[SELECTION_CURVATURE])
     spike_pages = {label: _with_spike_landscapes(prepare_cell(*cell, RBC_SI_CACHE_ROOT, curvature))
-                   for label, cell in spike_cells.items()}
+                   for label, cell in SPIKE_CELLS.items()}
     loop_pages = {label: prepare_cell(*cell, RBC_SI_CACHE_ROOT, curvature) for label, cell in LOOP_CELLS.items()}
     integral_checks = {}
     for half, pages in (("spikes", spike_pages), ("loops", loop_pages)):
@@ -435,13 +411,10 @@ def prepare_results(variant: ResultsVariant, rbc_feature_csv: str | Path | None 
                                 "color": SPIKE_COLORS[label]} for label, s in spike_summary.items()},
         },
         "example_cells": {label: {"class": cls, "sample": num}
-                          for label, (cls, num) in {**spike_cells, **LOOP_CELLS}.items()},
+                          for label, (cls, num) in {**SPIKE_CELLS, **LOOP_CELLS}.items()},
         "cell_selection_rule": CELL_SELECTION_RULE,
-        "excluded_cells": [{"class": cls, "sample": num, "reason": reason}
-                           for (cls, num), reason in EXCLUDED_CELLS.items()],
         "cell_selection_table": {"curvature_type": SELECTION_CURVATURE,
                                  **_input_record(RBC_FEATURE_CSVS[SELECTION_CURVATURE])},
-        "spike_cell_selection": selection,
         "landscapes": {
             half: {"homological_degree": degree, "levels": list(levels),
                    "integrals": {p.file_num: [p.integrals[_integral_key(degree, k)] for k in levels]

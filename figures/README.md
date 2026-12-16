@@ -232,12 +232,12 @@ from the same cached quantized bifiltration (cached in
 classification features' 100 × 100 grid on the whole feature box. Integrals,
 the CSV check and the window mass fractions still use the feature-box landscapes.
 
-- (a) Echinocytes III, II and I (000567, 000408, 000336): per class, the tracked
-  mesh whose spike curve `Λ(0,k)`, `k = 3–35`, is closest to the class median in
-  relative L1 distance (selected in code; the JSON records every distance).
-  `EXCLUDED_CELLS` skips the disconnected meshes echinocyte II 000421 (an
-  18-vertex fragment) and echinocyte III 000485 (a 2168-vertex second
-  component). The SI pages show the same cells. Shown: the mesh and the degree-0 landscapes
+- (a) Echinocytes III, II and I (000567, 000408, 000336), fixed in
+  `SPIKE_CELLS`: per class, the candidate mesh whose spike curve `Λ(0,k)`,
+  `k = 3–35`, was closest to the class median in relative L1 distance.
+  `CELL_SELECTION_RULE` lists the candidates; the disconnected meshes
+  echinocyte II 000421 (an 18-vertex fragment) and echinocyte III 000485 (a
+  2168-vertex second component) were excluded. The SI pages show the same cells. Shown: the mesh and the degree-0 landscapes
   `λ^0_3` (first spike level of (b)) and `λ^0_15` (classes still well apart; at
   `k = 20` the echinocyte III example is near the common plateau).
   They are recomputed to level 15 from the cached SI bifiltrations and cached in
