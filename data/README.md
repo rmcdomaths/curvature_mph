@@ -52,8 +52,17 @@ precise dataset release, script revision, settings, and exclusions.
 
 ## Dendritic spines
 
-The dendritic-spine meshes and annotations are not part of the repository. The
-analysis uses the serial-section electron-microscopy reconstruction of
+The dendritic-spine meshes and annotation tables are not part of the repository.
+Download them from Zenodo [5] (doi:10.5281/zenodo.25388100):
+`neuropil_selected.zip` holds the files in the layout below, and `SHA256SUMS`
+lists their checksums. From the repository root:
+
+```sh
+unzip neuropil_selected.zip -d data/ds
+(cd data/ds && shasum -a 256 -c /path/to/SHA256SUMS)
+```
+
+The analysis uses the serial-section electron-microscopy reconstruction of
 hippocampal CA1 neuropil of Harris et al. [2], the four spine annotation trials
 of the same volume by Bartol et al. [3] (two annotators, two trials each), and
 the smoothed and the resized meshes of Geraldo et al. [4]. The resized meshes
@@ -69,17 +78,18 @@ lie about twice as close to the original surface as to the smoothed surface.
   [10.7281/T11Z429Q](https://doi.org/10.7281/T11Z429Q), licence
   [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/)); see also the
   Harris lab page <https://synapseweb.clm.utexas.edu/shared-data/2015harris>.
-- **Per-dendrite meshes** use the layout below. Geraldo et al. link a [data
-  release](https://doi.org/10.5281/zenodo.19593999). The exact public archive
-  entries corresponding to `neuropil_recon_1` and `neuropil_recon_1_resized`
-  remain to be verified.
-- **Annotation tables** use the four `spine_head_analysis.trial_*.dat` tables
-  associated with Bartol et al. [3]. The exact download for these tables
-  remains to be verified. If you have the tables, the conversion below preserves
-  their header, row order, values, and exclusion flags.
+- **Per-dendrite meshes** are from Geraldo et al. [4] and are included in the
+  Zenodo record [5]. Their own [data
+  release](https://doi.org/10.5281/zenodo.19593999) does not contain this
+  per-dendrite layout.
+- **Annotation tables** are the four `spine_head_analysis.trial_*.dat` tables
+  of Bartol et al. [3], distributed under the Creative Commons Attribution
+  License. The Zenodo record [5] contains them converted to CSV with the
+  recipe below, which preserves their header, row order, values, and exclusion
+  flags.
 
-Place the files in `data/ds/` with this layout, or keep them in another
-directory with the same layout and link it or set `DENDRITIC_SPINE_DATA_DIR`.
+The Zenodo record unpacks to this layout. To keep the files in another
+directory, link its entries into `data/ds/` or set `DENDRITIC_SPINE_DATA_DIR`.
 
 ```text
 data/ds/
@@ -89,7 +99,8 @@ data/ds/
 └── spine_head_analysis.trial_{1,2,3,4}.csv         # four annotation trials
 ```
 
-To convert the annotation tables, run from the repository root:
+The CSV files in the Zenodo record were made from the original `.dat` tables
+with this conversion, run from the repository root:
 
 ```sh
 DS_DATA_DIR=data/ds  # or the directory you use instead
@@ -145,3 +156,6 @@ does not touch the data it points to.
    Curvature-based machine-learning method for automated segmentation of
    dendritic spines, *Biophys. J.* **125**, 3604–3619 (2026).
    [doi:10.1016/j.bpj.2026.06.005](https://doi.org/10.1016/j.bpj.2026.06.005)
+5. Per-dendrite surface meshes and spine-annotation tables of hippocampal CA1
+   neuropil, Zenodo (2026).
+   [doi:10.5281/zenodo.25388100](https://doi.org/10.5281/zenodo.25388100)

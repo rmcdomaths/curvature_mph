@@ -3,6 +3,9 @@
 This directory is the default location of the dendritic-spine meshes and
 annotation tables (`constants.ds.paths.DS_DATA_DIR`). It is empty in a fresh
 clone: the data are not part of the repository and should not be committed.
+Download them from Zenodo
+([doi:10.5281/zenodo.25388100](https://doi.org/10.5281/zenodo.25388100)) and
+unzip `neuropil_selected.zip` here.
 
 Expected layout:
 

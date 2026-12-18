@@ -27,7 +27,9 @@ Interactive viewers are optional. Install `plotly`, `ipywidgets`, and
 Input data live under `data/`: RBC meshes in `data/rbc/` and dendritic-spine
 meshes and annotation tables in `data/ds/`. The repository includes example RBC
 meshes and two feature tables; a fresh clone needs four additional RBC meshes for
-the results and supplemental pages, and the dendritic-spine data are local inputs.
+the results and supplemental pages, and the dendritic-spine data are
+available from Zenodo
+([doi:10.5281/zenodo.25388100](https://doi.org/10.5281/zenodo.25388100)).
 To keep the data elsewhere, set `RBC_DATA_DIR` or `DENDRITIC_SPINE_DATA_DIR`. See
 the [data setup guide](data/README.md) for exact paths, annotation conversion,
 and sources.
