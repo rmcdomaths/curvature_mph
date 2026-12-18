@@ -10,7 +10,7 @@ Expected layout:
 data/ds/
 ├── neuropil_recon_1/dXXX/data_org/dXXX.obj         # original meshes
 ├── neuropil_recon_1/dXXX/data_smooth/dXXX.obj      # smoothed meshes
-├── neuropil_recon_1_resized/dXXX/data_org/dXXX.obj # smoothed and resized meshes
+├── neuropil_recon_1_resized/dXXX/data_org/dXXX.obj # decimated original meshes
 └── spine_head_analysis.trial_{1,2,3,4}.csv         # four annotation trials
 ```
 

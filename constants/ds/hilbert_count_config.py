@@ -7,13 +7,13 @@ from typing import Literal
 PRINCIPAL_RADII_BY_MESH = {
     "original": range(6, 20),
     "smooth": range(6, 20),
-    "smooth_resized": range(2, 9),
+    "resized": range(2, 9),
 }
 
 PAPER_MESH_COMPARISON_PRINCIPAL_RADII = {
     "original": 14,
     "smooth": 14,
-    "smooth_resized": 5,
+    "resized": 5,
 }
 PAPER_CURVATURE_COMPARISON_TYPES = ("k1", "k2", "mean", "gaussian_prod")
 
@@ -22,7 +22,7 @@ class DSHilbertCountConfiguration:
     """Scientific hyperparameters for one degree-0 Hilbert-count configuration."""
 
     distance_filtration: Literal["euclidean", "geodesic"]
-    mesh_type: Literal["original", "smooth", "smooth_resized"]
+    mesh_type: Literal["original", "smooth", "resized"]
     curvature_type: Literal["k1", "k2", "mean", "gaussian_prod"]
     principal_radius: int
     min_dist: float

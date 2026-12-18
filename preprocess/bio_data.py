@@ -5,6 +5,8 @@ import pandas as pd
 from typing import Literal
 from pathlib import Path
 
+from constants.ds.paths import ds_mesh_path
+
 
 
 class TBioData(object):
@@ -169,7 +171,7 @@ class TDS(TBioData):
                  file_num, 
                  data_dir, 
                  save_dir, 
-                 mesh_type: Literal["original", "smooth", "smooth_resized", "flat"] = "smooth_resized",
+                 mesh_type: Literal["original", "smooth", "resized", "flat"] = "resized",
                  principal_radius=None,
                  load_obj=True,
                  load_spine_counts: bool = True,
@@ -177,16 +179,16 @@ class TDS(TBioData):
 
         self.data_dir = data_dir
 
-        if mesh_type == "smooth_resized":
-            obj_file = data_dir / f"neuropil_recon_1_resized/{file_num}/data_org/{file_num}.obj"
+        if mesh_type == "resized":
+            obj_file = ds_mesh_path(data_dir, file_num, mesh_type)
             if principal_radius is None:
                 principal_radius = 5
         elif mesh_type == "smooth":
-            obj_file = data_dir / f"neuropil_recon_1/{file_num}/data_smooth/{file_num}.obj"
+            obj_file = ds_mesh_path(data_dir, file_num, mesh_type)
             if principal_radius is None:
                 principal_radius = 15
         elif mesh_type == "original":
-            obj_file = data_dir / f"neuropil_recon_1/{file_num}/data_org/{file_num}.obj"
+            obj_file = ds_mesh_path(data_dir, file_num, mesh_type)
             if principal_radius is None:
                 principal_radius = 15
         elif mesh_type == "flat":
@@ -194,7 +196,7 @@ class TDS(TBioData):
             obj_file = data_dir / f"{file_num}.obj"
             if principal_radius is None:
                 raise ValueError(f"principal_radius = None is not allowed for mesh_type={"flat"}")
-        else: raise ValueError(f"mesh type {mesh_type} unknow, use option from {["original", "smooth", "smooth_resized", "flat"]}")
+        else: raise ValueError(f"mesh type {mesh_type} unknow, use option from {["original", "smooth", "resized", "flat"]}")
 
         super().__init__(file_num=file_num, obj_file=obj_file, save_dir=save_dir, principal_radius=principal_radius, clip_curvature_percentiles=0, load_obj=load_obj)
 

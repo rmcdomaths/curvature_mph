@@ -25,7 +25,7 @@ from tda.mph import TMPH
 CURVATURE_TYPES = ("k1", "k2", "mean", "gaussian_prod")
 CURVATURE_FILTRATIONS = ("sublevel", "superlevel")
 DISTANCE_FILTRATIONS = ("euclidean", "geodesic")
-MESH_TYPES = ("original", "smooth", "smooth_resized")
+MESH_TYPES = ("original", "smooth", "resized")
 
 def minimal_presentation_directory(
     output_root: str | Path,

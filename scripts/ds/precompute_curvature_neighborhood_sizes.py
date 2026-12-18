@@ -8,7 +8,7 @@ Set CURVATURE_NEIGHBORHOOD_MESH_TYPES to a comma-separated subset to run only
 selected types. Existing legacy original-only files in the parent directory
 are left untouched. Rerunning a mesh type regenerates its subdirectory artifacts.
 This diagnostic includes radii 2-27 for original and smooth, and 2-8 for
-smooth_resized, independently of the Hilbert-count sensitivity grid.
+resized, independently of the Hilbert-count sensitivity grid.
 Diameter is the maximum edge-length-weighted shortest-path distance between
 fitting vertices, with paths allowed to traverse the full mesh graph. It is
 an edge-constrained surface distance, not straight-line width.
@@ -37,16 +37,20 @@ import trimesh
 
 from constants.data_file_information import DSFiles
 from constants.ds.hilbert_count_config import PRINCIPAL_RADII_BY_MESH
-from constants.ds.paths import DS_DATA_DIR, DS_CURVATURE_NEIGHBORHOOD_SIZES_DIR
+from constants.ds.paths import (
+    DS_DATA_DIR,
+    DS_CURVATURE_NEIGHBORHOOD_SIZES_DIR,
+    ds_mesh_path,
+)
 from preprocess.curvature_neighborhoods import curvature_neighborhood_diameters
 
 
-MESH_TYPES = ("original", "smooth", "smooth_resized")
+MESH_TYPES = ("original", "smooth", "resized")
 # Preserve this diagnostic's ranges independently of sensitivity-grid changes.
 NEIGHBORHOOD_RADII_BY_MESH = {
     "original": range(2, 28),
     "smooth": range(2, 28),
-    "smooth_resized": range(2, 9),
+    "resized": range(2, 9),
 }
 SAMPLE_SIZE = 256
 RANDOM_SEED = 0
@@ -91,18 +95,12 @@ def compute_and_save_curvature_neighborhood_sizes(
     if not coordinate_units:
         raise ValueError("Supply the input coordinate-unit label.")
 
-    mesh_locations = {
-        "original": ("neuropil_recon_1", "data_org"),
-        "smooth": ("neuropil_recon_1", "data_smooth"),
-        "smooth_resized": ("neuropil_recon_1_resized", "data_org"),
-    }
     rows = []
     inputs = []
     for mesh_type in mesh_types:
         radii = tuple(NEIGHBORHOOD_RADII_BY_MESH[mesh_type])
-        directory, variant = mesh_locations[mesh_type]
         for file_num in file_nums:
-            path = data_dir / directory / file_num / variant / f"{file_num}.obj"
+            path = ds_mesh_path(data_dir, file_num, mesh_type)
             # Match the existing TDS mesh loader's processing convention.
             mesh = trimesh.load_mesh(path)
             if not isinstance(mesh, trimesh.Trimesh) or len(mesh.vertices) == 0:

@@ -45,18 +45,18 @@ from scripts.ds.hilbert_matrix_from_saved_minpres import (
 from scripts.ds.precompute_minimal_presentations import minimal_presentation_directory
 
 
-MESH_TYPES = ("original", "smooth", "smooth_resized")
+MESH_TYPES = ("original", "smooth", "resized")
 DEFAULT_DENDRITE_FILE_NUMS = DSFiles.LARGE_FILE_NUMS
 DEFAULT_PRINCIPAL_RADIUS_BY_MESH = PAPER_MESH_COMPARISON_PRINCIPAL_RADII
 MESH_STYLE = {
     "original": {"color": "#173a5e", "linestyle": "-"},
     "smooth": {"color": "#7a5195", "linestyle": "--"},
-    "smooth_resized": {"color": "#4b7f52", "linestyle": ":"},
+    "resized": {"color": "#4b7f52", "linestyle": ":"},
 }
 MESH_LABEL = {
     "original": "Original",
     "smooth": "Smooth",
-    "smooth_resized": "Smooth resized",
+    "resized": "Resized",
 }
 HILBERT_DEGREE = 0
 
@@ -67,7 +67,7 @@ def _validated_principal_radii(
     if set(principal_radius_by_mesh) != set(MESH_TYPES):
         raise ValueError(
             "principal_radius_by_mesh must contain exactly original, smooth, "
-            "and smooth_resized."
+            "and resized."
         )
 
     validated = {}

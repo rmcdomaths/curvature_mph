@@ -137,12 +137,9 @@ class DSFiles:
         minimum_vertices: int,
     ) -> tuple[str, ...]:
         """Find dendrites meeting a vertex threshold in one mesh variant."""
-        layouts = {
-            "original": ("neuropil_recon_1", "data_org"),
-            "smooth": ("neuropil_recon_1", "data_smooth"),
-            "smooth_resized": ("neuropil_recon_1_resized", "data_org"),
-        }
-        collection_name, mesh_directory_name = layouts[reference_mesh_type]
+        from constants.ds.paths import DS_MESH_LOCATIONS
+
+        collection_name, mesh_directory_name = DS_MESH_LOCATIONS[reference_mesh_type]
         collection_dir = Path(data_dir).expanduser() / collection_name
 
         file_nums = []

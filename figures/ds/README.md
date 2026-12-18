@@ -18,12 +18,12 @@ recipes use the fixed radii listed below.
 The default computes all three mesh types. To compute only the missing variants:
 
 ```sh
-CURVATURE_NEIGHBORHOOD_MESH_TYPES=smooth_resized,smooth \
+CURVATURE_NEIGHBORHOOD_MESH_TYPES=resized,smooth \
 ./.venv/bin/python -m scripts.ds.precompute_curvature_neighborhood_sizes
 ```
 
 Settings are explicit in the diagnostic script: radii 2–27 for `original` and
-`smooth`, 2–8 for `smooth_resized`, up to 256 uniformly sampled vertices per dendrite,
+`smooth`, 2–8 for `resized`, up to 256 uniformly sampled vertices per dendrite,
 and PCG64 seed 0. These diagnostic ranges are independent of the sensitivity
 grid. The measurement is the maximum edge-length-weighted full-mesh shortest-path
 distance between curvature-fitting vertices, after the libigl normal filter.
@@ -127,7 +127,8 @@ curvature with a superlevel filtration, principal radius 14, distance range
 (0.35, 0.7), curvature percentiles (85, 98), resolution (100, 100), and exclusion
 of flagged human spine annotations. Comparison recipes retain their explicit
 comparison settings: in particular, the mesh comparison uses radii 14, 14, and
-5 for original, smooth, and smooth-resized meshes.
+5 for original, smooth, and resized meshes. The resized meshes are
+decimated original meshes, not smoothed meshes (formerly named `smooth_resized`).
 
 Reproduce this figure with `python -m figures.ds.reproduce curvature-comparison`.
 Both comparison grids use four columns and seven rows for the current 28-segment
@@ -309,7 +310,7 @@ at its fixed fitting radius, and 169 degree-0 minimal presentations:
 | --- | --- | --- | --- | --- |
 | Geodesic | Original | 14 | All four types | 28 |
 | Geodesic | Smooth | 14 | Gaussian product | 28 |
-| Geodesic | Smooth resized | 5 | Gaussian product | 28 |
+| Geodesic | Resized | 5 | Gaussian product | 28 |
 | Euclidean | Original | 14 | Gaussian product | d000 |
 
 All use superlevel curvature filtrations. The cross-domain pipeline uses d011

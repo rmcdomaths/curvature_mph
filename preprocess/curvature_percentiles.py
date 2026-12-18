@@ -229,7 +229,7 @@ class TDSCurvaturePercentiles(TCurvaturePercentiles):
         data_dir: Path | str,
         save_dir: Path | str,
         file_nums: Iterable[str],
-        mesh_type: Literal["original", "smooth", "smooth_resized", "flat"],
+        mesh_type: Literal["original", "smooth", "resized", "flat"],
         principal_radius: int,
         routine,
         percentiles = DEFAULT_PERCENTILES,

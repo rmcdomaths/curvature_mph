@@ -56,7 +56,14 @@ The dendritic-spine meshes and annotations are not part of the repository. The
 analysis uses the serial-section electron-microscopy reconstruction of
 hippocampal CA1 neuropil of Harris et al. [2], the four spine annotation trials
 of the same volume by Bartol et al. [3] (two annotators, two trials each), and
-the smoothed and resized meshes of Geraldo et al. [4].
+the smoothed and the resized meshes of Geraldo et al. [4]. The resized meshes
+(`neuropil_recon_1_resized/dXXX/data_org`, mesh type `resized`) are decimated
+original meshes rather than decimated smoothed meshes: their vertices lie about
+twice as close to the original surface as to the smoothed surface for every
+dendrite in the analyzed cohort. The analysis uses the release whose
+`neuropil_recon_1_resized` contains `data_org`; a later release replaces it with
+`data` and `data_smooth` meshes downsampled differently, which this repository
+does not use.
 
 - **EM volume and reconstructions [2]:** available from NeuroData at
   <https://neurodata.io/data/kharris15/> (dataset DOI
@@ -79,7 +86,7 @@ directory with the same layout and link it or set `DENDRITIC_SPINE_DATA_DIR`.
 data/ds/
 ├── neuropil_recon_1/dXXX/data_org/dXXX.obj         # original meshes
 ├── neuropil_recon_1/dXXX/data_smooth/dXXX.obj      # smoothed meshes
-├── neuropil_recon_1_resized/dXXX/data_org/dXXX.obj # smoothed and resized meshes
+├── neuropil_recon_1_resized/dXXX/data_org/dXXX.obj # decimated original meshes
 └── spine_head_analysis.trial_{1,2,3,4}.csv         # four annotation trials
 ```
 
