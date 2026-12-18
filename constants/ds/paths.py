@@ -15,12 +15,9 @@ DS_DATA_DIR = Path(
 
 # Dendrite mesh location by mesh type, relative to DS_DATA_DIR, as
 # (collection directory, variant subdirectory): {collection}/dXXX/{variant}/dXXX.obj.
-# "resized" is the decimated original mesh (neuropil_recon_1_resized/dXXX/data_org),
-# not a smoothed mesh: its vertices lie about twice as close to the original
-# surface as to the Willmore-smoothed surface for every cohort dendrite. It was
-# formerly named "smooth_resized". The December 2026 data release replaces this
-# folder with differently downsampled meshes; the analysis keeps the earlier
-# Neuropil-selected release.
+# "resized" is the original mesh reduced by quadric decimation to 1/8 of its
+# vertices (neuropil_recon_1_resized/dXXX/data_org), not a smoothed mesh, as
+# confirmed by the data providers. It was formerly named "smooth_resized".
 DS_MESH_LOCATIONS = {
     "original": ("neuropil_recon_1", "data_org"),
     "smooth": ("neuropil_recon_1", "data_smooth"),

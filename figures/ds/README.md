@@ -129,7 +129,8 @@ curvature with a superlevel filtration, principal radius 14, distance range
 of flagged human spine annotations. Comparison recipes retain their explicit
 comparison settings: in particular, the mesh comparison uses radii 14, 14, and
 5 for original, smooth, and resized meshes. The resized meshes are
-decimated original meshes, not smoothed meshes (formerly named `smooth_resized`).
+original meshes quadric-decimated to 1/8 of their vertices, not smoothed meshes
+(formerly named `smooth_resized`).
 
 Reproduce this figure with `python -m figures.ds.reproduce curvature-comparison`.
 Both comparison grids use four columns and seven rows for the current 28-segment
