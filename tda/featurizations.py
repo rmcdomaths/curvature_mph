@@ -21,9 +21,11 @@ class TFeaturize(object):
         self.featurization_specification.check_compatible(self.t_vectorize.vectorization_specification)
         name = self.t_vectorize.t_mph.t_filtration.filtration_specification.name()
 
+        vectorization_specification = self.t_vectorize.vectorization_specification
+
         features = {}
         for feature_fn in self.featurization_specification.feature_functions.values():
-            for feature_name, value in feature_fn(vector).items():
+            for feature_name, value in feature_fn(vector, vectorization_specification).items():
                 features[f'mph_{name}_{feature_name}'] = value
 
         return features

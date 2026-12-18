@@ -15,6 +15,7 @@ from joblib import Parallel, delayed
 import pandas as pd
 from tqdm import tqdm
 from constants.data_file_information import RBCFiles
+from constants.rbc.paths import RBC_DATA_DIR
 from constants.specifications import TMPHSpecification, PresetFiltrationSpecifications, \
     Routine, PresetVectorizationSpecifications
 from tda.mph import TMPH
@@ -73,23 +74,27 @@ if __name__ == "__main__":
 
     data_type = 'RBC'
     do_parallel = True
-    njobs=2
+    njobs=12
     base_dir = Path(__file__).resolve().parents[2]
 
     # data_base_dir = base_dir / 'data' / 'examples'
-    # cell_types_files = RBCFiles(data_base_dir).examples
+    # cell_types_files = RBCFiles(data_base_dir).sde_examples
     # output_base_dir = base_dir / 'outputs' / 'examples'
 
-    # data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
+    # data_base_dir = RBC_DATA_DIR
     # cell_types_files = RBCFiles(data_base_dir).other_examples
     # output_base_dir = base_dir / 'outputs' / 'other_examples'
 
-    data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
-    cell_types_files = RBCFiles(data_base_dir).training
-    output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
+    # data_base_dir = RBC_DATA_DIR
+    # cell_types_files = RBCFiles(data_base_dir).sde_training
+    # output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
 
-    mph_routine = Routine(do_compute=False, do_save=False, do_load=False, do_plot=False)
-    vectorization_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=True)
+    data_base_dir = RBC_DATA_DIR
+    cell_types_files = RBCFiles(data_base_dir).other_training
+    output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'other_training'
+
+    mph_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=False)
+    vectorization_routine = Routine(do_compute=True, do_save=True, do_load=False, do_plot=False)
 
 
     for distance_filtration in ['euclidean', 'geodesic']:
@@ -108,12 +113,11 @@ if __name__ == "__main__":
                 degrees = [0, 1, 2]
 
                 if distance_filtration == 'geodesic':
-                    mph_specification = TMPHSpecification(degrees=degrees, quantize=True, r_bin_size=.5, c_bin_size=.5)
+                    mph_specification = TMPHSpecification(degrees=degrees, compute_targets='bimod', quantize=True, r_bin_size=.5, c_bin_size=.5)
                 elif distance_filtration == 'euclidean':
-                    mph_specification = TMPHSpecification(degrees=degrees)
+                    mph_specification = TMPHSpecification(degrees=degrees, compute_targets='bimod')
 
-                vectorization_specifications = [PresetVectorizationSpecifications('landscapes').get(curvature_type=curvature_type, distance_filtration=distance_filtration, data_type=data_type),
-                                                PresetVectorizationSpecifications('hilbert_matrix').get(curvature_type=curvature_type, distance_filtration=distance_filtration, data_type=data_type)]
+                vectorization_specifications = [PresetVectorizationSpecifications('landscapes').get(curvature_type=curvature_type, distance_filtration=distance_filtration, data_type=data_type)]
 
                 for i, cell_type in enumerate(cell_types_files.keys()):
                     print(f"Starting cell type: {cell_type}")

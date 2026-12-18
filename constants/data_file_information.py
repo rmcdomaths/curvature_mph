@@ -26,6 +26,21 @@ class RBCFiles(object):
         }
         self.other_examples = {cell_type: [f'{str(number).zfill(6)}' for number in other_examples[cell_type]] for cell_type in other_examples.keys()}
 
+        # Cells used in the collaborator's mean-superlevel classifier figure. Identified by matching
+        # truncated landscape integrals (geodesic-1, mean-superlevel-300). The spherocyte is ambiguous:
+        # 000074, 000115 and 000124 give the same truncated values; 000044 is the one in data/examples.
+        # The figure has no stomatocyte I, so 000000 (from sde_examples) is used for it.
+        classifier_examples = {
+            "-1.00_spherocyte": [44],
+            "-0.67_stomatocyte_II": [30],
+            "-0.33_stomatocyte_I": [0],
+            "0.00_discocyte": [194],
+            "0.33_echinocyte_I": [336],
+            "0.67_echinocyte_II": [408],
+            "1.00_echinocyte_III": [567],
+        }
+        self.classifier_examples = {cell_type: [f'{str(number).zfill(6)}' for number in classifier_examples[cell_type]] for cell_type in classifier_examples.keys()}
+
         def list_obj_file_nums(cell_type):
             return sorted(
                 [obj_file_name.split('.')[0] for obj_file_name in os.listdir(data_dir / cell_type) if obj_file_name[-4:] == '.obj'])

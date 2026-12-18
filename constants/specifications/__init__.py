@@ -9,6 +9,8 @@ from .vectorization_specifications import (
     RBC_CURVATURE_RANGES,
     PLOT_RBC_CURVATURE_RANGES,
     PLOT_RBC_GEODESIC_DISTANCE_RANGES,
+    PLOT_DS_CURVATURE_RANGES,
+    PLOT_DS_MESH_CURVATURE_RANGES,
 )
 from .featurization_specifications import (
     TFeaturizationSpecification,

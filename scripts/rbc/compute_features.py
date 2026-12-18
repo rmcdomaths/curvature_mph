@@ -5,6 +5,7 @@ Script to take npz files associated to each rbc and convert them, within a curva
 import os
 
 from constants.data_file_information import RBCFiles
+from constants.rbc.paths import RBC_DATA_DIR
 from constants.specifications import TMPHSpecification, PresetFiltrationSpecifications, \
     PresetVectorizationSpecifications, PresetFeaturizationSpecifications, Routine
 from tda.filtrations import TFiltration
@@ -74,19 +75,24 @@ if __name__ == '__main__':
     base_dir = Path(__file__).resolve().parents[2]
 
     # data_base_dir = base_dir / 'data' / 'examples'
-    # cell_types_files = RBCFiles(data_base_dir).examples
+    # cell_types_files = RBCFiles(data_base_dir).sde_examples
     # output_base_dir = base_dir / 'outputs' / 'examples'
     # features_dir = base_dir / 'features' / 'examples'
 
-    # data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
+    # data_base_dir = RBC_DATA_DIR
     # cell_types_files = RBCFiles(data_base_dir).other_examples
     # output_base_dir = base_dir / 'outputs' / 'other_examples'
     # features_dir = base_dir / 'features' / 'other_examples'
 
-    data_base_dir = Path('/mi/share/scratch/mcdonald/cytoShapeNet-master_v1.0/data/training')
-    cell_types_files = RBCFiles(data_base_dir).training
-    output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
-    features_dir = base_dir / 'features' / 'training'
+    # data_base_dir = RBC_DATA_DIR
+    # cell_types_files = RBCFiles(data_base_dir).sde_training
+    # output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
+    # features_dir = base_dir / 'features' / 'training'
+
+    data_base_dir = RBC_DATA_DIR
+    cell_types_files = RBCFiles(data_base_dir).other_training
+    output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'other_training'
+    features_dir = base_dir / 'features' / 'other_training'
 
     mph_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=False)
     vectorization_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=False)
@@ -137,4 +143,5 @@ if __name__ == '__main__':
                                 vectorization_routine=vectorization_routine)
                             all_features.append(features)
 
+                features_dir.mkdir(parents=True, exist_ok=True)
                 pd.DataFrame(all_features).to_csv(features_dir / f'features_{filtration_specification.name()}.csv', index=False)

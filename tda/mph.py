@@ -28,7 +28,9 @@ class TMPH(object):
                     degree=degree,
                     backend='mpfree',
                 )
-                min_pres[degree] = minimal_presentation
+
+                if self.mph_specification.compute_targets in {"both", "minpres"}:
+                    min_pres[degree] = minimal_presentation
 
                 if self.mph_specification.compute_targets in {"both", "bimod"}:
                     bimod = mp.module_approximation(minimal_presentation)
@@ -36,6 +38,8 @@ class TMPH(object):
 
             if self.mph_specification.compute_targets == "minpres":
                 bi_modules = None
+            if self.mph_specification.compute_targets == "bimod":
+                min_pres = None
 
             self.computed_bimods = bi_modules
             self.computed_minpres = min_pres
@@ -74,7 +78,9 @@ class TMPH(object):
                     degree=degree,
                     backend='mpfree',
                 )
-                min_pres[degree] = minimal_presentation
+
+                if self.mph_specification.compute_targets in {"both", "minpres"}:
+                    min_pres[degree] = minimal_presentation
 
                 if self.mph_specification.compute_targets in {"both", "bimod"}:
                     bimod = mp.module_approximation(minimal_presentation,)
@@ -82,6 +88,8 @@ class TMPH(object):
 
             if self.mph_specification.compute_targets == "minpres":
                 bi_modules = None
+            if self.mph_specification.compute_targets == "bimod":
+                min_pres = None
 
             self.computed_bimods = bi_modules
             self.computed_minpres = min_pres

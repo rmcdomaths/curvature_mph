@@ -1,5 +1,20 @@
 import numpy as np
 
+# Bare axis-label symbol for each curvature_type, in terms of the two principal
+# curvatures kappa_1 <= kappa_2 (not conditioned on sub/superlevel, which doesn't
+# change what the quantity *is*).
+CURVATURE_TYPE_SYMBOLS = {
+    'k1': r'$\kappa_1$',
+    'k2': r'$\kappa_2$',
+    'mean': r'$(\kappa_1 + \kappa_2)/2$',
+    'gaussian_prod': r'$\kappa_1 \cdot \kappa_2$',
+}
+
+
+def curvature_axis_symbol(curvature_type):
+    return CURVATURE_TYPE_SYMBOLS[curvature_type]
+
+
 def get_box(distance_range, curvature_range, curvature_filtration):
 
     if curvature_filtration == 'superlevel':

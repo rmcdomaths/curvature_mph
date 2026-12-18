@@ -24,21 +24,35 @@ def split_landscape_integrals(landscape, threshold_fraction=0.2):
     return major, minor
 
 
-def compute_basic_integrals(landscapes):
-    """Full/upper/lower integral of every landscape level, for every degree present."""
+def compute_basic_integrals(landscapes, vectorization_specification):
+    """Full/upper/lower integral of every landscape level, for every degree present.
+
+    Each pixel is weighted by its physical area (distance_range x curvature_range,
+    divided by `resolution` per axis - multipers' `landscapes()` samples a left-edge
+    grid of `resolution` points per axis over that box, i.e. step = range / resolution,
+    confirmed empirically against its `grid=` argument) rather than counted as 1. This
+    turns the plain pixel sum into a Riemann-sum approximation of the true integral, so
+    the result stays stable as `resolution` changes instead of scaling with the number
+    of pixels.
+    """
+    res_x, res_y = vectorization_specification.resolution
+    d_lo, d_hi = vectorization_specification.distance_range
+    c_lo, c_hi = vectorization_specification.curvature_range
+    pixel_area = ((d_hi - d_lo) / res_x) * ((c_hi - c_lo) / res_y)
+
     features = {}
     for key, arr in landscapes.items():
         degree = key.removeprefix('landscape_degree_')
         for lambda_k in range(arr.shape[0]):
             lk = arr[lambda_k]
             half = lk.shape[1] // 2
-            features[f'integral_degree-{degree}_lambda-{lambda_k}_all'] = float(np.sum(lk))
-            features[f'integral_degree-{degree}_lambda-{lambda_k}_upper'] = float(np.sum(lk[:, half:]))
-            features[f'integral_degree-{degree}_lambda-{lambda_k}_lower'] = float(np.sum(lk[:, :half]))
+            features[f'integral_degree-{degree}_lambda-{lambda_k}_all'] = float(np.sum(lk)) * pixel_area
+            features[f'integral_degree-{degree}_lambda-{lambda_k}_upper'] = float(np.sum(lk[:, half:])) * pixel_area
+            features[f'integral_degree-{degree}_lambda-{lambda_k}_lower'] = float(np.sum(lk[:, :half])) * pixel_area
     return features
 
 
-def compute_split_major_minor(landscapes, degree=1, lambda_ks=(0, 1), threshold_fraction=0.2):
+def compute_split_major_minor(landscapes, vectorization_specification, degree=1, lambda_ks=(0, 1), threshold_fraction=0.2):
     """Major/minor connected-component integrals (see split_landscape_integrals)."""
     features = {}
     for lambda_k in lambda_ks:
@@ -49,7 +63,7 @@ def compute_split_major_minor(landscapes, degree=1, lambda_ks=(0, 1), threshold_
     return features
 
 
-def compute_decay_summary(landscapes, degrees=(0, 1), min_integral=100.0, percentiles=(25, 50, 75)):
+def compute_decay_summary(landscapes, vectorization_specification, degrees=(0, 1), min_integral=100.0, percentiles=(25, 50, 75)):
     """Non-parametric decay summaries (half-life + cumulative-mass percentiles), lambda_0 excluded."""
     features = {}
     for degree in degrees:
@@ -101,7 +115,7 @@ def compute_decay_summary(landscapes, degrees=(0, 1), min_integral=100.0, percen
     return features
 
 
-def compute_bespoke_region_integrals(landscapes, degree=1, lambda_k=0, row_split=10, col_split=75):
+def compute_bespoke_region_integrals(landscapes, vectorization_specification, degree=1, lambda_k=0, row_split=10, col_split=75):
     """Old bespoke fixed-region integrals A/B for a single (degree, lambda_k)."""
     lk = landscapes[f'landscape_degree_{degree}'][lambda_k]
     col_end = lk.shape[1]
@@ -112,7 +126,7 @@ def compute_bespoke_region_integrals(landscapes, degree=1, lambda_k=0, row_split
     }
 
 
-def compute_bespoke_decay_sweep(landscapes, degrees=(0, 1), min_lambdas=(0, 1, 2, 3, 4, 5), valid_fraction=0.05):
+def compute_bespoke_decay_sweep(landscapes, vectorization_specification, degrees=(0, 1), min_lambdas=(0, 1, 2, 3, 4, 5), valid_fraction=0.05):
     """Old bespoke exponential-decay sweep: initial value / rate / half-life per lower cutoff lambda_k."""
     features = {}
     for degree in degrees:
@@ -141,7 +155,8 @@ def compute_bespoke_decay_sweep(landscapes, degrees=(0, 1), min_lambdas=(0, 1, 2
 class TFeaturizationSpecification(TSpecification):
     """
     Which features to compute from a vectorization's output: `feature_functions`
-    maps a feature-block name to a callable `landscapes -> dict[str, float]`.
+    maps a feature-block name to a callable
+    `(landscapes, vectorization_specification) -> dict[str, float]`.
     Only meaningful alongside a `TVectorizationSpecification` of the matching
     `vectorization_type` -- check with `check_compatible` before using one.
     """
