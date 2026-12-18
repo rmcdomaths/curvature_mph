@@ -1,4 +1,4 @@
-# rbc_mph
+# curvature_mph
 
 This repository contains the analysis code and figure recipes for a study of
 two-parameter persistent homology on surface meshes with distance and curvature
