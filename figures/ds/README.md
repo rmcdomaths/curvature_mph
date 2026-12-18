@@ -22,10 +22,11 @@ CURVATURE_NEIGHBORHOOD_MESH_TYPES=resized,smooth \
 ./.venv/bin/python -m scripts.ds.precompute_curvature_neighborhood_sizes
 ```
 
-Settings are explicit in the diagnostic script: radii 2–27 for `original` and
-`smooth`, 2–8 for `resized`, up to 256 uniformly sampled vertices per dendrite,
-and PCG64 seed 0. These diagnostic ranges are independent of the sensitivity
-grid. The measurement is the maximum edge-length-weighted full-mesh shortest-path
+Settings are explicit in the diagnostic script: radii from
+`PRINCIPAL_RADII_BY_MESH` (6–19 for `original` and `smooth`, 2–8 for `resized`),
+up to 256 uniformly sampled vertices per dendrite, and PCG64 seed 0. The SI
+quotes the cohort-mean diameters at radius 14 (`original`, `smooth`) and 5
+(`resized`). The measurement is the maximum edge-length-weighted full-mesh shortest-path
 distance between curvature-fitting vertices, after the libigl normal filter.
 It measures graph diameter, not Euclidean width, vertex count, or exact surface
 geodesic diameter. Inputs are not physically rescaled; verify coordinate units

@@ -7,8 +7,9 @@ The default analyzes all three mesh types, saving each in its own subdirectory.
 Set CURVATURE_NEIGHBORHOOD_MESH_TYPES to a comma-separated subset to run only
 selected types. Existing legacy original-only files in the parent directory
 are left untouched. Rerunning a mesh type regenerates its subdirectory artifacts.
-This diagnostic includes radii 2-27 for original and smooth, and 2-8 for
-resized, independently of the Hilbert-count sensitivity grid.
+Radii follow PRINCIPAL_RADII_BY_MESH (6-19 for original and smooth, 2-8 for
+resized), the same ranges as the curvature-percentile and minimal-presentation
+precomputations. Cost grows steeply with radius.
 Diameter is the maximum edge-length-weighted shortest-path distance between
 fitting vertices, with paths allowed to traverse the full mesh graph. It is
 an edge-constrained surface distance, not straight-line width.
@@ -46,12 +47,7 @@ from preprocess.curvature_neighborhoods import curvature_neighborhood_diameters
 
 
 MESH_TYPES = ("original", "smooth", "resized")
-# Preserve this diagnostic's ranges independently of sensitivity-grid changes.
-NEIGHBORHOOD_RADII_BY_MESH = {
-    "original": range(2, 28),
-    "smooth": range(2, 28),
-    "resized": range(2, 9),
-}
+NEIGHBORHOOD_RADII_BY_MESH = PRINCIPAL_RADII_BY_MESH
 SAMPLE_SIZE = 256
 RANDOM_SEED = 0
 COORDINATE_UNITS = "mesh_coordinate_units"
