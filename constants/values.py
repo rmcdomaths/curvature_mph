@@ -22,7 +22,7 @@ class CellTypeColors:
         'E_acanthocytes',
     ]
 
-    # Order of every plot legend (via KNNRBCModel._legend_sort_key), including the merged
+    # Order of every plot legend, including the merged
     # stomatocyte class. Kept separate from the lists above, whose order sets the colours.
     legend_order = [
         '1.00_echinocyte_III',
