@@ -73,6 +73,23 @@ RBC_CURVATURE_RANGE = (-10.0, 50.0)  # natural c = 300 k1; decreases upwards; -1
 RBC_RESOLUTION = (100, 120)  # Display grid (0.5 x 0.5 cells); loop scores use the feature grid instead.
 DENDRITE_FILE = "d011"
 
+# Hard-coded dendrite inputs: the d011 human spine counts and curvature ROI. They are used
+# only when the spine annotation tables or the curvature-percentile table are missing, and
+# only for the exact sample, mesh (by SHA-256) and configuration below; anything else raises.
+HARDCODED_DS_INPUTS = {
+    "sample": "d011",
+    "mesh_sha256": "95ed4cabdb2331837801a06f2033eddcea30a2ff662d679a113c47f3d4e4c968",
+    "configuration": {
+        "distance_filtration": "geodesic", "mesh_type": "original", "curvature_type": "gaussian_prod",
+        "principal_radius": 14, "min_dist": 0.32, "max_dist": 0.69, "lower_percentile": 90.0,
+        "upper_percentile": 98, "exclude_flagged_spine_annotations": True,
+        "hilbert_resolution": (100, 100), "curvature_filtration": "superlevel",
+    },
+    "human_spine_counts": (7, 8, 8, 10),
+    "curvature_range": (12.2, 51.4),
+    "source": "hard-coded in HARDCODED_DS_INPUTS",
+}
+
 # Display grades and cameras do not change the vectorization/integration boxes.
 RBC_RADII = (5, 15, 25)
 RBC_CURVATURES = (30.0, 20.0, 10.0)  # bottom to top
@@ -143,10 +160,10 @@ KNN_GRID_SIZE = 500  # Display resolution of the coloured plane.
 FEATURE_VIEW_PERCENTILES = (.5, 99.5)  # Upper display limit uses the second value; every point enters the kNN.
 # Display-only caps on (I1, I2): larger scores are drawn at the cap, whose tick reads ">=".
 # None leaves an axis uncapped (upper limit from the percentile above). The caps clear
-# every cell except discocyte 000182 (~2.3e5, ~2.0e5), which lies beyond both caps and is
+# every cell except discocyte 000182 (~2.9e5, ~2.6e5), which lies beyond both caps and is
 # not drawn (listed in the metadata); including it would compress all other cells. The I2
 # cap leaves headroom so that no drawn cell lies under the upper-right legend.
-FEATURE_DISPLAY_CAPS = (14000.0, 2600.0)
+FEATURE_DISPLAY_CAPS = (20000.0, 3354.0)
 FEATURE_CAP_LABELS = (False, False)  # Whether the cap tick reads '>=' (else it is a plain axis limit).
 # Tick values are divided by 10**exponent, which the axis label states; avoids a 'k' suffix.
 FEATURE_TICK_EXPONENTS = (3, 2)
@@ -154,13 +171,13 @@ FEATURE_TICK_EXPONENTS = (3, 2)
 LOOP_INTEGRAL_LABELS = (r"$\Lambda(1,1)$", r"$\Lambda(1,2)$")
 FEATURE_AXIS_MARGIN = .05  # Fraction of the axis span left above the cap (and below zero, see below).
 # Lower axis limits on (I1, I2); None leaves FEATURE_AXIS_MARGIN of the span below zero.
-# I1 starts at 0 (smallest score 36.4); I2 starts at 20, below its smallest score (33.4),
+# I1 starts at 0 (smallest score 46.9); I2 starts at 20, below its smallest score (43.0),
 # so no empty band near zero. Both smallest scores are spherocytes.
 FEATURE_LOWER_LIMITS = (0.0, 20.0)
 # Display only: both feature axes are square-root scaled (signed, so the margin below zero
 # is defined), which separates the small spherocyte scores without logarithmic axes.
 # Ticks are fixed because evenly spaced linear ticks crowd the top of a root axis.
-FEATURE_TICKS = ((0, 500, 2000, 5000, 10000), (0, 50, 200, 500, 1000, 2000))
+FEATURE_TICKS = ((0, 500, 2000, 5000, 10000, 20000), (0, 50, 200, 500, 1000, 2000))
 COMPUTE = Routine(True, False, False, False)
 
 
@@ -171,7 +188,7 @@ class PipelineData:
     rbc: TFiltration
     dendrite: TFiltration
     landscapes: np.ndarray  # (level, distance, curvature), homological degree 1, display grid
-    loop_integrals: np.ndarray  # feature definition (raw sums on the feature grid), levels 1 and 2
+    loop_integrals: np.ndarray  # feature definition (integrals on the feature grid), levels 1 and 2
     hilbert_roi: np.ndarray
     hilbert_context: np.ndarray
     ds_curvature_range: tuple[float, float]
@@ -182,6 +199,22 @@ class PipelineData:
 
 def _input_record(path: Path) -> dict:
     return {"path": str(path.resolve()), "sha256": sha256(path.read_bytes()).hexdigest()}
+
+
+def _check_hardcoded_ds_inputs(sample: str, mesh_path: Path, config) -> None:
+    """Refuse the hard-coded dendrite inputs for anything but the sample they were read for."""
+    expected = HARDCODED_DS_INPUTS
+    problems = []
+    if sample != expected["sample"]:
+        problems.append(f"sample {sample!r} is not {expected['sample']!r}")
+    mesh_hash = sha256(Path(mesh_path).read_bytes()).hexdigest()
+    if mesh_hash != expected["mesh_sha256"]:
+        problems.append(f"mesh {mesh_path} has sha256 {mesh_hash}, not the expected d011 mesh")
+    if asdict(config) != expected["configuration"]:
+        problems.append(f"configuration {asdict(config)} differs from {expected['configuration']}")
+    if problems:
+        raise RuntimeError("Annotation or percentile tables are missing, and the hard-coded "
+                           "dendrite inputs do not apply: " + "; ".join(problems))
 
 
 def landscape_integrals(
@@ -221,9 +254,10 @@ def feature_loop_integrals(landscapes: np.ndarray) -> np.ndarray:
     """Degree-1 ``_all`` integrals of levels 1 and 2 via the shared feature helper.
 
     Input axes are (level, distance, internal curvature) on the feature grid. The
-    helper uses raw grid sums without a cell-area factor, matching the feature CSV.
+    helper computes the landscape integrals, matching the feature CSV.
     """
-    features = compute_basic_integrals({"landscape_degree_1": np.asarray(landscapes)})
+    features = compute_basic_integrals({"landscape_degree_1": np.asarray(landscapes)},
+                                       rbc_feature_vectorization())
     return np.array([features[f"integral_degree-1_lambda-{level}_all"] for level in (0, 1)])
 
 
@@ -231,8 +265,8 @@ def load_rbc_feature_csv(path: str | Path, columns: tuple[str, str] = RBC_FEATUR
     """Read the two raw degree-1 loop integrals (levels 1 and 2) per cell.
 
     Required columns: filenum, cell_type, and ``columns`` (default ``RBC_FEATURE_COLUMNS``). Stomatocytes
-    I/II are pooled; other cell types (echinocytes) are skipped. Scores are raw
-    landscape grid sums over the shared feature box. The sample whose zero-padded filenum
+    I/II are pooled; other cell types (echinocytes) are skipped. Scores are
+    landscape integrals over the shared feature box. The sample whose zero-padded filenum
     equals ``RBC_FILE`` is the displayed mesh and is highlighted.
     """
     rows = []
@@ -341,15 +375,32 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
         DS_MINIMAL_PRESENTATIONS_ROOT, config.distance_filtration, config.curvature_type,
         config.curvature_filtration, config.mesh_type, config.principal_radius,
     )
+    annotation_paths = [Path(data_dir) / f"spine_head_analysis.trial_{trial}.csv" for trial in (1, 2, 3, 4)]
+    percentile_path = DS_CURVATURE_PERCENTILES_DIR / (
+        f"{config.mesh_type}_curvature_percentiles_radius-{config.principal_radius}.csv")
+    # Without both tables, fall back to the hard-coded inputs (checked against sample, mesh, config).
+    use_hardcoded = not (all(path.is_file() for path in annotation_paths) and percentile_path.is_file())
     dendrite_data = TDS(DENDRITE_FILE, Path(data_dir), directory, mesh_type=config.mesh_type,
-                        principal_radius=config.principal_radius, load_spine_counts=True,
+                        principal_radius=config.principal_radius, load_spine_counts=not use_hardcoded,
                         exclude_flagged_spine_annotations=config.exclude_flagged_spine_annotations)
     dendrite = TFiltration(dendrite_data, PresetFiltrationSpecifications(
         config.distance_filtration, config.curvature_type, config.curvature_filtration).get("DS"))
-    curvature_range, percentile_path = curvature_range_from_saved_percentiles(
-        config.mesh_type, config.principal_radius, config.curvature_type,
-        (config.lower_percentile, config.upper_percentile), DS_CURVATURE_PERCENTILES_DIR,
-    )
+    if use_hardcoded:
+        _check_hardcoded_ds_inputs(DENDRITE_FILE, dendrite_data.obj_file, config)
+        print("WARNING: annotation/percentile tables missing; using the hard-coded d011 human counts "
+              f"{HARDCODED_DS_INPUTS['human_spine_counts']} and curvature ROI "
+              f"{HARDCODED_DS_INPUTS['curvature_range']} (see HARDCODED_DS_INPUTS)", flush=True)
+        spine_counts = list(HARDCODED_DS_INPUTS["human_spine_counts"])
+        curvature_range = tuple(HARDCODED_DS_INPUTS["curvature_range"])
+        annotation_record = percentile_record = {"hard_coded": HARDCODED_DS_INPUTS["source"]}
+    else:
+        spine_counts = list(dendrite_data.spine_counts)
+        curvature_range, percentile_path = curvature_range_from_saved_percentiles(
+            config.mesh_type, config.principal_radius, config.curvature_type,
+            (config.lower_percentile, config.upper_percentile), DS_CURVATURE_PERCENTILES_DIR,
+        )
+        annotation_record = [_input_record(path) for path in annotation_paths]
+        percentile_record = _input_record(percentile_path)
     for display, roi in ((DS_CONTEXT_DISTANCE_RANGE, config.distance_range()),
                          (DS_CONTEXT_CURVATURE_RANGE, curvature_range)):
         if not display[0] < roi[0] < roi[1] < display[1]:
@@ -399,8 +450,8 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
             "display_vectorization": vars(spec), "feature_vectorization": vars(feature_spec),
             "module_approximation": "multipers default module approximation",
             "sampling": "r lower-inclusive/upper-exclusive; natural c upper-inclusive/lower-exclusive",
-            "integral_definition": "compute_basic_integrals '_all': raw sum(lambda) on the feature_vectorization "
-                                   "grid, no cell-area factor; the display window is not the integration box",
+            "integral_definition": "compute_basic_integrals '_all': integral of lambda on the feature_vectorization "
+                                   "grid; the display window is not the integration box",
             "loop_integrals": integrals.tolist(),
             "display_window_area_integrals": display_integrals.tolist(),
             "display_raw_grid_sums": landscapes.sum(axis=(1, 2), dtype=float).tolist(),
@@ -411,7 +462,7 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
             "feature_columns": list(RBC_FEATURE_COLUMNS),
             "interpretation": "Feature scatter over a kNN-coloured plane for display; no accuracy, "
                               "cross-validation, or predictions for new cells are computed.",
-            "feature_scaling": f"none; raw landscape grid sums over the feature box (kNN uses a {KNN_SCALING} "
+            "feature_scaling": f"none; landscape integrals over the feature box (kNN uses a {KNN_SCALING} "
                                "power transform of them)",
             "example_matching_tolerance": {"relative": .01, "absolute": .5},
             "example_matches_recomputed_features": example_matches,
@@ -421,13 +472,13 @@ def prepare_pipeline(data_dir: str | Path, rbc_feature_csv: str | Path = RBC_FEA
         },
         "dendrite": {
             "sample": DENDRITE_FILE, "mesh": _input_record(dendrite_data.obj_file),
-            "human_spine_counts": [int(count) for count in dendrite_data.spine_counts],
-            "human_annotation_files": [_input_record(Path(data_dir) / f"spine_head_analysis.trial_{trial}.csv")
-                                       for trial in (1, 2, 3, 4)],
+            "human_spine_counts": [int(count) for count in spine_counts],
+            "human_annotation_files": annotation_record,
+            "hard_coded_inputs": use_hardcoded,
             "human_count_display": "four trial counts: dashed lines and top markers; shading spans their min/max",
             "configuration": asdict(config), "curvature_range": list(curvature_range), "degree": 0,
             "minimal_presentation": _input_record(directory / f"{DENDRITE_FILE}_minpres.pkl"),
-            "percentile_table": _input_record(percentile_path), "view": ds_view,
+            "percentile_table": percentile_record, "view": ds_view,
             "view_method": "PCA-aligned camera; original geometry and filtration unchanged",
             "slice_checks": checks, "hilbert_sampling": "both endpoints included",
             "context_distance_range": DS_CONTEXT_DISTANCE_RANGE, "context_curvature_range": DS_CONTEXT_CURVATURE_RANGE,

@@ -1,6 +1,5 @@
 import numpy as np
 from matplotlib import pyplot as plt
-from scipy import ndimage
 
 from constants.functions import do_routine
 from constants.todo import LRtoImplement
@@ -62,31 +61,7 @@ class TFeaturize(object):
                     axes[0, di].set_ylabel('Integral')
                     axes[0, di].set_title(f'Degree {degree}')
 
-            # Overlay upper/lower split integrals as crosses for degrees 0 and 1 only
-            for di, degree in enumerate([0, 1]):
-                max_level = spec.max_levels[di]
-                start = 1 if degree == 0 else 0
-                lambdas = list(range(start, min(max_level, 10)))
-                if f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lambdas[0]}_upper' in features:
-                    upper_vals = [features[f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lam}_upper'] for lam in lambdas]
-                    lower_vals = [features[f'mph_{filtration_name}_integral_degree-{degree}_lambda-{lam}_lower'] for lam in lambdas]
-                    axes[0, di].scatter(lambdas, upper_vals, marker='x', color='tab:red',  s=40, zorder=5, label='upper')
-                    axes[0, di].scatter(lambdas, lower_vals, marker='x', color='tab:blue', s=40, zorder=5, label='lower')
-                    axes[0, di].legend(fontsize=7)
-
-            # Add major/minor crosses at lambda=0 and lambda=1 on the degree-1 subplot
-            for lambda_k, marker, color_maj, color_min in [(0, 'x', 'tab:green', 'tab:purple'),
-                                                            (1, '+', 'tab:green', 'tab:purple')]:
-                major = features.get(f'mph_{filtration_name}_bespoke-split-major_degree-1_lambda-{lambda_k}')
-                minor = features.get(f'mph_{filtration_name}_bespoke-split-minor_degree-1_lambda-{lambda_k}')
-                if major is not None:
-                    axes[0, 1].scatter([lambda_k], [major], marker=marker, color=color_maj, s=80, zorder=6,
-                                       label=f'major λ{lambda_k}')
-                    axes[0, 1].scatter([lambda_k], [minor], marker=marker, color=color_min, s=80, zorder=6,
-                                       label=f'minor λ{lambda_k}')
-            axes[0, 1].legend(fontsize=7)
-
-            # Row 1: integral curve (excl λ₀) with half-life and cumulative percentile markers
+            # Row 1: integral curve (excl λ₀) with its cumulative percentage
             pct_colors = {25: 'tab:blue', 50: 'tab:orange', 75: 'tab:green'}
             for di, degree in enumerate([0, 1]):
                 max_level = spec.max_levels[di]
@@ -112,17 +87,6 @@ class TFeaturize(object):
                 for pct, color in pct_colors.items():
                     ax2.axhline(pct, color=color, linewidth=0.5, linestyle=':', alpha=0.4)
 
-                halflife = features.get(f'mph_{filtration_name}_bespoke-halflife_degree-{degree}')
-                if halflife is not None:
-                    ax.axvline(halflife, color='tab:red', linestyle='--', linewidth=1,
-                               label=f'½={halflife:.1f}')
-
-                for pct, color in pct_colors.items():
-                    val = features.get(f'mph_{filtration_name}_bespoke-pct{pct}_degree-{degree}')
-                    if val is not None:
-                        ax.axvline(val, color=color, linestyle=':', linewidth=1,
-                                   label=f'p{pct}={val:.1f}')
-
                 ax.set_xlabel(r'$\lambda_k$')
                 ax.set_ylabel('Integral')
                 ax.set_title(f'Degree {degree} decay')
@@ -133,7 +97,7 @@ class TFeaturize(object):
             for col in range(2, n_degrees):
                 axes[1, col].set_visible(False)
 
-            # Row 2: degree-1 lambda-0 and lambda-1 landscapes with major/minor region outlines
+            # Row 2: degree-1 lambda-0 and lambda-1 landscapes
             landscapes = self.t_vectorize.computed
             if landscapes is not None and 'landscape_degree_1' in landscapes:
                 box = self.t_vectorize._get_box()
@@ -145,27 +109,6 @@ class TFeaturize(object):
                     lk = landscapes['landscape_degree_1'][lambda_k]
                     ax = axes[2, lambda_k]
                     ax.imshow(lk.T, origin='lower', extent=ext, aspect='auto', cmap='viridis')
-
-                    threshold = lk.max() * 0.2
-                    mask = lk > threshold
-                    labeled, n_comp = ndimage.label(mask)
-                    i_max = int(np.argmax(lk[:, -1]))
-                    min_distance_offset = int(0.05 * lk.shape[0])
-                    if n_comp > 0 and mask[i_max, -1] and i_max >= min_distance_offset:
-                        minor_label = int(labeled[i_max, -1])
-                        minor_mask = (labeled == minor_label).astype(float)
-                        major_mask = ((labeled > 0) & (labeled != minor_label)).astype(float)
-                        if major_mask.any():
-                            ax.contour(major_mask.T, levels=[0.5], colors=['lime'],
-                                       linewidths=[1.5], extent=ext, origin='lower', alpha=0.7)
-                        ax.contour(minor_mask.T, levels=[0.5], colors=['magenta'],
-                                   linewidths=[1.5], extent=ext, origin='lower', alpha=0.7)
-                    elif n_comp > 0:
-                        # No minor region — outline everything as major
-                        major_mask = (labeled > 0).astype(float)
-                        ax.contour(major_mask.T, levels=[0.5], colors=['lime'],
-                                   linewidths=[1.5], extent=ext, origin='lower', alpha=0.7)
-
                     ax.set_title(f'Degree 1, $\\lambda_{lambda_k}$')
                     ax.set_xlabel('Radius')
                     ax.set_ylabel('Curvature')

@@ -200,7 +200,7 @@ def prepare_cell(cell_class: str, file_num: str, cache_root: Path = RBC_SI_CACHE
         levels = landscapes[f"landscape_degree_{degree}"]
         if levels.shape[0] != LEVELS or np.any(np.diff(levels, axis=0) > 1e-5):
             raise ValueError(f"{file_num}: degree-{degree} landscape levels are missing or unordered.")
-    integrals = compute_basic_integrals(landscapes)
+    integrals = compute_basic_integrals(landscapes, feature_landscape_specification(curvature_type))
     metadata = {"class": cell_class, "sample": file_num, "mesh": mesh, "settings": settings,
                 "cache": {key: str(path) for key, path in paths.items()}, "loaded_from_cache": cached}
     return RBCPage(cell_class, file_num, filtration, landscapes,

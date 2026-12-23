@@ -26,49 +26,13 @@ class TDAFeatureLists(object):
             if not (di == 0 and lambda_k == 0) and not (di == 2 and lambda_k == 0)
         ]
 
-        split_integrals = [
-            f'mph_{name}_integral_degree-{degree}_lambda-{lambda_k}_{half}'
-            for di, degree in enumerate(degrees)
-            for lambda_k in range(max_levels[di])
-            for half in ['upper', 'lower']
-            if not (di == 0 and lambda_k == 0) and not (di == 2 and lambda_k == 0)
-        ]
-
-        bespoke = (
-            [f'mph_{name}_bespoke-integral_degree-1_lambda-0_A',
-             f'mph_{name}_bespoke-integral_degree-1_lambda-0_B']
-            + [f'mph_{name}_bespoke-{feat_type}_degree-{degree}_lambda-{min_lam}+_all'
-               for degree in [0, 1]
-               for min_lam in [0, 1, 2, 3, 4, 5]
-               for feat_type in ['integral', 'decay-initial', 'decay-rate', 'decay-halflife']]
-        )
-
-        bespoke2 = (
-            [f'mph_{name}_bespoke-split-{component}_degree-1_lambda-{lambda_k}'
-             for lambda_k in [0, 1]
-             for component in ['major', 'minor']]
-            + [f'mph_{name}_bespoke-{feat}_degree-{degree}'
-               for degree in [0, 1]
-               for feat in ['halflife', 'pct25', 'pct50', 'pct75']]
-        )
-
-        sa_to_vol = [f'mph_{name}_integral_degree-{degree}_lambda-{0}_all' for degree in [0, 2]]
-
-        basic_integrals = [f'mph_{name}_integral_degree-0_lambda-1_all',
-                           f'mph_{name}_integral_degree-1_lambda-0_all',
-                           f'mph_{name}_integral_degree-1_lambda-1_all']
-
-        major_minor = [
-            f'mph_{name}_bespoke-split-major_degree-1_lambda-0',
-            f'mph_{name}_bespoke-split-minor_degree-1_lambda-0',
-        ]
+        # The four integrals used to classify SDE type: Lambda(0,3), Lambda(0,15), Lambda(1,1)
+        # and Lambda(1,2). Degree-0 levels count the infinite bar as level 0; degree-1 levels
+        # start at 0, so lambda-0 is Lambda(1,1).
+        classifier_integrals = [f'mph_{name}_integral_degree-{degree}_lambda-{lambda_k}_all'
+                                for degree, lambda_k in [(0, 3), (0, 15), (1, 0), (1, 1)]]
 
         self.get = {
             'integrals': integrals,
-            'split_integrals': split_integrals,
-            'bespoke': bespoke,
-            'bespoke2': bespoke2,
-            'sa_to_vol': sa_to_vol,
-            'basic_integrals': basic_integrals,
-            'major_minor': major_minor,
+            'classifier_integrals': classifier_integrals,
         }

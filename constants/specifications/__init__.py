@@ -15,11 +15,6 @@ from .vectorization_specifications import (
 from .featurization_specifications import (
     TFeaturizationSpecification,
     PresetFeaturizationSpecifications,
-    split_landscape_integrals,
     compute_basic_integrals,
-    compute_split_major_minor,
-    compute_decay_summary,
-    compute_bespoke_region_integrals,
-    compute_bespoke_decay_sweep,
 )
 from .feature_lists import TPlotSpecification, SpHarmonicsFeatureLists, TDAFeatureLists

@@ -24,7 +24,9 @@ def single_compute(file_num, cell_type, data_dir, output_dir,
                    filtration_specification, mph_specification, vectorization_specification,
                    mph_routine, vectorization_routine):
 
-    trbc = TBioData(file_num, data_dir, output_dir, load_obj=False)
+    # No mesh is loaded (features come from the saved landscapes), so principal_radius,
+    # which only enters the curvature computation, is not needed.
+    trbc = TBioData(file_num, data_dir, output_dir, principal_radius=None, load_obj=False)
     t_filtration = TFiltration(t_bio_data=trbc, filtration_specification=filtration_specification, generate_filtration=False)
     t_mph = TMPH(t_filtration=t_filtration, mph_specification=mph_specification, routine=mph_routine)
     t_vectorize = TVectorize(t_mph=t_mph, vectorization_specification=vectorization_specification,
@@ -84,15 +86,15 @@ if __name__ == '__main__':
     # output_base_dir = base_dir / 'outputs' / 'other_examples'
     # features_dir = base_dir / 'features' / 'other_examples'
 
-    # data_base_dir = RBC_DATA_DIR
-    # cell_types_files = RBCFiles(data_base_dir).sde_training
-    # output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
-    # features_dir = base_dir / 'features' / 'training'
-
     data_base_dir = RBC_DATA_DIR
-    cell_types_files = RBCFiles(data_base_dir).other_training
-    output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'other_training'
-    features_dir = base_dir / 'features' / 'other_training'
+    cell_types_files = RBCFiles(data_base_dir).sde_training
+    output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'training'
+    features_dir = base_dir / 'features' / 'sde_training'
+
+    # data_base_dir = RBC_DATA_DIR
+    # cell_types_files = RBCFiles(data_base_dir).other_training
+    # output_base_dir = data_base_dir.parent.parent.parent / 'rbc_mph_external' / 'outputs' / 'other_training'
+    # features_dir = base_dir / 'features' / 'other_training'
 
     mph_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=False)
     vectorization_routine = Routine(do_compute=False, do_save=False, do_load=True, do_plot=False)

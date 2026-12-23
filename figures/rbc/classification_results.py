@@ -103,16 +103,17 @@ STAR_SIZE = 32  # Points squared; the pipeline figure uses 60.
 # are still those of the whole feature box (c from -54 to 75). Loops: the pipeline-figure
 # window, extended to c = -10 so the top of the discocyte loop is not cut, and to c = 65
 # so that the integral annotation sits below the stomatocyte loop. Spikes: the
-# spike signal of the shown levels lies at r <= 16 and 15 <= c <= 61 (spike tips), except
-# for a tail of echinocyte I lambda_3 to r = 20 (1.4% of its mass) and 0.1% of echinocyte II
-# lambda_3 below c = 10; otherwise there is only a thin column at r < 2 spanning all c (the
-# persisting cell body). The spike window covers the signal (r <= 17) and extends to c = 80, past the feature box
+# spike signal of the shown levels lies at r <= 20 and 15 <= c <= 61 (spike tips; the
+# echinocyte I lambda_3 tail reaches r = 20), apart from 0.1% of echinocyte II lambda_3
+# below c = 10 and a thin column at r < 2 spanning all c (the persisting cell body).
+# The spike window covers the signal (r <= 25) and extends to c = 80, past the feature box
 # (c <= 75), so that the bottom band holding the integral is empty: no vertex of the shown
 # cells has c above 62.5, so every landscape is exactly zero there, and the panel
 # background beyond the box is the colour of zero. The JSON records the mass fraction
 # inside each window.
-LANDSCAPE_WINDOW = {"spikes": ((0.0, 17.0), (10.0, 80.0)), "loops": ((0.0, 50.0), (-10.0, 65.0))}
-LANDSCAPE_TICKS = {"spikes": ((0, 10), (25, 50, 75)), "loops": ((0, 20, 40), (0, 30, 60))}
+# r reaches 25, not 20, so that the r = 20 tick label clears the neighbouring panel's 0.
+LANDSCAPE_WINDOW = {"spikes": ((0.0, 25.0), (10.0, 80.0)), "loops": ((0.0, 50.0), (-10.0, 65.0))}
+LANDSCAPE_TICKS = {"spikes": ((0, 10, 20), (25, 50, 75)), "loops": ((0, 20, 40), (0, 30, 60))}
 # Display-only landscapes: the shown levels resampled on each display window from the same
 # cached quantized bifiltration, one sample per 600-dpi device pixel of a 0.40-inch panel.
 # They are not the classification features (100 x 100 on the whole feature box), which
@@ -126,9 +127,10 @@ INTEGRAL_POSITION = (.5, .05, "center", "bottom")
 SPIKE_YLIM_FACTOR = 1.12
 # Spike-curve x ticks: the first level and round levels; k = 15 is marked by its line.
 SPIKE_XTICKS = (3, 10, 20, 30)
-# Spike-curve labelled y ticks and the unlabelled middle tick, beside which the y label sits.
-# k1 (y limit ~907): 0, 250, 750 with the label at 500.
-K1_SPIKE_YTICKS = ((0, 250, 750), 500)
+# Spike-curve y ticks (regular, all labelled) and the height at which the y label is
+# centred, beside the axis in the gap between two tick labels.
+# k1 (y limit ~1161): ticks 0, 500, 1000, label centred at 750.
+K1_SPIKE_YTICKS = ((0, 500, 1000), 750)
 
 # Layout in inches; exact 7.0-inch canvas, no tight crop.
 # Each 3 x 2 landscape block is made of squares and sets the panel height of the plots.
@@ -138,11 +140,11 @@ LANDSCAPE_BLOCK_WIDTH = 2 * LANDSCAPE_WIDTH + LANDSCAPE_GAP
 PANEL_BOTTOM, PANEL_HEIGHT = .30, 3 * LANDSCAPE_HEIGHT + 2 * LANDSCAPE_GAP
 ROW_HEIGHT = PANEL_HEIGHT / 3
 ROW_LABEL_HEIGHT = .09  # Class name above each mesh row.
-# Each half reads mesh - landscapes - plot. The spike plot labels only its end ticks, so
-# its y label sits between them next to the axis; the width this saves goes to the spike
-# plot (left edge moved left, right edge fixed), which is therefore wider than the
-# feature plane. The gap between the halves (spike plot to loop mesh column) is wider
-# than any gap inside a half.
+# Each half reads mesh - landscapes - plot. The spike plot's y label sits next to the
+# axis in a gap between two tick labels; the width this saves goes to the spike plot
+# (left edge moved left, right edge fixed), which is therefore wider than the feature
+# plane. The gap between the halves (spike plot to loop mesh column) is wider than any
+# gap inside a half.
 # Mesh columns fit the widest centred row label; each landscape block leaves room for its
 # curvature label to the right of the row labels.
 PLOT_WIDTH = .95
@@ -192,7 +194,7 @@ class ResultsVariant:
     mesh_color_range: tuple[float, float]
     half_headers: dict
     feature_plane: dict
-    # Spike-curve labelled y ticks and the unlabelled middle tick at the y label's centre.
+    # Spike-curve y ticks and the height of the y label's centre, between two tick labels.
     spike_yticks: tuple[tuple[float, ...], float]
 
 
@@ -201,20 +203,20 @@ K1_RESULTS = ResultsVariant("k1", r"\kappa_1", "rbc-classification-results", LAN
 # SI comparison: the same figure and cells from the mean-curvature table (c = 300 (k1 + k2) / 2).
 MEAN_RESULTS = ResultsVariant(
     "mean", r"(\kappa_1+\kappa_2)/2", "si-rbc-classification-results-mean",
-    # Windows fitted as for k1: the spike signal lies at r <= 16, 2 <= c <= 41 (echinocyte I
-    # lambda_3 tail to r = 21, 1.3% of its mass), the loop signal at r <= 40, -5 <= c <= 25.
+    # Windows as for k1: the spike window r <= 25 matches k1 and holds the whole signal
+    # (2 <= c <= 41; the echinocyte I lambda_3 tail reaches r = 21), the loop signal lies at
+    # r <= 40, -5 <= c <= 25.
     # No shown vertex exceeds c = 41.4, so the bottom
     # band holding the integral is empty; the spike window keeps the k1 span of 70.
-    landscape_window={"spikes": ((0.0, 17.0), (-10.0, 60.0)), "loops": ((0.0, 50.0), (-15.0, 45.0))},
-    landscape_ticks={"spikes": ((0, 10), (0, 25, 50)), "loops": ((0, 20, 40), (0, 20, 40))},
+    landscape_window={"spikes": ((0.0, 25.0), (-10.0, 60.0)), "loops": ((0.0, 50.0), (-15.0, 45.0))},
+    landscape_ticks={"spikes": ((0, 10, 20), (0, 25, 50)), "loops": ((0, 20, 40), (0, 20, 40))},
     mesh_color_range=(0.0, 30.0),  # Display only; shown vertices span c = -15 to 41 (1st-max).
     half_headers=HALF_HEADERS,  # Longer headers collide at 7.0 in; the mesh colourbar label names the curvature.
-    # As for k1 on the smaller mean range (y limit ~762): ticks 0, 200, 600, label at 400,
-    # at nearly the same axis fractions as k1's 250, 750 and 500.
-    spike_yticks=((0, 200, 600), 400),
-    # As for k1, the caps clear every cell except discocyte 000182 (~2.1e5, ~1.8e5), which
+    # As for k1 on the smaller mean range (y limit ~816): ticks 0, 400, 800, label at 600.
+    spike_yticks=((0, 400, 800), 600),
+    # As for k1, the caps clear every cell except discocyte 000182 (~2.3e5, ~2.0e5), which
     # lies beyond both and is not drawn; the I2 cap leaves headroom below the legend. The
-    # lower limits sit below the smallest scores (49.7, 46.1), both spherocytes.
+    # lower limits sit below the smallest scores (53.7, 49.8), both spherocytes.
     feature_plane={"caps": (4200.0, 750.0), "lower_limits": (0.0, 40.0),
                    "ticks": ((0, 500, 1000, 2000, 4000), (50, 100, 200, 500)),
                    "tick_exponents": (3, 2), "cap_labels": (False, False)},
@@ -249,7 +251,7 @@ def load_spike_curves(path: str | Path, curvature_type: str,
     """Degree-0 ``_all`` landscape integrals per display class, shape (cells, levels).
 
     ``levels`` are 1-based landscape levels k; level k is CSV column ``lambda-(k-1)``.
-    Values are raw grid sums over the shared RBC feature box, as in the CSV.
+    Values are landscape integrals over the shared RBC feature box, as in the CSV.
     """
     source_to_label = {source: label for label, sources in SPIKE_CLASSES.items() for source in sources}
     curves = {label: [] for label in SPIKE_CLASSES}
@@ -320,7 +322,7 @@ def _with_spike_landscapes(page: RBCPage, max_level: int = SPIKE_LANDSCAPE_MAX_L
         raise ValueError(f"{page.file_num}: recomputed degree-0 landscapes disagree with the SI cache.")
     landscapes = {**page.landscapes, "landscape_degree_0": landscape}
     integrals = {**page.integrals, **{k: v for k, v in compute_basic_integrals(
-        {"landscape_degree_0": landscape}).items() if k.endswith("_all")}}
+        {"landscape_degree_0": landscape}, spec).items() if k.endswith("_all")}}
     metadata = {**page.metadata, "spike_landscape_cache": {k: str(v) for k, v in paths.items()}}
     return replace(page, landscapes=landscapes, integrals=integrals, metadata=metadata)
 
@@ -528,13 +530,14 @@ def _spike_panel(ax, summary: dict, variant: ResultsVariant, pages: dict[str, RB
                 clip_on=False, path_effects=[patheffects.Stroke(linewidth=.8, foreground="#333333"),
                                              patheffects.Normal()])
     ax.xaxis.set_major_locator(FixedLocator(SPIKE_XTICKS))
-    # The middle tick is drawn without a number; the y label sits next to it.
+    # Every tick is labelled; the y label sits beside the axis, centred in a gap between
+    # two tick labels. Placed after set(ylabel=...), which recentres the label.
     ticks, label_at = variant.spike_yticks
-    ax.yaxis.set_major_locator(FixedLocator(sorted((*ticks, label_at))))
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: "" if np.isclose(v, label_at) else f"{v:g}"))
+    ax.yaxis.set_major_locator(FixedLocator(ticks))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.set(xlabel="Landscape level $k$", ylabel=r"$\Lambda(0,k)$")
     ax.yaxis.set_label_coords(-YLABEL_OFFSET["spike"] / (SPIKE_X[1] - SPIKE_X[0]),
                               label_at / ax.get_ylim()[1])
-    ax.set(xlabel="Landscape level $k$", ylabel=r"$\Lambda(0,k)$")
     # Upper right, clear of the k = 15 line and the echinocyte III band; without border
     # padding, so the top of the first entry is level with the top of the axes.
     ax.legend(loc="upper right", bbox_to_anchor=(1.06, 1.0), frameon=False, handlelength=.7,

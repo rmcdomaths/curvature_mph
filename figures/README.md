@@ -22,6 +22,9 @@ MPLCONFIGDIR=/tmp/mplconfig \
 ./.venv/bin/python -m figures.mph_pipeline_overview
 ```
 
+The d011 human spine counts `(7, 8, 8, 10)` and curvature ROI `(12.2, 51.4)` are
+currently hard-coded (`HARDCODED_DS_INPUTS`).
+
 Outputs are `mph-pipeline-overview.{pdf,png,json,npz}` in
 `DS_PUBLICATION_FIGURES_DIR`. The uncropped canvas is exactly **7.0 × 2.95 inches**;
 the PNG is 4200 × 1770 pixels at 600 dpi. Text remains vector in the PDF.
@@ -43,7 +46,7 @@ The loop scores `I_j` follow the RBC feature table exactly: the landscapes are
 recomputed on the box of the shared preset
 `PresetVectorizationSpecifications('landscapes').get('k1', 'geodesic')`
 (`0 <= r <= 100`, `-54 <= c <= 75`, 100 × 100), and integrated with
-`compute_basic_integrals` (`_all`: raw grid sum, no cell-area factor). For
+`compute_basic_integrals` (`_all`). For
 `000136` this reproduces the CSV scores. The display-window parameter-area
 integrals and raw display-grid sums are recorded in JSON for provenance only.
 The exact feature boxes and values belong in the SI; this panel only
@@ -242,9 +245,10 @@ the CSV check and the window mass fractions still use the feature-box landscapes
   `k = 20` the echinocyte III example is near the common plateau).
   They are recomputed to level 15 from the cached SI bifiltrations and cached in
   `outputs/rbc/classification_results/`; levels 1–3 must reproduce the SI cache.
-  Window `0 <= r <= 17`, `10 <= c <= 80`, fitted to the spike signal
-  (`r <= 16`, `15 <= c <= 61`); outside it lie a tail of echinocyte I `λ^0_3` to
-  `r = 20` (1.4% of its mass), 0.1% of echinocyte II `λ^0_3` below `c = 10`, and a
+  Window `0 <= r <= 25`, `10 <= c <= 80`, covering the spike signal
+  (`r <= 20`, `15 <= c <= 61`, the echinocyte I `λ^0_3` tail reaching `r = 20`) with
+  room for an `r = 20` tick label;
+  outside it lie 0.1% of echinocyte II `λ^0_3` below `c = 10`, and a
   thin `r < 2` column from the persisting cell body; the JSON records the shares. The window extends past the feature box
   (`c <= 75`) so the integral sits in an empty band; no shown vertex exceeds
   `c = 62.5`, so the landscapes are exactly zero there and are drawn as such.
@@ -262,8 +266,8 @@ the CSV check and the window mass fractions still use the feature-box landscapes
   and `15` (their whole-box integrals; `spike_example_markers` in the JSON). The
   mean variant omits them: its examples are selected on the k1 table, and two of
   its six values lie outside the class quartile band.
-  The y ticks are 0, 250 and 750 (mean: 0, 200, 600); the y label sits beside the
-  axis at an unlabelled middle tick (500; mean: 400); the saved width
+  The y ticks are 0, 500 and 1000 (mean: 0, 400, 800), all labelled; the y label
+  sits beside the axis, centred in the gap at 750 (mean: 600); the saved width
   widens this plot (left edge moved left). Degree-0
   landscape colourbars use fixed ticks 0, 2, 4 and 6 (up to the colour maximum).
 - (c) Discocyte 000194, stomatocyte II 000030 and spherocyte 000044: the mesh and
@@ -289,7 +293,7 @@ figures are directly comparable. Mean-curvature bifiltrations and landscapes are
 recomputed for these cells, cached per filtration in `outputs/rbc/si_bifiltrations/`
 and `outputs/rbc/classification_results/`, and their integrals are checked against
 the mean CSV. Display settings are refitted, not inherited: the spike window is
-`0 <= r <= 17`, `-10 <= c <= 60` (signal `r <= 16`, `2 <= c <= 41`; echinocyte I `λ^0_3` reaches `r = 21`, 1.3% of its mass), the loop window
+`0 <= r <= 25`, `-10 <= c <= 60` (signal `2 <= c <= 41`; echinocyte I `λ^0_3` reaches `r = 21`), the loop window
 `0 <= r <= 50`, `-15 <= c <= 45`, the mesh colours span `c = 0–30` (no shown vertex
 exceeds `c = 41.4`), and the feature-plane caps are `(4200, 750)` with lower limits
 `(0, 40)`; 000182 again lies beyond both caps. The headers are those of the k1 figure.
